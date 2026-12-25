@@ -38,12 +38,12 @@ export const ERA_NAMES: Partial<Record<UnitType, readonly string[]>> = {
 export const FIREARMS_ERA = 5, FIREARMS_RANGE = 3 * 1024 + 512, FIREARMS_RELOAD = 34;
 export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number; blurb: string }
 export const TECHS: Record<TechId, TechDef> = {
-  era2: { name: 'Timber era', at: 'townCenter', level: 1, needs: null, cost: { food: 200, wood: 100 }, ticks: 600, blurb: 'Unlocks Bowmen. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
-  era3: { name: 'Stone era', at: 'townCenter', level: 2, needs: 'era2', cost: { food: 300, wood: 150 }, ticks: 800, blurb: 'Unlocks Guard Towers, Rams, stone walls and better gear.' },
-  era4: { name: 'Iron era', at: 'townCenter', level: 3, needs: 'era3', cost: { food: 450, gold: 200 }, ticks: 1000, blurb: 'Unlocks Lancers and fortified towers.' },
-  era5: { name: 'Powder era', at: 'townCenter', level: 4, needs: 'era4', cost: { food: 600, gold: 300 }, ticks: 1100, blurb: 'Footmen take up muskets. Cannons replace Rams.' },
-  era6: { name: 'Engine era', at: 'townCenter', level: 5, needs: 'era5', cost: { food: 750, gold: 300, stone: 200 }, ticks: 1200, blurb: 'Unlocks Gliders, reinforced walls and machine farming.' },
-  era7: { name: 'Signal era', at: 'townCenter', level: 6, needs: 'era6', cost: { food: 900, gold: 500, stone: 200 }, ticks: 1300, blurb: 'Unlocks Striders and beam weapons.' },
+  era2: { name: 'Timber era', at: 'townCenter', level: 1, needs: null, cost: { food: 200, wood: 100 }, ticks: 800, blurb: 'Unlocks Bowmen. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
+  era3: { name: 'Stone era', at: 'townCenter', level: 2, needs: 'era2', cost: { food: 450, wood: 250 }, ticks: 1400, blurb: 'Unlocks Guard Towers, Rams, stone walls and better gear.' },
+  era4: { name: 'Iron era', at: 'townCenter', level: 3, needs: 'era3', cost: { food: 700, gold: 350 }, ticks: 1800, blurb: 'Unlocks Lancers and fortified towers.' },
+  era5: { name: 'Powder era', at: 'townCenter', level: 4, needs: 'era4', cost: { food: 950, gold: 500 }, ticks: 2100, blurb: 'Footmen take up muskets. Cannons replace Rams.' },
+  era6: { name: 'Engine era', at: 'townCenter', level: 5, needs: 'era5', cost: { food: 1200, gold: 600, stone: 300 }, ticks: 2400, blurb: 'Unlocks Gliders, reinforced walls and machine farming.' },
+  era7: { name: 'Signal era', at: 'townCenter', level: 6, needs: 'era6', cost: { food: 1500, gold: 900, stone: 400 }, ticks: 2600, blurb: 'Unlocks Striders and beam weapons.' },
   stoneWalls: { name: 'Stone walls', at: 'townCenter', level: 3, needs: null, cost: { wood: 100, stone: 120 }, ticks: 600, blurb: 'Every fence and gate becomes stone with 3 times the health.' },
   strongWalls: { name: 'Reinforced walls', at: 'townCenter', level: 6, needs: 'stoneWalls', cost: { stone: 250, gold: 100 }, ticks: 700, blurb: 'Walls and gates double in health again.' },
   strongTowers: { name: 'Fortified towers', at: 'tower', level: 4, needs: null, cost: { wood: 150, stone: 200 }, ticks: 700, blurb: 'All Guard Towers gain 60% health and 5 attack.' },
@@ -80,7 +80,7 @@ export interface AiLevel { name: string; villagers: number; firstWave: number; w
 /** Difficulty changes how well the AI plays, never what it is given. */
 export const AI_LEVELS: readonly [AiLevel, AiLevel, AiLevel] = [
   { name: 'Gentle', villagers: 11, firstWave: 540 * 20, waveGap: 170 * 20, waveSize: 4, waveGrowth: 1, army: 14, thinkEvery: 60 },
-  { name: 'Even', villagers: 18, firstWave: 390 * 20, waveGap: 100 * 20, waveSize: 6, waveGrowth: 2, army: 26, thinkEvery: 40 },
+  { name: 'Even', villagers: 15, firstWave: 390 * 20, waveGap: 100 * 20, waveSize: 6, waveGrowth: 2, army: 22, thinkEvery: 40 },
   { name: 'Ruthless', villagers: 26, firstWave: 250 * 20, waveGap: 70 * 20, waveSize: 8, waveGrowth: 5, army: 44, thinkEvery: 20 },
 ];
 /** Breathing room between the end of the truce and the first raid. */

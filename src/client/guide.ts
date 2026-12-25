@@ -17,7 +17,7 @@ const STEPS: readonly Step[] = [
   { title: 'Mine gold', text: 'Right-click the rocks with yellow veins. Every soldier costs gold.', done: working('gold') },
   { title: 'Raise an army', text: 'Click the Barracks. Press Y and switch on the soldiers you want. Every Barracks follows. Have 5 before the first raid.', done: (w, me) => [...units(w, me)].filter(u => u.type !== 'villager').length >= 5 },
   { title: 'Reach the Timber era', text: 'Click the Town Center and choose Timber era, 200 food and 100 wood. Your whole town upgrades and Bowmen unlock.', done: (w, me) => w.players[me].level >= 2 },
-  { title: 'Reach the Stone era', text: 'Costs 300 food and 150 wood. It unlocks Guard Towers and stone walls.', done: (w, me) => w.players[me].level >= 3 },
+  { title: 'Reach the Stone era', text: 'Costs 450 food and 250 wood. It unlocks Guard Towers and stone walls.', done: (w, me) => w.players[me].level >= 3 },
   { title: 'Fortify', text: 'Select a villager. B places a Guard Tower. The Town Center can turn every fence to stone.', done: has('tower') },
   { title: 'Upgrade your sites', text: 'Click a Mill, Lumber Camp, Mining Camp or Barracks to research its upgrades.', done: (w, me) => w.players[me].techs.length >= 4 },
   { title: 'Keep climbing', text: 'Iron brings Lancers, Powder brings guns and Cannons, Engine brings Gliders, Signal brings Striders.', done: (w, me) => w.players[me].level >= w.maxEra },

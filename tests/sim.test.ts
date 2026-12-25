@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import type { Command } from '../src/sim/commands';
-import { AI_LEVELS } from '../src/sim/data';
+import { AI_LEVELS, TECHS } from '../src/sim/data';
 import { findPath } from '../src/sim/pathfind';
 import { DEFAULT_RULES, exportScenario, parseScenario, problems } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
@@ -109,7 +109,7 @@ describe('rules', { timeout: 60000 }, () => {
     let at: [number, number] | null = null; for (let y = 44; y < 58 && !at; y++) for (let x = 6; x < 22 && !at; x++) if (canPlace(s.world, 'tower', x, y, 0, 1)) at = [x, y];
     const tower: Command = { player: 0, type: 'build', units: v, building: 'tower', tx: at![0], ty: at![1] };
     s.tick([tower]); expect(s.world.events).toContainEqual({ type: 'rejected', owner: 0, reason: 'Needs the Stone era' });
-    s.tick([{ player: 0, type: 'research', building: tc.id, tech: 'era3' }]); run(s, 820); expect(me.level).toBe(3); expect(tc.hp).toBe(1900);
+    s.tick([{ player: 0, type: 'research', building: tc.id, tech: 'era3' }]); run(s, TECHS.era3.ticks + 20); expect(me.level).toBe(3); expect(tc.hp).toBe(1900);
     s.tick([tower]); run(s, 600); expect([...buildings(s.world, 0)].some(b => b.type === 'tower' && b.complete)).toBe(true);
     s.tick([{ player: 0, type: 'wall', units: v, tiles: [[at![0], at![1] + 3]] }]); const wall = [...buildings(s.world, 0)].find(b => b.type === 'wall')!; run(s, 200); expect(wall.hp).toBe(180);
     s.tick([{ player: 0, type: 'research', building: tc.id, tech: 'stoneWalls' }]); run(s, 620); expect(wall.hp).toBe(540);

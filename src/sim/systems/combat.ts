@@ -9,6 +9,8 @@ import { setOrder } from './orders';
 type Target = Unit | Building;
 /** Tiles within which soldiers leave a building they were told to attack. */
 const ENGAGE = 5;
+/** Melee reach to a building: anywhere on a touching tile, corners included (the square root of 2, rounded up). */
+const MELEE_WALL = Math.ceil(ONE * 1.42);
 const MELEE = Math.floor(ONE * 1.1), ARROW_SPEED = 560;
 
 export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean): Target | null {
@@ -40,7 +42,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     // A guard that chased too far goes home.
     if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
-  if (distanceTo(u.x, u.y, t) <= (range || MELEE)) {
+  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_WALL : MELEE))) {
     u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
     if (u.cooldown > 0) return;
     u.cooldown = unitReload(w, u);

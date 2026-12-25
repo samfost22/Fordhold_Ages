@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { think } from '../src/sim/ai';
 import { Sim } from '../src/sim/sim';
+import { nearestNode } from '../src/sim/systems/gathering';
 import { ONE, type Unit, type World } from '../src/sim/types';
 import { addBuilding, addNode, addUnit, buildings, inForest, removeEntity, tileOf, units } from '../src/sim/world';
 import { mid } from './helpers';
@@ -44,5 +45,10 @@ describe('computer opponent', { timeout: 60000 }, () => {
     const s = new Sim({ seed: 11, ai: [true, true], startEra: 2 }), w = s.world, laid = new Set<number>(); let roads = 0;
     for (let i = 0; i < 14000 && w.winner === null; i++) { s.tick(); if (i % 20) continue; for (const t of laid) expect(w.roads[t]).not.toBe(0); w.roads.forEach((r, t) => { if (r) laid.add(t); }); roads = laid.size; }
     expect(roads).toBeGreaterThan(15);
+  });
+  it('a town down to its last villager gathers food until it can train again', () => {
+    const s = new Sim({ seed: 11, ai: [false, true], startEra: 2 }), w = s.world, v = [...units(w, 1)]; for (const u of v.slice(1)) removeEntity(w, u);
+    w.players[1].stock = { food: 28, wood: 900, gold: 30, stone: 81 }; const tree = nearestNode(w, v[0]!, 'wood', 60)!; v[0]!.order = { kind: 'gather', target: tree.id, resource: 'wood' };
+    for (let i = 0; i < 4000; i++) s.tick(); expect([...units(w, 1)].length).toBeGreaterThan(3);
   });
 });

@@ -1,7 +1,7 @@
 import { BUILDINGS, NODES, TECHS } from '../data';
 import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks } from '../upgrades';
-import { ONE, RESOURCES, type Building, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
-import { addUnit, blockedAt, getNode, pay, population, units } from '../world';
+import { ONE, RESOURCES, type Building, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
+import { addUnit, blockedAt, buildings, canAfford, getNode, pay, population, units } from '../world';
 import { farmFor, nearestSource } from './gathering';
 import { setOrder } from './orders';
 
@@ -22,6 +22,14 @@ export function produce(w: World, b: Building): void {
   const field = u.type === 'villager' && b.rally.target !== null && w.entities.get(b.rally.target)?.kind === 'building' ? farmFor(w, u, b.rally.target) ?? nearestSource(w, u, 'food') : null;
   if (field) return setOrder(u, { kind: 'gather', target: field.id, resource: 'food' });
   setOrder(u, n && u.type === 'villager' ? { kind: 'gather', target: n.id, resource: NODES[n.type].resource } : { kind: 'move', x: b.rally.x, y: b.rally.y, aggressive: false });
+}
+/**
+ * True for a side that lost all its people and can never train anyone again. Without this rule such a match has no end.
+ * A side that never lost anybody is exempt, so a scenario can still hold an empty town that has to be razed.
+ */
+export function stranded(w: World, p: PlayerId): boolean {
+  if (!w.players[p].stats.lost || !units(w, p).next().done) return false;
+  return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(w, p, queueCost(w, p, t)))));
 }
 /** Carries out the town's standing orders. Builds whichever chosen soldier there are fewest of, so a mix stays even. */
 function autoTrain(w: World, b: Building): void {

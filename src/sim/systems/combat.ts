@@ -9,6 +9,8 @@ import { setOrder } from './orders';
 
 type Target = Unit | Building;
 const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
+/** Melee reach to a building: anywhere on a touching tile, because that is where travel stops. Its far corner is the square root of 2 away, rounded up. */
+const MELEE_BUILDING = Math.ceil(ONE * 1.42);
 /** Javelins are thrown from here in, and take this long to replace. */
 const VOLLEY_RANGE = 4 * ONE, VOLLEY_TICKS = 25 * 20;
 
@@ -38,7 +40,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     // A guard that chased too far goes home.
     if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
-  if (distanceTo(u.x, u.y, t) <= (range || MELEE)) {
+  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : MELEE))) {
     u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
     if (u.cooldown > 0) return;
     u.cooldown = unitReload(w, u);

@@ -5,7 +5,7 @@ import { createWorld } from './mapgen';
 import { projectiles, towers } from './systems/combat';
 import { separate } from './systems/movement';
 import { stepUnit } from './systems/orders';
-import { produce } from './systems/production';
+import { produce, stranded } from './systems/production';
 import { feed, updateSupply } from './systems/supply';
 import { updateVision } from './systems/vision';
 import { AI_LEVELS, LAST_ERA } from './data';
@@ -43,7 +43,7 @@ export class Sim {
     projectiles(w);
     separate(w);
     if (w.tick % 4 === 0) updateVision(w);
-    if (w.tick % 20 === 0) updateSupply(w);
+    if (w.tick % 20 === 0) { updateSupply(w); if (w.winner === null) w.winner = stranded(w, 0) ? 1 : stranded(w, 1) ? 0 : null; }
     w.tick++;
   }
   hash(): number { return hashWorld(this.world); }

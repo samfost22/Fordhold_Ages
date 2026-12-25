@@ -29,7 +29,7 @@ Codes from the seven-age version still load. Footmen become Spear Militia, bowme
 
 ## Known limits
 - The enemy is scripted and knows the map layout. It gets no bonus income, but it calls up extra fighters to match the soldiers who march with you, 1 each for every province you hold. The map shows how many. It advances, researches and builds towers, but not walls.
-- The only way to win is razing the enemy Forum.
+- A match ends when a Forum falls, or when a side has lost all its people and cannot pay for anyone new. There are no other ways to win.
 - Touch controls are basic.
 - Balance has been measured by the computer playing both sides, not by people. The numbers are in [docs/balance.md](docs/balance.md).
 - Rewards add up without a limit. That is fine for three provinces, but a longer campaign will need a cap or a choice.

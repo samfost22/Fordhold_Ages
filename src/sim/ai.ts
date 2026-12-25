@@ -48,6 +48,8 @@ export function think(w: World, me: PlayerId): Command[] {
   const need = (): ResourceKind[] => [...RESOURCES].sort((a, b) => (load[a] + p.stock[a] / 110) / share[a] - (load[b] + p.stock[b] / 110) / share[b]);
   const assign = (u: Unit, choices: ResourceKind[]): void => { for (const r of choices) { const n = r === 'food' ? nearestSource(w, u, r, 16) ?? nearestNode(w, u, r, 45) : nearestNode(w, u, r, 45); if (n) { load[r]++; claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: n.id }); return; } } };
   for (const u of vills) if (!u.order && !claimed.has(u.id)) assign(u, need());
+  // A town that lost nearly everyone sees to food first, or it could never pay for another villager.
+  if (vills.length < 4 && !afford(queueCost(w, me, 'villager'))) for (const u of vills) if (u.order?.kind === 'gather' && u.order.resource !== 'food' && !claimed.has(u.id)) assign(u, ['food']);
   if (w.tick % 180 < 20) { const order = need(), worst = order[3]!, u = vills.find(v => v.order?.kind === 'gather' && v.order.resource === worst && !v.carry && !claimed.has(v.id)); if (u) { load[worst]--; assign(u, order.slice(0, 1)); } }
 
   const berries = vills[0] ? nearestNode(w, { ...vills[0], x: centerX(tc), y: centerY(tc) }, 'food', 15) : null;

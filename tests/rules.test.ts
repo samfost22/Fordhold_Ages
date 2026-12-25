@@ -3,12 +3,14 @@ import { UNITS } from '../src/sim/data';
 import type { Command } from '../src/sim/commands';
 import { AI_LEVELS } from '../src/sim/data';
 import { findPath } from '../src/sim/pathfind';
+import { hashWorld } from '../src/sim/math';
 import { Sim } from '../src/sim/sim';
+import { damage } from '../src/sim/systems/combat';
 import { techsAt } from '../src/sim/upgrades';
 import { MAP_SIZE, ONE, Vis } from '../src/sim/types';
 import { addBuilding, addUnit, buildings, canPlace, nodes, pathGrid, removeEntity, units } from '../src/sim/world';
+import { field, run, townCenter } from './helpers';
 
-const run = (s: Sim, n: number): void => { for (let i = 0; i < n; i++) s.tick(); };
 const w = (s: Sim, id: number): boolean => s.world.entities.has(id);
 const human = (seed = 7): Sim => new Sim({ seed, ai: [false, false] });
 
@@ -90,4 +92,13 @@ describe('rules', () => {
     s.tick([{ player: 0, type: 'attack', units: f, target: tc.id }]); run(s, 400); expect(s.world.winner).toBe(0);
   });
   it('fog starts closed over the enemy base', () => expect(human().world.players[0].vis[12 * MAP_SIZE + 50]).toBe(Vis.Hidden));
+  it('a side that lost everyone and cannot train anyone is defeated', () => {
+    const lone = (food: number): Sim => { const s = field(), w = s.world; w.players[0].stock = { food, wood: 500, gold: 0, stone: 0 }; damage(w, addUnit(w, 'villager', 0, 30 * ONE, 30 * ONE), 999, 0); return s; }, cost = UNITS.villager.cost.food!;
+    const poor = lone(cost - 1); run(poor, 25); expect(poor.world.winner).toBe(1);
+    const saved = lone(cost); run(saved, 200); expect(saved.world.winner).toBeNull();
+    const alive = lone(0); addUnit(alive.world, 'militia', 0, 32 * ONE, 32 * ONE); run(alive, 200); expect(alive.world.winner).toBeNull();
+    const training = lone(cost); training.tick([{ player: 0, type: 'train', building: townCenter(training.world, 0).id, unit: 'villager' }]); expect(training.world.players[0].stock.food).toBe(0); run(training, 100); expect(training.world.winner).toBeNull();
+  });
+  it('an empty town that never lost anybody still has to be razed', () => { const s = field(); s.world.players[1].stock = { food: 0, wood: 0, gold: 0, stone: 0 }; run(s, 200); expect(s.world.winner).toBeNull(); });
+  it('losses are part of the hash, because they decide who is defeated', () => { const w = field().world, before = hashWorld(w); w.players[0].stats.lost++; expect(hashWorld(w)).not.toBe(before); });
 });

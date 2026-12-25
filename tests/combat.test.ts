@@ -21,6 +21,13 @@ describe('combat', () => {
     w.players[1].techs.push('armor1', 'armor2'); damage(w, u, 10, 0); expect(u.hp).toBe(UNITS.militia.hp - 8);
     damage(w, u, 1, 0); expect(u.hp).toBe(UNITS.militia.hp - 9);
   });
+  it('soldiers who stop at the corner of a building can hit it', () => {
+    for (const [dx, dy] of [[-1, -1], [4, -1], [4, 4], [-1, 4]] as const) for (const edge of [0, ONE - 1]) {
+      const s = field(3), w = s.world, tc = townCenter(w, 1), full = tc.hp; tc.cooldown = 99999;
+      const u = addUnit(w, 'princeps', 0, (tc.tx + dx) * ONE + (dx < 0 ? edge : ONE - 1 - edge), (tc.ty + dy) * ONE + (dy < 0 ? edge : ONE - 1 - edge));
+      s.tick([{ player: 0, type: 'attack', units: [u.id], target: tc.id }]); run(s, 60); expect(tc.hp).toBeLessThan(full); expect(u.order).toMatchObject({ kind: 'attack', target: tc.id });
+    }
+  });
   it('a watchtower hits enemies in range and leaves its own side alone', () => {
     const s = field(2), w = s.world; addBuilding(w, 'tower', 0, 30, 30, true);
     const foe = addUnit(w, 'villager', 1, 34 * ONE, 31 * ONE), friend = addUnit(w, 'villager', 0, 33 * ONE, 33 * ONE), far = addUnit(w, 'villager', 1, 44 * ONE, 31 * ONE), hp = foe.hp;

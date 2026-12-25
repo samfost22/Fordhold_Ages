@@ -2,7 +2,7 @@ import type { Loop } from '../client/loop';
 import type { ClientState } from '../client/state';
 import { BUILDINGS, UNITS } from '../sim/data';
 import { MAP_SIZE as N, ONE, Vis, type Building, type BuildingType, type Entity, type SimEvent, type Unit, type UnitType } from '../sim/types';
-import { badgesOf, maxHp, maxUnitHp, tierOf } from '../sim/upgrades';
+import { badgesOf, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
 import { canPlace, centerX, centerY, lineTiles } from '../sim/world';
 import { HX, HY, iso, type Camera, type Pt } from './camera';
 import { drawDebugWorld } from './debug';
@@ -101,9 +101,9 @@ export class Renderer {
     if (b.complete && b.type !== 'farm' && b.size > 1 && b.hp < maxHp(w, b) * 0.55) for (let i = 0; i < 3; i++) { const k = (now / 900 + i * 0.33) % 1, [x, y] = iso(b.tx + b.size / 2 + (i - 1) * 0.45, b.ty + b.size / 2, 30); p.dot(x + k * 9, y - k * 42, 3 + k * 9, `rgba(50,48,56,${0.5 * (1 - k)})`); p.poly([[x - 6, y + 4], [x + Math.sin(now / 90 + i) * 3, y - 13], [x + 6, y + 4]], i % 2 ? '#ffc04a' : '#ff6f3d'); }
   }
   private unit(u: Unit, now: number): void {
-    const { g, pen: p } = this, [x, y] = iso(...this.position(u)), d = UNITS[u.type], moving = u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
+    const { g, pen: p } = this, [x, y] = iso(...this.position(u)), reload = unitReload(this.loop.sim.world, u), moving = u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
     const big = BIG.has(u.type); p.dot(x + 3, y + 1, big ? 17 : 8, '#1b233a55', big ? 7 : 4); g.save(); g.translate(x, y); g.scale(u.facing * 1.15, 1.15);
-    drawUnit(p, u.type, TEAMS[u.owner], moving ? now / 85 + u.id : 0, work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > d.reload - 8 ? (d.reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, u.carry?.resource ?? null, this.loop.sim.world.players[u.owner].level - 1); g.restore();
+    drawUnit(p, u.type, TEAMS[u.owner], moving ? now / 85 + u.id : 0, work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, u.carry?.resource ?? null, this.loop.sim.world.players[u.owner].level - 1); g.restore();
   }
   private ring(e: Entity): void {
     const g = this.g; g.strokeStyle = e.kind !== 'node' && e.owner !== this.client.me ? '#ff9d8a' : '#ffffff'; g.lineWidth = 2;

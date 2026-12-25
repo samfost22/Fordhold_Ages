@@ -2,7 +2,7 @@ import { BUILDINGS, UNITS } from '../data';
 import { len } from '../math';
 import { ONE, type Building, type Order, type Unit, type World } from '../types';
 import { buildings, centerX, centerY, distanceTo, inTruce, removeEntity, tileOf, units } from '../world';
-import { buildingDamage, projectileLook, unitArmor, unitDamage, unitRange } from '../upgrades';
+import { buildingDamage, projectileLook, unitArmor, unitDamage, unitRange, unitReload } from '../upgrades';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
@@ -38,7 +38,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (distanceTo(u.x, u.y, t) <= (range || MELEE)) {
     u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
     if (u.cooldown > 0) return;
-    u.cooldown = d.reload;
+    u.cooldown = unitReload(w, u);
     const dmg = unitDamage(w, u, t.kind === 'building');
     if (range) launch(w, u, t, dmg);
     else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); }

@@ -6,12 +6,12 @@ export interface BuildingDef { name: string; size: number; hp: number; cost: Cos
 /** range is in 1/1024 tiles, speed in 1/1024 tiles per tick, times in ticks (20 per second). */
 export const UNITS: Record<UnitType, UnitDef> = {
   villager: { name: 'Villager', hp: 35, attack: 3, vsBuilding: 1, range: 0, reload: 26, speed: 112, sight: 6, cost: { food: 50 }, trainTicks: 210, level: 1, armor: 0, until: 7, flies: false, splash: 0, blurb: 'Gathers, builds and repairs.' },
-  footman: { name: 'Footman', hp: 65, attack: 7, vsBuilding: 6, range: 0, reload: 22, speed: 108, sight: 7, cost: { food: 60, gold: 20 }, trainTicks: 270, level: 1, armor: 0, until: 7, flies: false, splash: 0, blurb: 'Sturdy melee infantry. Best against buildings.' },
+  footman: { name: 'Footman', hp: 65, attack: 5, vsBuilding: 6, range: 0, reload: 22, speed: 108, sight: 7, cost: { food: 60, gold: 20 }, trainTicks: 270, level: 1, armor: 0, until: 7, flies: false, splash: 0, blurb: 'Sturdy melee infantry. Best against buildings.' },
   bowman: { name: 'Bowman', hp: 36, attack: 6, vsBuilding: 2, range: 5 * 1024, reload: 30, speed: 110, sight: 8, cost: { wood: 35, gold: 35 }, trainTicks: 290, level: 2, armor: 0, until: 7, flies: false, splash: 0, blurb: 'Fragile, but strikes from 5 tiles away.' },
   ram: { name: 'Ram', hp: 200, attack: 0, vsBuilding: 45, range: 0, reload: 46, speed: 66, sight: 6, cost: { wood: 150, gold: 60 }, trainTicks: 480, level: 3, armor: 4, until: 4, flies: false, splash: 0, blurb: 'Smashes walls, towers and halls. Cannot hit units.' },
   lancer: { name: 'Lancer', hp: 120, attack: 12, vsBuilding: 7, range: 0, reload: 24, speed: 176, sight: 9, cost: { food: 90, gold: 70 }, trainTicks: 380, level: 4, armor: 2, until: 7, flies: false, splash: 0, blurb: 'Fast and armored. Best for raids and for catching ranged troops.' },
   cannon: { name: 'Cannon', hp: 110, attack: 16, vsBuilding: 58, range: 7 * 1024, reload: 72, speed: 62, sight: 9, cost: { wood: 120, gold: 110 }, trainTicks: 520, level: 5, armor: 1, until: 7, flies: false, splash: 1200, blurb: 'Outranges towers and hits everyone near the impact. Slow and fragile up close.' },
-  glider: { name: 'Glider', hp: 95, attack: 11, vsBuilding: 10, range: 3 * 1024, reload: 24, speed: 220, sight: 11, cost: { wood: 80, gold: 120 }, trainTicks: 420, level: 6, armor: 0, until: 7, flies: true, splash: 0, blurb: 'Flies over water, walls and forests. Raids what fences cannot protect.' },
+  glider: { name: 'Glider', hp: 150, attack: 20, vsBuilding: 10, range: 3 * 1024, reload: 24, speed: 220, sight: 11, cost: { wood: 80, gold: 120 }, trainTicks: 420, level: 6, armor: 2, until: 7, flies: true, splash: 0, blurb: 'Flies over water, walls and forests. Raids what fences cannot protect.' },
   strider: { name: 'Strider', hp: 330, attack: 24, vsBuilding: 32, range: 4 * 1024, reload: 26, speed: 116, sight: 9, cost: { food: 100, gold: 200, stone: 80 }, trainTicks: 640, level: 7, armor: 5, until: 7, flies: false, splash: 0, blurb: 'Two-legged war machine. Shrugs off small arms.' },
 };
 const ALL: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
@@ -34,8 +34,8 @@ export const ERA_NAMES: Partial<Record<UnitType, readonly string[]>> = {
   bowman: ['Slinger', 'Bowman', 'Bowman', 'Longbowman', 'Sharpshooter', 'Marksman', 'Beam Marksman'],
   lancer: ['Lancer', 'Lancer', 'Lancer', 'Lancer', 'Dragoon', 'Motor Rider', 'Hover Rider'],
 };
-/** From this era footmen fight at range. */
-export const FIREARMS_ERA = 5;
+/** From this era footmen fight at range, with a slower reload so that numbers alone do not beat every other soldier. */
+export const FIREARMS_ERA = 5, FIREARMS_RANGE = 3 * 1024 + 512, FIREARMS_RELOAD = 34;
 export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number; blurb: string }
 export const TECHS: Record<TechId, TechDef> = {
   era2: { name: 'Timber era', at: 'townCenter', level: 1, needs: null, cost: { food: 200, wood: 100 }, ticks: 600, blurb: 'Unlocks Bowmen. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },

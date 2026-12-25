@@ -2,7 +2,7 @@ import type { Camera } from '../render/camera';
 import { icon } from '../render/icons';
 import type { Renderer } from '../render/renderer';
 import { BUILDINGS, NODES, UNITS } from '../sim/data';
-import { DEFAULT_RULES, exportScenario, fits, problems, type Scenario, type ScenarioRules } from '../sim/scenario';
+import { DEFAULT_RULES, exportScenario, fits, MAX_UNITS, problems, type Scenario, type ScenarioRules } from '../sim/scenario';
 import { Sim } from '../sim/sim';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type UnitType, type World } from '../sim/types';
 import { addBuilding, addNode, addUnit, buildings, lineTiles, nodes, removeEntity, tileOf, units } from '../sim/world';
@@ -78,7 +78,7 @@ export class Editor {
       if (t === 'townCenter') for (const b of [...buildings(w, owner)]) if (b.type === t) removeEntity(w, b);
       this.clear(x, y, BUILDINGS[t].size); addBuilding(w, t, owner, x, y, true); return;
     }
-    if (isUnit(t)) { const [x, y] = turn(at); if (this.unitAt(x, y)) return; if (fits(w, x, y, 1, false) || (w.occupancy[y * N + x] === 0 && w.fields[y * N + x])) addUnit(w, t, owner, x * ONE + ONE / 2, y * ONE + ONE / 2); return; }
+    if (isUnit(t)) { const [x, y] = turn(at); if (this.unitAt(x, y)) return; if ([...units(w)].length >= MAX_UNITS) return say(this.c, `A scenario holds at most ${MAX_UNITS} people`); if (fits(w, x, y, 1, false) || (w.occupancy[y * N + x] === 0 && w.fields[y * N + x])) addUnit(w, t, owner, x * ONE + ONE / 2, y * ONE + ONE / 2); return; }
     for (const p of this.area(at)) {
       const [x, y] = turn(p), i = y * N + x;
       if (t === 'erase') this.erase(x, y);

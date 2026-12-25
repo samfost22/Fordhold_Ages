@@ -4,7 +4,7 @@ import { farmFor, nearestSource } from './systems/gathering';
 import { setOrder } from './systems/orders';
 import { MAP_SIZE as N, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, queueCost, techsAt } from './upgrades';
-import { addBuilding, blockedAt, canAfford, canPlace, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
+import { addBuilding, blockedAt, canAfford, canPlace, clearFootprint, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
 
 /** The only way anything outside the simulation may change it. Plain JSON, so a log of these is a replay. */
 export type Command = { player: PlayerId } & (
@@ -74,6 +74,7 @@ export function applyCommand(w: World, c: Command): void {
       pay(w, c.player, cost);
       const old = w.entities.get(w.occupancy[c.ty * N + c.tx]!); if (old) removeEntity(w, old); // a gate replacing a wall piece
       const b = addBuilding(w, c.building, c.player, c.tx, c.ty, false);
+      clearFootprint(w, b);
       for (const u of us) setOrder(u, { kind: 'build', target: b.id });
       break;
     }

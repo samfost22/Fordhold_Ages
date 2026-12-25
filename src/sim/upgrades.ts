@@ -1,5 +1,5 @@
-import { BUILDINGS, ERA_NAMES, FIREARMS_ERA, TECHS, UNITS } from './data';
-import { ONE, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
+import { BUILDINGS, ERA_NAMES, FIREARMS_ERA, FIREARMS_RANGE, FIREARMS_RELOAD, TECHS, UNITS } from './data';
+import { type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
 export const hasTech = (w: World, p: PlayerId, t: TechId): boolean => w.players[p].techs.includes(t);
@@ -51,7 +51,9 @@ export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {
   return base + (isSoldier(u) ? eraStep(w, u.owner) + 2 * count(w, u.owner, 'weapons1', 'weapons2', 'weapons3') : 0);
 }
 export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2', 'armor3') : 0);
-export const unitRange = (w: World, u: Unit): number => (u.type === 'footman' && w.players[u.owner].level >= FIREARMS_ERA ? 3 * ONE + 512 : UNITS[u.type].range);
+const hasFirearm = (w: World, u: Unit): boolean => u.type === 'footman' && w.players[u.owner].level >= FIREARMS_ERA;
+export const unitRange = (w: World, u: Unit): number => (hasFirearm(w, u) ? FIREARMS_RANGE : UNITS[u.type].range);
+export const unitReload = (w: World, u: Unit): number => (hasFirearm(w, u) ? FIREARMS_RELOAD : UNITS[u.type].reload);
 export const buildingDamage = (w: World, b: Building): number => BUILDINGS[b.type].attack + (b.type === 'tower' ? (hasTech(w, b.owner, 'strongTowers') ? 5 : 0) + 2 * Math.max(0, eraStep(w, b.owner) - 2) : b.type === 'townCenter' ? 2 * eraStep(w, b.owner) : 0);
 export function projectileLook(w: World, p: PlayerId, from: UnitType | BuildingType): Projectile['look'] {
   if (from === 'cannon') return 'shell';

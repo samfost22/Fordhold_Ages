@@ -1,6 +1,7 @@
 import { think } from './ai';
 import { applyCommand, type Command } from './commands';
 import { hashWorld } from './math';
+import { sortUnits } from './near';
 import { createWorld } from './mapgen';
 import { projectiles, towers } from './systems/combat';
 import { separate } from './systems/movement';
@@ -35,6 +36,7 @@ export class Sim {
     if (w.truceUntil > 0 && w.tick === w.truceUntil) w.events.push({ type: 'truceOver' });
     for (const command of commands) { this.log.push({ tick: w.tick, command }); applyCommand(w, command); }
     for (const p of [0, 1] as const) if (w.players[p].ai && w.tick % AI_LEVELS[w.players[p].ai!.difficulty].thinkEvery === p * 7) for (const c of think(w, p)) applyCommand(w, c);
+    sortUnits(w);
     for (const e of [...w.actors.values()]) {
       if (!w.entities.has(e.id)) continue;
       if (e.kind === 'unit') { feed(w, e); stepUnit(w, e); }

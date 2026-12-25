@@ -1,4 +1,5 @@
 import { headingOf, len } from '../math';
+import { closePairs } from '../near';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type PathGoal, type Unit, type World } from '../types';
 import { unitSpeed } from '../upgrades';
@@ -26,11 +27,9 @@ export const face = (u: Unit, x: number, y: number): void => turn(u, x - u.x, y 
 export function separate(w: World): void {
   const R = 480, list = [...units(w)].filter(u => u.state !== 'gathering' && u.state !== 'returning' && u.state !== 'building');
   const shift = (u: Unit, dx: number, dy: number): void => { const x = u.x + dx, y = u.y + dy; if (!blockedAt(w, tileOf(x), tileOf(y), u.owner)) { u.x = x; u.y = y; } };
-  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-    const a = list[i]!, b = list[j]!, dx = a.x - b.x, dy = a.y - b.y;
-    if (Math.abs(dx) >= R || Math.abs(dy) >= R) continue;
-    const d = len(dx, dy); if (d >= R) continue;
+  closePairs(list, R, (a, b) => {
+    const dx = a.x - b.x, dy = a.y - b.y, d = len(dx, dy); if (d >= R) return false;
     const push = Math.trunc((R - d) / 8), px = d ? Math.trunc((dx * push) / d) : push, py = d ? Math.trunc((dy * push) / d) : a.id % 2 ? push : -push;
-    shift(a, px, py); shift(b, -px, -py);
-  }
+    shift(a, px, py); shift(b, -px, -py); return true;
+  });
 }

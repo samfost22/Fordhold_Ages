@@ -11,6 +11,7 @@ import { drawDebugWorld } from './debug';
 import { Fog } from './fog';
 import { Pen, type Ctx } from './pen';
 import { drawUnit } from './people';
+import { Poses } from './poses';
 import { drawRoads, drawSupply } from './roads';
 import { buildingSprite, nodeSprite, TEAMS, type Sprite } from './sprites';
 import { paintGround, type Ground } from './terrain';
@@ -20,7 +21,7 @@ interface Effect { kind: 'fall' | 'rubble' | 'order'; x: number; y: number; size
 
 /** Draws the world. It reads simulation state and never writes to it. */
 export class Renderer {
-  readonly g: Ctx; readonly fog = new Fog(); ground: Ground; private readonly pen: Pen; private effects: Effect[] = []; private readonly hurt = new Map<number, number>(); private dpr = 1;
+  readonly g: Ctx; readonly fog = new Fog(); ground: Ground; private readonly pen: Pen; private effects: Effect[] = []; private readonly hurt = new Map<number, number>(); private readonly poses = new Poses(); private dpr = 1;
   constructor(readonly canvas: HTMLCanvasElement, private readonly loop: Loop, private readonly client: ClientState, private readonly cam: Camera) { this.g = canvas.getContext('2d')!; this.pen = new Pen(this.g); this.ground = paintGround(loop.sim.world); }
   resize(): void { this.dpr = Math.min(2, devicePixelRatio || 1); this.cam.width = innerWidth; this.cam.height = innerHeight; this.canvas.width = innerWidth * this.dpr; this.canvas.height = innerHeight * this.dpr; }
   consume(events: SimEvent[], now: number): void {
@@ -43,7 +44,7 @@ export class Renderer {
     const { g, pen: p, cam, client: c } = this, w = this.loop.sim.world, z = cam.zoom * this.dpr;
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#161b2d'; g.fillRect(0, 0, this.canvas.width, this.canvas.height);
     g.setTransform(z, 0, 0, z, this.canvas.width / 2 - cam.x * z, this.canvas.height / 2 - cam.y * z);
-    const l = cam.x - cam.width / 2 / cam.zoom, t = cam.y - cam.height / 2 / cam.zoom, r = cam.x + cam.width / 2 / cam.zoom, b = cam.y + cam.height / 2 / cam.zoom;
+    const world = g.getTransform(), l = cam.x - cam.width / 2 / cam.zoom, t = cam.y - cam.height / 2 / cam.zoom, r = cam.x + cam.width / 2 / cam.zoom, b = cam.y + cam.height / 2 / cam.zoom;
     const on = ([x, y]: Pt): boolean => x > l - 150 && x < r + 150 && y > t - 90 && y < b + 170;
     const gx = Math.max(0, l + N * HX), gy = Math.max(0, t), gw = Math.min(this.ground.image.width - gx, r - l + 2), gh = Math.min(this.ground.image.height - gy, b - t + 2);
     if (gw > 0 && gh > 0) g.drawImage(this.ground.image, gx, gy, gw, gh, gx - N * HX, gy, gw, gh);
@@ -58,12 +59,15 @@ export class Renderer {
     drawn.sort((a, q) => a[0] - q[0] || a[1].id - q[1].id);
     for (const [k, e] of drawn) if (k < 0 && e.kind === 'building') this.building(e, now);
     for (const [, e] of drawn) if (sel.has(e.id)) this.ring(e);
+    let device = false; // Figures are copied in device pixels. Switching costs more than a figure, so it happens only when needed.
     for (const [k, e] of drawn) {
       if (k < 0) continue;
+      if (device !== (e.kind === 'unit')) { device = !device; if (device) g.setTransform(1, 0, 0, 1, 0, 0); else g.setTransform(world); }
       if (e.kind === 'building') this.building(e, now);
       else if (e.kind === 'node') { const s = nodeSprite(e.type, e.type === 'tree' ? (e.id * 7) % 3 : 0), q = iso(e.tx + 0.5, e.ty + 0.5); this.blit(s, q, e.type === 'tree' ? 0.9 + (e.id % 5) * 0.06 : 1); }
       else this.unit(e, now);
     }
+    g.setTransform(world);
     for (const f of this.effects) {
       const q = iso(f.x, f.y), k = f.age / f.life;
       if (f.kind === 'order') { g.globalAlpha = 1 - k; g.strokeStyle = f.color; g.lineWidth = 2.5; g.beginPath(); g.ellipse(q[0], q[1], 18 * (1 - k), 9 * (1 - k), 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
@@ -108,9 +112,8 @@ export class Renderer {
     if (b.complete && b.type !== 'farm' && b.size > 1 && b.hp < maxHp(w, b) * 0.55) for (let i = 0; i < 3; i++) { const k = (now / 900 + i * 0.33) % 1, [x, y] = iso(b.tx + b.size / 2 + (i - 1) * 0.45, b.ty + b.size / 2, 30); p.dot(x + k * 9, y - k * 42, 3 + k * 9, `rgba(50,48,56,${0.5 * (1 - k)})`); p.poly([[x - 6, y + 4], [x + Math.sin(now / 90 + i) * 3, y - 13], [x + 6, y + 4]], i % 2 ? '#ffc04a' : '#ff6f3d'); }
   }
   private unit(u: Unit, now: number): void {
-    const { g, pen: p } = this, [x, y] = iso(...this.position(u)), reload = unitReload(this.loop.sim.world, u), moving = u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
-    const big = BIG.has(u.type); p.dot(x + 3, y + 1, big ? 17 : 8, '#1b233a55', big ? 7 : 4); g.save(); g.translate(x, y); g.scale(u.facing * 1.15, 1.15);
-    drawUnit(p, u.type, TEAMS[u.owner], moving ? now / 85 + u.id : 0, work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, u.carry?.resource ?? null, this.loop.sim.world.players[u.owner].level - 1, u.shield); g.restore();
+    const { g } = this, [x, y] = iso(...this.position(u)), z = this.cam.zoom * this.dpr, reload = unitReload(this.loop.sim.world, u), moving = u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
+    this.poses.draw(g, { type: u.type, owner: u.owner, facing: u.facing, walk: moving ? now / 85 + u.id : 0, swing: work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, carry: u.carry?.resource ?? null, era: this.loop.sim.world.players[u.owner].level - 1, wall: u.shield }, (x - this.cam.x) * z + this.canvas.width / 2, (y - this.cam.y) * z + this.canvas.height / 2, z);
   }
   private ring(e: Entity): void {
     const g = this.g; g.strokeStyle = e.kind !== 'node' && e.owner !== this.client.me ? '#ff9d8a' : '#ffffff'; g.lineWidth = 2;

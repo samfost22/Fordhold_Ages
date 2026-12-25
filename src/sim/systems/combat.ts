@@ -1,5 +1,6 @@
 import { BUILDINGS, UNITS } from '../data';
 import { len } from '../math';
+import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
 import { blockedAt, buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
@@ -18,8 +19,7 @@ const ENGAGE = 5, LEASH = 8 * ONE;
 
 export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean): Target | null {
   if (inTruce(w)) return null;
-  let best: Target | null = null, bd = tiles * ONE;
-  if (u.type !== 'ram') for (const e of units(w)) if (e.owner !== u.owner) { const d = len(e.x - u.x, e.y - u.y); if (d < bd) { bd = d; best = e; } }
+  let best: Target | null = u.type === 'ram' ? null : nearestFoe(w, u, tiles), bd = tiles * ONE;
   // Walls come last: a real target is better if there is a way round to it.
   for (const walls of [false, true]) if (!best && includeBuildings) for (const b of buildings(w)) if (b.owner !== u.owner && isWall(b) === walls && canAttack(b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
   return best;

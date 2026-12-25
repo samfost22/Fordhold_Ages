@@ -53,7 +53,7 @@ export function occupy(w: World, e: Building | ResourceNode, value: number): voi
   for (let j = 0; j < e.size; j++) for (let i = 0; i < e.size; i++) grid[(e.ty + j) * N + e.tx + i] = value;
 }
 export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y: number): Unit {
-  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, hungry: false, carry: null };
+  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, heading: owner === 0 ? 7 : 3, shield: false, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, hungry: false, carry: null };
   w.entities.set(u.id, u); return u;
 }
 export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {

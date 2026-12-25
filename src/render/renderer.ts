@@ -3,6 +3,7 @@ import { isRun, type ClientState } from '../client/state';
 import { BUILDINGS, SUPPLY, UNITS } from '../sim/data';
 import { MAP_SIZE as N, ONE, Vis, type Building, type BuildingType, type Entity, type SimEvent, type Unit, type UnitType } from '../sim/types';
 import { badgesOf, hasTech, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
+import { HEADINGS } from '../sim/math';
 import { inSupply } from '../sim/systems/supply';
 import { canPlace, centerX, centerY, isFlat, lineTiles } from '../sim/world';
 import { HX, HY, iso, type Camera, type Pt } from './camera';
@@ -108,11 +109,16 @@ export class Renderer {
   private unit(u: Unit, now: number): void {
     const { g, pen: p } = this, [x, y] = iso(...this.position(u)), reload = unitReload(this.loop.sim.world, u), moving = u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
     const big = BIG.has(u.type); p.dot(x + 3, y + 1, big ? 17 : 8, '#1b233a55', big ? 7 : 4); g.save(); g.translate(x, y); g.scale(u.facing * 1.15, 1.15);
-    drawUnit(p, u.type, TEAMS[u.owner], moving ? now / 85 + u.id : 0, work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, u.carry?.resource ?? null, this.loop.sim.world.players[u.owner].level - 1); g.restore();
+    drawUnit(p, u.type, TEAMS[u.owner], moving ? now / 85 + u.id : 0, work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, u.carry?.resource ?? null, this.loop.sim.world.players[u.owner].level - 1, u.shield); g.restore();
   }
   private ring(e: Entity): void {
     const g = this.g; g.strokeStyle = e.kind !== 'node' && e.owner !== this.client.me ? '#ff9d8a' : '#ffffff'; g.lineWidth = 2;
-    if (e.kind === 'unit') { const q = iso(...this.position(e)); g.beginPath(); const big = BIG.has(e.type); g.ellipse(q[0], q[1], big ? 20 : 12, big ? 11 : 6.5, 0, 0, 7); g.stroke(); } else this.pen.tile(e.tx, e.ty, e.size, e.size, null, g.strokeStyle);
+    if (e.kind === 'unit') { const q = iso(...this.position(e)); g.beginPath(); const big = BIG.has(e.type); g.ellipse(q[0], q[1], big ? 20 : 12, big ? 11 : 6.5, 0, 0, 7); g.stroke(); if (e.shield) this.front(e, q); } else this.pen.tile(e.tx, e.ty, e.size, e.size, null, g.strokeStyle);
+  }
+  /** Gold edge on the side a shield wall protects. */
+  private front(u: Unit, q: Pt): void {
+    const [hx, hy] = HEADINGS[u.heading]!, [a, b] = iso(hx, hy), g = this.g, mid = Math.atan2(2 * b, a); g.strokeStyle = '#f0c14b'; g.lineWidth = 4;
+    g.beginPath(); g.ellipse(q[0], q[1], 16, 8.5, 0, mid - 1.2, mid + 1.2); g.stroke(); g.lineWidth = 2;
   }
   /** Bread over a soldier who eats from the stores. A red, bitten one means there is none left. */
   private loaf(x: number, y: number, hungry: boolean): void {

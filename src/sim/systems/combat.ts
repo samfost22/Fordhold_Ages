@@ -2,7 +2,7 @@ import { BUILDINGS, UNITS } from '../data';
 import { len } from '../math';
 import { ONE, type Building, type Order, type Unit, type World } from '../types';
 import { buildings, canAttack, centerX, centerY, distanceTo, inTruce, removeEntity, tileOf, units } from '../world';
-import { buildingDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
+import { buildingDamage, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
@@ -76,7 +76,7 @@ export function projectiles(w: World): void {
     const t = w.entities.get(p.target);
     if (t) { p.tx = centerX(t); p.ty = centerY(t); }
     if (++p.age < p.life || !t || t.kind === 'node') continue;
-    damage(w, t, p.damage, p.source);
+    damage(w, t, missileDamage(t, p.damage, p.x, p.y), p.source);
   }
   w.projectiles = w.projectiles.filter(p => p.age < p.life);
 }

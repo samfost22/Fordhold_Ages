@@ -1,4 +1,5 @@
-import { BUILDINGS, HUNGRY_PERCENT, TECHS, UNITS } from './data';
+import { BUILDINGS, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
+import { HEADINGS } from './math';
 import { MAP_SIZE as N, ONE, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
@@ -63,10 +64,17 @@ export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): nu
 export const roadPercent = (w: World, builder: PlayerId): number => (hasTech(w, builder, 'pavedRoads') ? 160 : 140);
 export function unitSpeed(w: World, u: Unit): number {
   const road = w.roads[Math.floor(u.y / ONE) * N + Math.floor(u.x / ONE)]!, speed = UNITS[u.type].speed;
-  return fed(u, road ? Math.floor((speed * roadPercent(w, (road - 1) as PlayerId)) / 100) : speed);
+  const pace = fed(u, road ? Math.floor((speed * roadPercent(w, (road - 1) as PlayerId)) / 100) : speed);
+  return u.shield ? Math.floor((pace * SHIELD_WALL.speed) / 100) : pace;
 }
 export const unitRange = (_w: World, u: Unit): number => UNITS[u.type].range;
-export const unitReload = (_w: World, u: Unit): number => UNITS[u.type].reload;
+export const unitReload = (_w: World, u: Unit): number => (u.shield ? Math.floor((UNITS[u.type].reload * SHIELD_WALL.reload) / 100) : UNITS[u.type].reload);
+/** What is left of a missile thrown from (x, y) once a raised shield wall has met it, or missed it from behind. */
+export function missileDamage(t: Unit | Building, amount: number, x: number, y: number): number {
+  if (t.kind !== 'unit' || !t.shield) return amount;
+  const [hx, hy] = HEADINGS[t.heading]!, side = hx * (x - t.x) + hy * (y - t.y);
+  return side === 0 ? amount : Math.floor((amount * (side > 0 ? SHIELD_WALL.front : SHIELD_WALL.behind)) / 100);
+}
 export const buildingDamage = (w: World, b: Building): number => BUILDINGS[b.type].attack + (b.type === 'tower' ? (hasTech(w, b.owner, 'strongTowers') ? 5 : 0) + 2 * Math.max(0, eraStep(w, b.owner) - 1) : b.type === 'townCenter' ? 2 * eraStep(w, b.owner) : 0);
 export const projectileLook = (from: UnitType | BuildingType): Projectile['look'] => (from === 'slinger' ? 'stone' : 'javelin');
 

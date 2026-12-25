@@ -6,8 +6,10 @@ import { drawUnit } from './people';
 import { buildingSprite, nodeSprite, TEAMS } from './sprites';
 
 /** 40 x 36 picture of anything that can be trained, built, researched or placed. */
-export function icon(t: UnitType | BuildingType | TechId | NodeType, era = 0, owner: PlayerId = 0): HTMLCanvasElement {
+export function icon(t: UnitType | BuildingType | TechId | NodeType | 'shieldWall', era = 0, owner: PlayerId = 0): HTMLCanvasElement {
+  if (t === 'shieldWall') { const c = document.createElement('canvas'); c.width = 80; c.height = 72; const p = new Pen(c.getContext('2d')!), { base, dark, light } = TEAMS[owner]; for (const x of [18, 62, 40]) { p.dot(x, 36, 17, dark, 30); p.dot(x, 36, 13.5, base, 26); p.line([[x, 14], [x, 58]], light, 4); p.dot(x, 36, 6, light, 8); } return c; }
   if (t in TECHS) {
+    if (t === 'pavedRoads') return icon('road', 2);
     const d = TECHS[t as TechId]; if (eraOf(t as TechId)) return icon('townCenter', eraOf(t as TechId) - 1); if (t === 'stoneWalls') return icon('wall', 1); if (t === 'strongTowers') return icon('tower', era);
     if (d.at !== 'barracks' && t !== 'aqueduct') { const c = icon(d.at, era), g = c.getContext('2d')!; new Pen(g).poly([[50, 34], [64, 14], [78, 34], [69, 34], [69, 50], [59, 50], [59, 34]], '#f0b92e', '#4a3608'); return c; }
     const c = document.createElement('canvas'); c.width = 80; c.height = 72; const p = new Pen(c.getContext('2d')!);

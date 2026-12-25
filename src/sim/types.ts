@@ -32,6 +32,10 @@ export type Order =
 export interface Unit {
   kind: 'unit'; id: number; owner: PlayerId; type: UnitType;
   x: number; y: number; hp: number; facing: 1 | -1;
+  /** Direction of travel or of the target, 0 to 7, an index into HEADINGS. */
+  heading: number;
+  /** Shield wall raised. */
+  shield: boolean;
   state: UnitState; order: Order | null;
   /** Remaining waypoints as tile indices, and the goal they were computed for. */
   path: number[]; goal: PathGoal | null;

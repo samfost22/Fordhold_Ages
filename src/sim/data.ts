@@ -59,6 +59,8 @@ export const TECHS: Record<TechId, TechDef> = {
 export const MAX_RUN = 40;
 /** Soldiers are fed for free within `depot` tiles of these buildings, and within `road` tiles of a road leading there. */
 export const SUPPLY: { from: readonly BuildingType[]; depot: number; road: number } = { from: ['townCenter', 'mill', 'barracks'], depot: 12, road: 3 };
+/** Shield wall, in percent: missile damage by the side it comes from, speed, and time between blows. */
+export const SHIELD_WALL = { front: 30, behind: 150, speed: 50, reload: 150 };
 /** Everywhere else each soldier eats 1 food this often. */
 export const MEAL_TICKS = 15 * 20;
 /** What is left of a hungry soldier's damage and speed, in percent. */

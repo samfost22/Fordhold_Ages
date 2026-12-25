@@ -115,7 +115,7 @@ describe('AI raids', () => {
     for (const difficulty of [0, 1, 2] as const) {
       const s = new Sim({ seed: 3, ai: [false, true], difficulty }), w = s.world, ai = w.players[1].ai!, tc = townCenter(w, 1);
       for (let i = 0; i < AI_LEVELS[difficulty].army; i++) addUnit(w, 'militia', 1, (tc.tx - 3) * ONE, (tc.ty + 6) * ONE);
-      ai.waves = 50; ai.nextWave = 0; w.events = []; think(w, 1);
+      ai.waves = 50; ai.nextWave = 0; w.players[1].stock.food = 1000; w.events = []; think(w, 1);
       expect(w.events, AI_LEVELS[difficulty].name).toContainEqual({ type: 'raid', owner: 1 });
     }
   });

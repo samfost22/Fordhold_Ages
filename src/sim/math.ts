@@ -9,6 +9,13 @@ export const isqrt = (n: number): number => Math.floor(Math.sqrt(n));
 export const len = (dx: number, dy: number): number => isqrt(dx * dx + dy * dy);
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
 
+/** The 8 directions a unit can face, clockwise on the tile grid. */
+export const HEADINGS: readonly (readonly [number, number])[] = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+export function headingOf(dx: number, dy: number): number {
+  const a = Math.abs(dx), b = Math.abs(dy), x = a * 5 < b * 2 ? 0 : Math.sign(dx), y = b * 5 < a * 2 ? 0 : Math.sign(dy);
+  return HEADINGS.findIndex(h => h[0] === x && h[1] === y);
+}
+
 export function nextRandom(w: { rng: number }): number {
   w.rng = (w.rng + 0x6d2b79f5) | 0;
   let t = Math.imul(w.rng ^ (w.rng >>> 15), 1 | w.rng);
@@ -61,7 +68,7 @@ export function hashWorld(w: World): number {
   for (const e of w.entities.values()) {
     add(e.id); text(e.type);
     if (e.kind === 'unit') {
-      add(e.owner); add(e.x); add(e.y); add(e.hp); add(e.cooldown); add(e.think); add(e.work); add(e.volley); add(e.hungry ? 1 : 0); text(e.state); order(e.order);
+      add(e.owner); add(e.x); add(e.y); add(e.hp); add(e.cooldown); add(e.think); add(e.work); add(e.volley); add((e.hungry ? 1 : 0) + (e.shield ? 2 : 0) + e.heading * 4); text(e.state); order(e.order);
       if (e.carry) { text(e.carry.resource); add(e.carry.amount); }
       if (e.goal) { add(e.goal.x); add(e.goal.y); add(e.goal.size); }
       add(e.path.length); for (const t of e.path) add(t);
@@ -71,6 +78,6 @@ export function hashWorld(w: World): number {
       if (e.rally) { add(e.rally.x); add(e.rally.y); add(e.rally.target ?? -1); }
     } else { add(e.tx); add(e.ty); add(e.amount); }
   }
-  for (const p of w.projectiles) { add(p.target); add(p.source); add(p.damage); add(p.age); add(p.life); text(p.look); }
+  for (const p of w.projectiles) { add(p.x); add(p.y); add(p.target); add(p.source); add(p.damage); add(p.age); add(p.life); text(p.look); }
   return h >>> 0;
 }

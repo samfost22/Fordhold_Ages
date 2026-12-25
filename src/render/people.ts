@@ -16,7 +16,7 @@ const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram'>, (era: number) => Look
 };
 
 /** Units are drawn live, facing right, feet at the origin. `walk` is a phase, `swing` runs 0..1, `era` counts from 0. */
-export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: number, carry: ResourceKind | null, era = 0): void {
+export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: number, carry: ResourceKind | null, era = 0, wall = false): void {
   if (type === 'ram') return ram(p, t, swing);
   const g = p.g, L = walk ? Math.sin(walk) * 4 : 0, bob = walk ? Math.abs(Math.cos(walk)) * 1.3 : 0, k = Math.sin(swing * Math.PI), look = type === 'villager' ? null : LOOKS[type](era), mounted = look?.weapon === 'lance';
   if (mounted) horse(p, t, walk); else { p.line([[-2.5, -8], [-2.5 + L, 0]], '#a9714f', 3.2); p.line([[2.5, -8], [2.5 - L, 0]], SKIN, 3.2); p.line([[-2.5 + L, -1], [-1 + L, 0]], LEATHER, 3); p.line([[2.5 - L, -1], [4 - L, 0]], LEATHER, 3); }
@@ -42,14 +42,14 @@ export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: n
     p.dot(-5, -9, 3.4, LEATHER, 4); const a = swing ? swing * 9 : 1.9, x = 5 + Math.cos(a) * (swing ? 11 : 9), y = -25 + Math.sin(a) * (swing ? 5 : 11) + (swing ? 0 : 6);
     p.line([[3, -14], [6, swing ? -25 : -17]], SKIN, 2.4); g.strokeStyle = '#efe0bd'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(6, swing ? -25 : -17); g.lineTo(x, y); g.stroke(); p.dot(x, y, 2, '#d8d2c4');
   }
-  if (look.shield !== 'none') shield(p, t, look.shield === 'large', type, mounted ? -1 : 0);
+  if (look.shield !== 'none') shield(p, t, look.shield === 'large', type, wall ? 5 : mounted ? -1 : 0, wall ? 1.3 : 1);
   g.restore();
 }
 /** Oblong for Rome, round for everyone else, so the sides differ in shape as well as color. */
-function shield(p: Pen, t: Team, large: boolean, type: UnitType, x: number): void {
-  if (!large || !t.square) { const r = large ? 7.6 : 6.2; p.dot(x + 2, -11.5, r, t.dark); p.dot(x + 2, -11.5, r - 1.3, t.square ? BRONZE : t.base); p.dot(x + 2, -11.5, r * 0.36, t.square ? BRONZE_LIGHT : t.light); if (t.square) p.g.strokeStyle = t.base; return; }
+function shield(p: Pen, t: Team, large: boolean, type: UnitType, x: number, k = 1): void {
+  if (!large || !t.square) { const r = (large ? 7.6 : 6.2) * k; p.dot(x + 2, -11.5, r, t.dark); p.dot(x + 2, -11.5, r - 1.3, t.square ? BRONZE : t.base); p.dot(x + 2, -11.5, r * 0.36, t.square ? BRONZE_LIGHT : t.light); if (t.square) p.g.strokeStyle = t.base; return; }
   const rim = type === 'triarius' ? '#f4ead2' : type === 'princeps' ? BRONZE_LIGHT : t.dark, face = type === 'triarius' ? t.dark : t.base;
-  p.dot(x + 2, -10.5, 6.2, rim, 10.2); p.dot(x + 2, -10.5, 4.8, face, 8.7); p.line([[x + 2, -17.5], [x + 2, -3.5]], t.light, 1.7); p.dot(x + 2, -10.5, 2.2, type === 'hastatus' ? t.light : BRONZE_LIGHT, 3);
+  p.dot(x + 2, -10.5, 6.2 * k, rim, 10.2 * k); p.dot(x + 2, -10.5, 4.8 * k, face, 8.7 * k); p.line([[x + 2, -10.5 - 7 * k], [x + 2, -10.5 + 7 * k]], t.light, 1.7); p.dot(x + 2, -10.5, 2.2, type === 'hastatus' ? t.light : BRONZE_LIGHT, 3);
 }
 function helmet(p: Pen, t: Team, kind: Helmet): void {
   if (kind === 'bare') { p.poly([[-4.8, -21], [-4.4, -26.6], [0, -28], [4, -26], [3, -24.4], [-2, -24]], '#4a3122'); return p.line([[-4.6, -24.2], [4.4, -25]], t.light, 1.8); }

@@ -14,6 +14,7 @@ export type Command = { player: PlayerId } & (
   | { type: 'assist'; units: number[]; target: number }
   | { type: 'dropOff'; units: number[] }
   | { type: 'stop'; units: number[] }
+  | { type: 'stance'; units: number[]; shield: boolean }
   | { type: 'build'; units: number[]; building: BuildingType; tx: number; ty: number }
   | { type: 'wall' | 'road'; units: number[]; tiles: [number, number][] }
   | { type: 'auto'; unit: UnitType; on: boolean }
@@ -65,6 +66,7 @@ export function applyCommand(w: World, c: Command): void {
     case 'assist': if (site(c.target)) for (const u of own(c.units)) if (u.type === 'villager') setOrder(u, { kind: 'build', target: c.target }); break;
     case 'dropOff': for (const u of own(c.units)) if (u.carry) setOrder(u, { kind: 'return', resource: u.carry.resource, resume: null }); break;
     case 'stop': for (const u of own(c.units)) setOrder(u, null); break;
+    case 'stance': for (const u of own(c.units)) if (UNITS[u.type].heavy) u.shield = c.shield === true; break;
     case 'build': {
       const cost = buildCost(w, c.player, c.building), us = own(c.units).filter(u => u.type === 'villager');
       if (!us.length) return;

@@ -11,7 +11,7 @@ import { debugText } from './render/debug';
 import { Minimap } from './render/minimap';
 import { Renderer } from './render/renderer';
 import { AI_LEVELS, ERAS, TECHS } from './sim/data';
-import type { Scenario } from './sim/scenario';
+import { scenarioProblems, type Scenario } from './sim/scenario';
 import { Sim, type Replay, type SimConfig } from './sim/sim';
 import { readSnapshot, takeSnapshot } from './sim/snapshot';
 import { eraOf } from './sim/upgrades';
@@ -61,9 +61,9 @@ function boot(saved: Saved): void {
   function list(): void {
     const box = el('scen'); box.textContent = '';
     const row = (s: Scenario, own: boolean): void => {
-      const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('b'), i = document.createElement('small'); b.textContent = s.name; i.textContent = `${AI_LEVELS[s.difficulty].name}, ${time(s.prepSeconds)}, ${s.era === s.maxEra ? ERAS[s.era - 1] : `${ERAS[s.era - 1]!.split(' ')[0]} to ${ERAS[s.maxEra - 1]!.split(' ')[0]}`}`; t.append(b, i); d.append(t);
-      const btn = (label: string, f: () => void): void => { const x = document.createElement('button'); x.textContent = label; x.setAttribute('aria-label', `${label} ${s.name}`); x.onclick = f; d.append(x); };
-      btn('Play', () => { unlock(); start({ seed: newSeed(), ai: [false, true], scenario: s }, 'menu'); }); btn('Edit', () => edit(s)); if (own) btn('Delete', () => { deleteScenario(s.name); list(); }); box.append(d);
+      const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('b'), i = document.createElement('small'); b.textContent = s.name; i.textContent = `${AI_LEVELS[s.difficulty].name}, ${time(s.prepSeconds)}, ${s.era === s.maxEra ? ERAS[s.era - 1] : `${ERAS[s.era - 1]!.split(' ')[0]} to ${ERAS[s.maxEra - 1]!.split(' ')[0]}`}`; t.append(b, i); d.append(t); const bad = scenarioProblems(s)[0]; if (bad) i.textContent = `Not playable yet. ${bad}`;
+      const btn = (label: string, f: () => void, off = false): void => { const x = document.createElement('button'); x.textContent = label; x.setAttribute('aria-label', `${label} ${s.name}`); x.onclick = f; x.disabled = off; d.append(x); };
+      btn('Play', () => { unlock(); start({ seed: newSeed(), ai: [false, true], scenario: s }, 'menu'); }, bad !== undefined); btn('Edit', () => edit(s)); if (own) btn('Delete', () => { deleteScenario(s.name); list(); }); box.append(d);
     };
     for (const s of samples()) row(s, false); for (const s of listSaved()) row(s, true);
   }

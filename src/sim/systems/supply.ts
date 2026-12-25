@@ -1,0 +1,38 @@
+import { MEAL_TICKS, SUPPLY } from '../data';
+import { MAP_SIZE as N, ONE, type PlayerId, type Unit, type World } from '../types';
+import { buildings, inCover, inMap, isBlocked } from '../world';
+
+const tile = (u: Unit): number => Math.floor(u.y / ONE) * N + Math.floor(u.x / ONE);
+/** Fed for free: villagers anywhere, soldiers on supplied land, and hill people among trees. */
+export const inSupply = (w: World, u: Unit): boolean => u.type === 'villager' || w.players[u.owner].supply[tile(u)] === 1 || inCover(w, u);
+
+/**
+ * Marks the land each side can feed soldiers on: around its depots, and along any road that starts there.
+ * A road stops carrying food where something blocks it for that side, so a wall across it cuts the line.
+ */
+export function updateSupply(w: World): void {
+  for (const p of [0, 1] as PlayerId[]) {
+    const land = w.players[p].supply, r = SUPPLY.depot; land.fill(0);
+    for (const b of buildings(w, p)) if (b.complete && SUPPLY.from.includes(b.type)) {
+      const x0 = b.tx, y0 = b.ty, x1 = b.tx + b.size - 1, y1 = b.ty + b.size - 1;
+      for (let y = Math.max(0, y0 - r); y <= Math.min(N - 1, y1 + r); y++) for (let x = Math.max(0, x0 - r); x <= Math.min(N - 1, x1 + r); x++) {
+        const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); if (dx * dx + dy * dy <= r * r) land[y * N + x] = 1;
+      }
+    }
+    const open = (t: number): boolean => w.roads[t] !== 0 && !isBlocked(w, t, p), reached = new Uint8Array(N * N), line: number[] = [];
+    for (let t = 0; t < N * N; t++) if (land[t] && open(t)) { reached[t] = 1; line.push(t); }
+    for (let i = 0; i < line.length; i++) {
+      const x = line[i]! % N, y = Math.floor(line[i]! / N);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const t = (y + dy) * N + x + dx; if (inMap(x + dx, y + dy) && !reached[t] && open(t)) { reached[t] = 1; line.push(t); } }
+    }
+    for (const t of line) for (let dy = -SUPPLY.road; dy <= SUPPLY.road; dy++) for (let dx = -SUPPLY.road; dx <= SUPPLY.road; dx++) if (inMap(t % N + dx, Math.floor(t / N) + dy)) land[t + dy * N + dx] = 1;
+  }
+}
+/** Soldiers outside supply eat from the stores. When those are empty they go hungry, but they never die of it. */
+export function feed(w: World, u: Unit): void {
+  if (u.type === 'villager') return;
+  const p = w.players[u.owner], meal = (w.tick + u.id * 7) % MEAL_TICKS === 0;
+  if (!meal && !(u.hungry && w.tick % 20 === 0)) return;
+  if (inSupply(w, u)) u.hungry = false;
+  else if (p.stock.food > 0) { p.stock.food--; u.hungry = false; } else u.hungry = true;
+}

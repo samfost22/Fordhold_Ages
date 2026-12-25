@@ -1,25 +1,26 @@
-import { UNITS } from '../data';
-import { len } from '../math';
+import { headingOf, len } from '../math';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type PathGoal, type Unit, type World } from '../types';
+import { unitSpeed } from '../upgrades';
 import { blockedAt, isBlocked, pathGrid, tileOf, units } from '../world';
 
-const HALF = ONE / 2, OPEN_SKY = { size: N, blocked: () => false };
+const HALF = ONE / 2;
 const same = (a: PathGoal | null, b: PathGoal): boolean => a !== null && a.x === b.x && a.y === b.y && a.size === b.size;
 
 /** Advance one tick toward the goal, planning or replanning as needed. True once the path is used up. */
 export function travel(w: World, u: Unit, goal: PathGoal): boolean {
-  if (!same(u.goal, goal)) { u.goal = goal; u.path = findPath(UNITS[u.type].flies ? OPEN_SKY : pathGrid(w, u.owner), tileOf(u.y) * N + tileOf(u.x), goal).path; }
+  if (!same(u.goal, goal)) { u.goal = goal; u.path = findPath(pathGrid(w, u.owner), tileOf(u.y) * N + tileOf(u.x), goal).path; }
   const next = u.path[0];
   if (next === undefined) return true;
-  if (!UNITS[u.type].flies && isBlocked(w, next, u.owner)) { u.goal = null; return false; }
-  const tx = (next % N) * ONE + HALF, ty = Math.floor(next / N) * ONE + HALF, dx = tx - u.x, dy = ty - u.y, d = len(dx, dy), v = UNITS[u.type].speed;
+  if (isBlocked(w, next, u.owner)) { u.goal = null; return false; }
+  const tx = (next % N) * ONE + HALF, ty = Math.floor(next / N) * ONE + HALF, dx = tx - u.x, dy = ty - u.y, d = len(dx, dy), v = unitSpeed(w, u);
   if (d <= v) { u.x = tx; u.y = ty; u.path.shift(); }
   else { u.x += Math.trunc((dx * v) / d); u.y += Math.trunc((dy * v) / d); }
-  if (dx - dy !== 0) u.facing = dx > dy ? 1 : -1;
+  turn(u, dx, dy);
   return false;
 }
-export const face = (u: Unit, x: number, y: number): void => { const s = x - u.x - (y - u.y); if (s !== 0) u.facing = s > 0 ? 1 : -1; };
+function turn(u: Unit, dx: number, dy: number): void { if (dx !== dy) u.facing = dx > dy ? 1 : -1; if (dx || dy) u.heading = headingOf(dx, dy); }
+export const face = (u: Unit, x: number, y: number): void => turn(u, x - u.x, y - u.y);
 
 /** Soft crowding: overlapping units nudge apart. Workers pass through each other so camps never jam. */
 export function separate(w: World): void {

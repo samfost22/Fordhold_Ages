@@ -1,24 +1,27 @@
 import { BUILDINGS, UNITS } from '../data';
 import { len } from '../math';
-import { ONE, type Building, type Order, type Unit, type World } from '../types';
-import { buildings, centerX, centerY, distanceTo, inTruce, removeEntity, tileOf, units } from '../world';
-import { buildingDamage, projectileLook, unitArmor, unitDamage, unitRange, unitReload } from '../upgrades';
+import { findPath } from '../pathfind';
+import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
+import { buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
+import { buildingDamage, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
 type Target = Unit | Building;
 /** Tiles within which soldiers leave a building they were told to attack. */
 const ENGAGE = 5;
-/** Melee reach to a building: anywhere on a touching tile, corners included (the square root of 2, rounded up). */
-const MELEE_WALL = Math.ceil(ONE * 1.42);
-const MELEE = Math.floor(ONE * 1.1), ARROW_SPEED = 560;
+const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
+/** Melee reach to a building: anywhere on a touching tile, because that is where travel stops. Its far corner is the square root of 2 away, rounded up. */
+const MELEE_BUILDING = Math.ceil(ONE * 1.42);
+/** Javelins are thrown from here in, and take this long to replace. */
+const VOLLEY_RANGE = 4 * ONE, VOLLEY_TICKS = 25 * 20;
 
 export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean): Target | null {
   if (inTruce(w)) return null;
   let best: Target | null = null, bd = tiles * ONE;
   if (u.type !== 'ram') for (const e of units(w)) if (e.owner !== u.owner) { const d = len(e.x - u.x, e.y - u.y); if (d < bd) { bd = d; best = e; } }
   // Walls come last: a real target is better if there is a way round to it.
-  for (const walls of [false, true]) if (!best && includeBuildings) for (const b of buildings(w)) if (b.owner !== u.owner && isWall(b) === walls) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
+  for (const walls of [false, true]) if (!best && includeBuildings) for (const b of buildings(w)) if (b.owner !== u.owner && isWall(b) === walls && canAttack(b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 const isWall = (b: Building): boolean => b.type === 'wall' || b.type === 'gate';
@@ -42,27 +45,37 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     // A guard that chased too far goes home.
     if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
-  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_WALL : MELEE))) {
+  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : MELEE))) {
     u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
     if (u.cooldown > 0) return;
     u.cooldown = unitReload(w, u);
-    const dmg = unitDamage(w, u, t.kind === 'building');
+    const dmg = strike(w, u, t);
     if (range) launch(w, u, t, dmg);
     else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); }
     return;
   }
+  if (u.volley === 0 && t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE) {
+    const dmg = volleyDamage(w, u);
+    if (dmg) { u.volley = VOLLEY_TICKS; u.cooldown = 8; face(u, t.x, t.y); return launch(w, u, t, dmg); }
+  }
   u.state = 'chasing';
   const goal = t.kind === 'unit' ? { x: tileOf(t.x), y: tileOf(t.y), size: 0 } : { x: t.tx, y: t.ty, size: t.size };
   if (!travel(w, u, goal)) return;
-  // No way through: break whatever stands closest, then carry on to the original target.
-  let wall: Building | null = null, bd = Math.floor(ONE * 2.5);
-  for (const b of buildings(w)) if (b.owner !== u.owner && b.id !== t.id) { const q = distanceTo(u.x, u.y, b); if (q < bd) { bd = q; wall = b; } }
-  if (wall) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
-  else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) setOrder(u, o.resume);
+  // No way through: break what stands in the way, then carry on to the original target. Nobody marches off to a distant wall to catch a single soldier.
+  const wall = obstacle(w, u, goal);
+  if (wall && wall.id !== t.id && (t.kind === 'building' || distanceTo(u.x, u.y, wall) < 2.5 * ONE)) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
+  else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) { setOrder(u, o.resume); u.think = 60; } // Out of reach for good, so march on a while before looking again.
+}
+/** The first enemy building on the shortest way through their walls. The way up to it is open, so it can always be reached. */
+function obstacle(w: World, u: Unit, goal: PathGoal): Building | null {
+  const grid = pathGrid(w, u.owner), foe = (t: number): Building | null => { const e = w.entities.get(w.occupancy[t]!); return e?.kind === 'building' && e.owner !== u.owner && canAttack(e) ? e : null; };
+  let at = tileOf(u.y) * N + tileOf(u.x);
+  for (const t of findPath({ ...grid, blocked: t => grid.blocked(t) && !foe(t) }, at, goal).path) { const hit = foe(t) ?? foe(at - (at % N) + (t % N)) ?? foe(t - (t % N) + (at % N)); if (hit) return hit; at = t; } // Corners count, because nobody cuts them.
+  return null;
 }
 function launch(w: World, from: Unit | Building, t: Target, dmg: number): void {
   const x = centerX(from), y = centerY(from), tx = centerX(t), ty = centerY(t);
-  w.projectiles.push({ x, y, tx, ty, target: t.id, source: from.id, damage: dmg, look: projectileLook(w, from.owner, from.type), age: 0, life: Math.max(3, Math.ceil(len(tx - x, ty - y) / ARROW_SPEED)) });
+  w.projectiles.push({ x, y, tx, ty, target: t.id, source: from.id, damage: dmg, look: projectileLook(from.type), age: 0, life: Math.max(3, Math.ceil(len(tx - x, ty - y) / MISSILE_SPEED)) });
 }
 export function towers(w: World, b: Building): void {
   const d = BUILDINGS[b.type]; if (b.cooldown > 0) b.cooldown--;
@@ -77,8 +90,7 @@ export function projectiles(w: World): void {
     const t = w.entities.get(p.target);
     if (t) { p.tx = centerX(t); p.ty = centerY(t); }
     if (++p.age < p.life || !t || t.kind === 'node') continue;
-    damage(w, t, p.damage, p.source);
-    if (p.look === 'shell') for (const u of [...units(w, t.owner)]) if (u.id !== t.id && len(u.x - p.tx, u.y - p.ty) < UNITS.cannon.splash) damage(w, u, Math.floor(UNITS.cannon.attack / 2), p.source);
+    damage(w, t, missileDamage(t, p.damage, p.x, p.y), p.source);
   }
   w.projectiles = w.projectiles.filter(p => p.age < p.life);
 }

@@ -10,6 +10,7 @@ export function setOrder(u: Unit, o: Order | null): void { u.order = o; u.goal =
 /** Unit state machine: the order says what the unit wants, `state` records what it did this tick. */
 export function stepUnit(w: World, u: Unit): void {
   if (u.cooldown > 0) u.cooldown--;
+  if (u.volley > 0) u.volley--;
   const o = u.order;
   if (!o) return idle(w, u);
   switch (o.kind) {

@@ -1,12 +1,17 @@
 import { BUILDINGS } from '../sim/data';
-import type { BuildingType, NodeType, PlayerId, ResourceKind, UnitType } from '../sim/types';
+import type { BuildingType, NodeType, PlayerId, ResourceKind } from '../sim/types';
 import { iso } from './camera';
 import { Pen, type Tones } from './pen';
 
-export interface Team { base: string; dark: string; light: string }
-export const TEAMS: Record<PlayerId, Team> = { 0: { base: '#3f6fd1', dark: '#274a94', light: '#8fb4f5' }, 1: { base: '#d1553a', dark: '#8d3322', light: '#f59c7d' } };
+/** `square` marks the Roman side: square banners and oblong shields against forked pennants and round shields. */
+export interface Team { base: string; dark: string; light: string; square: boolean; roof: Tones; wall: Tones }
+const TERRACOTTA: Tones = ['#cf7148', '#96492c', '#e39468'], SHAKE: Tones = ['#8d8172', '#5f574d', '#aba08f'], PLASTER: Tones = ['#f1e6cf', '#bfae92', '#e6d9bd'], LIMESTONE: Tones = ['#d3d2c8', '#96968e', '#e6e5dc'];
+export const TEAMS: Record<PlayerId, Team> = {
+  0: { base: '#b3242c', dark: '#741219', light: '#f0c14b', square: true, roof: TERRACOTTA, wall: PLASTER },
+  1: { base: '#4fb0e8', dark: '#1f6ea6', light: '#dff3ff', square: false, roof: SHAKE, wall: LIMESTONE },
+};
 export const RESOURCE_COLOR: Record<ResourceKind, string> = { food: '#d8375f', wood: '#a87a4c', gold: '#f0b92e', stone: '#a9adb8' };
-const PLASTER: Tones = ['#f1e6cf', '#bfae92', '#e6d9bd'], TIMBER: Tones = ['#b98d60', '#825f41', '#a37a52'], STONE: Tones = ['#bcb8ae', '#87847d', '#d0ccc2'], SLATE: Tones = ['#7d7f92', '#585a6d', '#9c9eb0'];
+const TIMBER: Tones = ['#b98d60', '#825f41', '#a37a52'], WATTLE: Tones = ['#cdb083', '#96784f', '#dcc49b'], THATCH: Tones = ['#cf9f55', '#9a713a', '#e8c37e'], TUFA: Tones = ['#cbb48a', '#8f7b57', '#dccaa4'];
 
 export interface Sprite { canvas: HTMLCanvasElement; width: number; height: number; ox: number; oy: number; bounds: [number, number, number, number] }
 const cache = new Map<string, Sprite>();
@@ -18,88 +23,113 @@ function sprite(key: string, width: number, height: number, ox: number, oy: numb
   for (let y = 0; y < canvas.height; y += 2) for (let x = 0; x < canvas.width; x += 2) if (d[(y * canvas.width + x) * 4 + 3]! > 120) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const s: Sprite = { canvas, width, height, ox, oy, bounds: [x0, y0, x1 - x0 + 2, y1 - y0 + 2] }; cache.set(key, s); return s;
 }
-const THATCH: Tones = ['#cf9f55', '#9a713a', '#e8c37e'], SHINGLE: Tones = ['#a8694a', '#784633', '#c98d6b'], HIDE: Tones = ['#c9a77c', '#92724f', '#dcc09a'], BRICK: Tones = ['#b56a52', '#7f4638', '#c98570'], CONCRETE: Tones = ['#b9bdc6', '#828793', '#d2d6dd'], PANEL: Tones = ['#eef2f7', '#aeb8c9', '#ffffff'], STEEL: Tones = ['#8b93a3', '#5c6373', '#a9b1c0'];
-/** One material and one roof per era: Ember, Timber, Stone, Iron, Powder, Engine, Signal. */
-const WALLS = [HIDE, TIMBER, PLASTER, STONE, BRICK, CONCRETE, PANEL] as const, COMMON = [THATCH, THATCH, SHINGLE, SLATE, SLATE, STEEL, PANEL] as const, GLOW = '#7df5e4';
-const roof = (t: Team): Tones => [t.base, t.dark, t.light];
+const DARK = '#35251d';
 function frame(p: Pen, x: number, y: number, w: number, d: number, z: number, h: number): void { // timber framing on both visible walls
   for (let i = 0; i <= 3; i++) { p.line([iso(x + (w * i) / 3, y + d, z), iso(x + (w * i) / 3, y + d, z + h)], '#7a583b', 2.5); if (i % 3 === 0) p.line([iso(x + w, y + (d * i) / 3, z), iso(x + w, y + (d * i) / 3, z + h)], '#5e432e', 2.5); }
   p.line([iso(x, y + d, z + h / 2), iso(x + w, y + d, z + h / 2), iso(x + w, y, z + h / 2)], '#7a583b', 2);
 }
-const stake = (p: Pen, x: number, y: number): void => { const [a, b] = iso(x, y); p.poly([[a - 4, b], [a - 4, b - 20], [a, b - 27], [a + 4, b - 20], [a + 4, b]], '#a98058'); p.poly([[a, b], [a, b - 27], [a + 4, b - 20], [a + 4, b]], '#7d5b3e'); };
-const door = (p: Pen, x: number, y: number, z: number, w = 0.45, h = 20): void => p.poly([iso(x, y + w, z), iso(x, y, z), iso(x, y, z + h), iso(x, y + w, z + h)], '#35251d');
-const win = (p: Pen, x: number, y: number, z: number, w = 0.3, h = 10, lit = '#ffd98a'): void => p.poly([iso(x, y, z), iso(x + w, y, z), iso(x + w, y, z + h), iso(x, y, z + h)], lit, '#5b5148');
-/** Roof for any era: pitched until Powder, then flat with a parapet, then a lit canopy. */
-function cap(p: Pen, x: number, y: number, w: number, d: number, z: number, h: number, c: Tones, e: number, t: Team): void {
-  if (e < 5) return p.hip(x, y, w, d, z, h, c);
-  if (e === 5) { p.box(x, y, w, d, z, 6, roof(t)); p.tile(0, 0, 0, 0, null); p.poly([iso(x + 0.15, y + 0.15, z + 6), iso(x + w - 0.15, y + 0.15, z + 6), iso(x + w - 0.15, y + d - 0.15, z + 6), iso(x + 0.15, y + d - 0.15, z + 6)], '#6d7482'); p.box(x + w * 0.55, y + d * 0.3, w * 0.22, d * 0.22, z + 6, 9, STEEL); return; }
-  p.box(x, y, w, d, z, 4, roof(t)); p.line([iso(x, y + d, z + 2), iso(x + w, y + d, z + 2), iso(x + w, y, z + 2)], GLOW, 2); p.hip(x + 0.12, y + 0.12, w - 0.24, d - 0.24, z + 4, h * 0.45, PANEL);
+const stake = (p: Pen, x: number, y: number, h = 20): void => { const [a, b] = iso(x, y); p.poly([[a - 4, b], [a - 4, b - h], [a, b - h - 7], [a + 4, b - h], [a + 4, b]], '#a98058'); p.poly([[a, b], [a, b - h - 7], [a + 4, b - h], [a + 4, b]], '#7d5b3e'); };
+/** Openings on the right-hand wall (`doorR`) and the left-hand wall (`doorL`). */
+const doorR = (p: Pen, x: number, y: number, z: number, w = 0.45, h = 20): void => p.poly([iso(x, y + w, z), iso(x, y, z), iso(x, y, z + h), iso(x, y + w, z + h)], DARK);
+const doorL = (p: Pen, x: number, y: number, z: number, w = 0.45, h = 20, c = DARK): void => p.poly([iso(x, y, z), iso(x + w, y, z), iso(x + w, y, z + h), iso(x, y, z + h)], c);
+/** Block courses on a box's two visible faces. */
+function courses(p: Pen, x: number, y: number, w: number, d: number, z: number, h: number, step = 8): void {
+  for (let k = step; k < h; k += step) p.line([iso(x, y + d, z + k), iso(x + w, y + d, z + k), iso(x + w, y, z + k)], '#6b583a55', 1.2);
+  const n = Math.round(w * 3), m = Math.round(d * 3); for (let k = 0, row = 0; k < h; k += step, row++) { for (let i = 1; i < n; i++) { const q = x + (w * (i + (row % 2) / 2)) / n; if (q < x + w) p.line([iso(q, y + d, z + k), iso(q, y + d, z + Math.min(h, k + step))], '#6b583a45', 1); } for (let i = 1; i < m; i++) { const q = y + (d * (i + (row % 2) / 2)) / m; if (q < y + d) p.line([iso(x + w, q, z + k), iso(x + w, q, z + Math.min(h, k + step))], '#3f321e45', 1); } }
 }
-const chimney = (p: Pen, x: number, y: number, z: number, h: number): void => { p.drum(x, y, 0.13, z, h, BRICK); const [a, b] = iso(x, y, z + h); for (const [i, r] of [[1, 5], [2, 7], [3, 9]] as const) p.dot(a + i * 5, b - i * 9, r, `rgba(120,120,132,${0.5 - i * 0.12})`); };
+/** A colored band around the foot of a wall. */
+const band = (p: Pen, x: number, y: number, w: number, d: number, z: number, h: number, t: Team): void => { p.poly([iso(x, y + d, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], t.base); p.poly([iso(x + w, y + d, z), iso(x + w, y, z), iso(x + w, y, z + h), iso(x + w, y + d, z + h)], t.dark); };
+const flag = (p: Pen, t: Team, x: number, y: number, z: number, h: number): void => p.banner(x, y, z, h, t.base, t.light, t.square);
+/** Wattle-and-daub hut with a deep thatched roof and a doorway toward the viewer. */
+function hut(p: Pen, t: Team, x: number, y: number, r: number, h: number, roof: number): void {
+  p.drum(x, y, r, 0, h, WATTLE); const [a, b] = iso(x, y), R = r * 45; for (let i = -3; i <= 3; i++) { const q = (i / 3.6) * R, s = Math.sqrt(1 - (q / R) * (q / R)) * R * 0.5; p.line([[a + q, b + s], [a + q, b + s - h]], '#7d623e66', 1.6); }
+  p.poly([[a - R * 0.17, b + R * 0.49], [a - R * 0.17, b + R * 0.49 - h], [a + R * 0.17, b + R * 0.49 - h], [a + R * 0.17, b + R * 0.49]], DARK);
+  p.cone(x, y, r * 1.24, h - 3, roof, THATCH[2], THATCH[1]); const top = b - h + 3 - roof; for (const d of [-0.7, -0.35, 0, 0.35, 0.7]) p.line([[a + d * 4, top + 6], [a + d * R * 1.15, b - h + 3 + Math.sqrt(1 - d * d) * R * 0.6]], '#7c572544', 1.6);
+  p.line([[a - 6, top - 7], [a, top + 3], [a + 6, top - 7]], '#6d4f36', 2.6); p.line([[a - R * 0.62, b - h + 2 - roof * 0.42], [a - R * 0.2, b - h + 5 - roof * 0.32], [a + R * 0.24, b - h + 5 - roof * 0.32], [a + R * 0.62, b - h + 2 - roof * 0.42]], t.base, 3.5);
+}
+const fire = (p: Pen, x: number, y: number): void => { const [a, b] = iso(x, y); for (let i = 0; i < 7; i++) p.dot(a + Math.cos(i * 0.9) * 11, b + Math.sin(i * 0.9) * 6, 3.6, i % 2 ? '#a7a5a0' : '#85837f', 2.8); p.poly([[a - 6, b + 2], [a - 2, b - 16], [a + 2, b - 8], [a + 4, b - 13], [a + 7, b + 2]], '#ff8a3d'); p.poly([[a - 3, b + 2], [a, b - 8], [a + 3, b + 2]], '#ffe08a'); };
+const sack = (p: Pen, x: number, y: number): void => { const [a, b] = iso(x, y); p.dot(a, b - 5, 6, '#d9c08c', 7); p.dot(a - 2, b - 7, 3, '#efdcb0', 4); p.line([[a - 3, b - 12], [a + 3, b - 12]], '#8a6a3d', 2); };
+/** Everything here is painted for the three playable eras: 0 Village, 1 Kingdom, 2 Early Republic. */
 const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
   townCenter(p, t, e) {
     if (e === 0) {
-      p.poly([iso(0.2, 0.2), iso(3.8, 0.2), iso(3.8, 3.8), iso(0.2, 3.8)], '#b79a6a'); p.cone(1.7, 1.7, 1.5, 0, 84, HIDE[2], HIDE[1]); const [a, b] = iso(1.7, 1.7, 84); for (const d of [-9, -2, 7]) p.line([[a, b + 6], [a + d, b - 14]], '#6d4f36', 3);
-      const [c, f] = iso(1.7, 1.7); p.poly([[c + 8, f + 32], [c + 22, f - 6], [c + 34, f + 27]], '#35251d'); p.line([[c - 56, f + 18], [c - 30, f - 16]], t.base, 5); p.line([[c + 32, f - 16], [c + 58, f + 14]], t.dark, 5);
-      const [x, y] = iso(3.35, 3.35); for (let i = 0; i < 7; i++) p.dot(x + Math.cos(i * 0.9) * 13, y + Math.sin(i * 0.9) * 7, 4, i % 2 ? '#a7a5a0' : '#85837f', 3); p.poly([[x - 7, y + 2], [x - 2, y - 18], [x + 2, y - 9], [x + 5, y - 15], [x + 8, y + 2]], '#ff8a3d'); p.poly([[x - 3, y + 2], [x, y - 9], [x + 4, y + 2]], '#ffe08a'); p.banner(0.4, 3.5, 0, 56, t.base, t.light); return;
+      p.poly([iso(0.15, 0.15), iso(3.85, 0.15), iso(3.85, 3.85), iso(0.15, 3.85)], '#b79a6a'); for (let i = 0; i < 9; i++) { stake(p, 0.2 + i * 0.4, 0.2, 14); stake(p, 0.2, 0.2 + i * 0.4, 14); }
+      hut(p, t, 1.05, 1.05, 0.62, 18, 40); hut(p, t, 2.25, 1.75, 1.12, 26, 62); hut(p, t, 0.95, 2.95, 0.6, 18, 38); fire(p, 3.3, 3.25); flag(p, t, 3.55, 1.2, 0, 62); flag(p, t, 1.9, 3.7, 0, 52); return;
     }
-    const k = Math.min(2, e - 1), W = WALLS[e]!, S = e > 3 ? W : STONE, turret = (x: number, y: number, h: number): void => { p.drum(x, y, 0.34, 0, h, S); if (e < 5) p.cone(x, y, 0.44, h, 26, t.light, t.dark); else { p.drum(x, y, 0.38, h, 5, roof(t)); if (e === 6) { const [a, b] = iso(x, y, h + 5); p.line([[a, b], [a, b - 24]], '#aeb8c9', 2); p.dot(a, b - 26, 3.5, GLOW); } } };
-    p.box(0.1, 0.1, 3.8, 3.8, 0, 6, e > 4 ? CONCRETE : STONE); if (k > 1) turret(0.55, 0.55, 62);
-    const lit = e === 6 ? GLOW : '#ffd98a'; p.box(0.5, 0.5, 3, 3, 6, 26, e === 2 ? STONE : W); door(p, 3.5, 1.7, 6, 0.6, 22); for (const x of [0.9, 1.7, 2.5]) win(p, x, 3.5, 14, 0.3, 12, lit); if (e > 3) for (const y of [0.7, 2.7]) p.poly([iso(3.5, y + 0.3, 14), iso(3.5, y, 14), iso(3.5, y, 26), iso(3.5, y + 0.3, 26)], lit);
-    cap(p, 0.3, 0.3, 3.4, 3.4, 31, 26, e > 1 ? roof(t) : THATCH, e, t); if (e === 1) p.line([iso(0.3, 3.7, 31), iso(3.7, 3.7, 31), iso(3.7, 0.3, 31)], t.base, 5);
-    const h = [26, 32, 38, 52, 60, 58][e - 1]!, z = e > 4 ? 36 : 44; p.box(1.35, 1.35, 1.3, 1.3, z, h, e === 1 || e === 2 ? PLASTER : W); if (e < 3) frame(p, 1.35, 1.35, 1.3, 1.3, z, h);
-    if (e === 4) { const [a, b] = iso(1.95, 2.65, z + h - 14); p.dot(a, b, 8, '#f7f2e4', 9); p.line([[a, b - 6], [a, b], [a + 4, b + 2]], '#35251d', 1.8); } if (e > 4) for (let i = 0; i < 3; i++) for (const x of [1.5, 1.9, 2.3]) win(p, x, 2.65, z + 8 + i * 16, 0.2, 8, lit);
-    cap(p, 1.15, 1.15, 1.7, 1.7, z + h - 1, 28, roof(t), e, t); if (e > 3 && e < 6) { chimney(p, 0.8, 2.9, 34, 34); if (e === 5) chimney(p, 1.2, 3.1, 34, 30); }
-    if (e === 6) { const [a, b] = iso(2, 2, z + h + 12); p.line([[a, b], [a, b - 34]], '#dfe6f0', 3); p.dot(a, b - 36, 5, GLOW); p.g.strokeStyle = GLOW; p.g.lineWidth = 2; for (const q of [12, 19]) { p.g.beginPath(); p.g.ellipse(a, b - 20, q, q * 0.36, 0, 0, 7); p.g.stroke(); } }
-    if (k) { turret(3.45, 0.55, 48 + k * 6); turret(0.55, 3.45, 48 + k * 6); } if (k > 1) turret(3.45, 3.45, 50); else { p.banner(0.5, 3.6, 6, 54 + k * 20, t.base, t.light); p.banner(3.6, 0.5, 6, 54 + k * 20, t.base, t.light); }
+    const base = e > 1 ? 14 : 8, W = e > 1 ? t.wall : WATTLE; p.box(0.1, 0.1, 3.8, 3.8, 0, base, TUFA); courses(p, 0.1, 0.1, 3.8, 3.8, 0, base, 7);
+    const h = e > 1 ? 44 : 34, z = base + h; p.box(0.7, 0.45, 1.9, 2.1, base, h, W); if (e === 1) frame(p, 0.7, 0.45, 1.9, 2.1, base, h); else band(p, 0.7, 0.45, 1.9, 2.1, base, 9, t);
+    doorL(p, 1.4, 2.55, base, 0.5, 26); if (e > 1) doorL(p, 1.36, 2.55, base + 26, 0.58, 4, '#f0c14b');
+    for (let i = 0; i < 4; i++) p.post(0.76 + i * 0.59, 3.2, base, h, e > 1 ? '#fbf3df' : '#b98d60', e > 1 ? '#b7a685' : '#6d4f36', e > 1 ? 7 : 5.5);
+    p.line([iso(0.6, 3.3, z), iso(2.7, 3.3, z)], t.base, 6); p.gable(0.52, 0.3, 2.26, 3.05, z + 1, e > 1 ? 34 : 28, t.roof, e > 1 ? t.wall[0] : WATTLE[0], 'y');
+    const [a, b] = iso(1.65, 3.35, z + 12); p.dot(a, b, e > 1 ? 7 : 5, t.base); p.dot(a, b, e > 1 ? 3 : 2, t.light); if (e > 1) for (const [x, k] of [[0.52, 2], [1.65, 36], [2.78, 2]] as const) { const [c, d] = iso(x, 3.35, z + k); p.poly([[c - 4, d], [c, d - 9], [c + 4, d]], '#f0c14b'); }
+    const r = e > 1 ? 24 : 18; p.box(2.95, 0.4, 0.8, 1.9, base, r, W); for (let i = 0; i < 3; i++) doorR(p, 3.75, 0.55 + i * 0.6, base, 0.36, r - 6); p.gable(2.84, 0.28, 1.04, 2.14, base + r, 14, t.roof, W[0], 'y');
+    if (e > 1) { for (let k = 0; k < 3; k++) p.box(1.05 - k * 0.02, 3.86 + k * 0.08, 1.2, 0.1, 0, 11 - k * 4, TUFA); p.box(3.05, 2.95, 0.42, 0.42, base, 9, LIMESTONE); p.post(3.26, 3.16, base + 9, 26, '#f4efe0', '#a8a498', 6); const [c, d] = iso(3.26, 3.16, base + 35); p.dot(c, d - 9, 3.4, '#c08a3e'); p.line([[c, d - 7], [c, d]], '#c08a3e', 5); p.line([[c, d - 5], [c + 7, d - 11]], '#c08a3e', 2.4); }
+    else fire(p, 3.3, 3.2);
+    flag(p, t, 0.35, 3.65, base, 66 + e * 8); flag(p, t, 3.7, 2.65, base, 58 + e * 8);
   },
   house(p, t, e) {
-    if (e === 0) { p.cone(1, 1, 0.82, 0, 50, HIDE[2], HIDE[1]); const [a, b] = iso(1, 1); p.poly([[a + 4, b + 17], [a + 12, b - 6], [a + 20, b + 13]], '#35251d'); p.line([[a - 30, b + 10], [a - 15, b - 13]], t.base, 4); for (const d of [-6, 5]) p.line([[a, b - 46], [a + d, b - 60]], '#6d4f36', 2.5); return; }
-    if (e === 6) { p.drum(1, 1, 0.74, 0, 14, PANEL); const [a, b] = iso(1, 1, 14), g = p.g, f = g.createLinearGradient(a - 33, 0, a + 33, 0); f.addColorStop(0, '#ffffff'); f.addColorStop(1, '#9fb0c8'); g.fillStyle = f; g.beginPath(); g.ellipse(a, b, 33, 30, 0, Math.PI, 0); g.ellipse(a, b, 33, 16.5, 0, 0, Math.PI); g.fill(); g.strokeStyle = GLOW; g.lineWidth = 2; g.beginPath(); g.ellipse(a, b + 2, 33, 16.5, 0, 0.1, 3.04); g.stroke(); p.dot(a + 12, b + 1, 6, '#2b3550', 8); p.dot(a, b - 30, 4, t.base); return; }
-    const W = WALLS[e]!, h = [0, 20, 25, 30, 32, 42][e]!; if (e > 1) p.box(0.22, 0.22, 1.56, 1.56, 0, 4, STONE); p.box(0.3, 0.3, 1.4, 1.4, 0, h, W); if (e === 2) frame(p, 0.3, 0.3, 1.4, 1.4, 0, 25); door(p, 1.7, 0.75, 0, 0.35, 16); if (e > 1) win(p, 0.7, 1.7, 10, 0.35, 9); if (e > 3) win(p, 1.2, 1.7, 10, 0.3, 9); if (e === 5) { win(p, 0.6, 1.7, 26, 0.35, 9); win(p, 1.15, 1.7, 26, 0.35, 9); }
-    cap(p, 0.12, 0.12, 1.76, 1.76, h - 1, 30, COMMON[e]!, e, t); if (e < 5) p.box(0.5, 0.55, 0.25, 0.25, h + 12, 20, [t.base, t.dark, t.light]); if (e === 4) chimney(p, 1.35, 0.6, h + 8, 22);
+    if (e === 0) return hut(p, t, 1, 1, 0.68, 20, 44);
+    if (e === 1) { p.box(0.2, 0.2, 1.6, 1.6, 0, 5, TUFA); p.box(0.32, 0.32, 1.36, 1.36, 5, 22, WATTLE); frame(p, 0.32, 0.32, 1.36, 1.36, 5, 22); doorL(p, 0.75, 1.68, 5, 0.4, 17); p.gable(0.16, 0.16, 1.68, 1.68, 26, 22, t.roof, WATTLE[0], 'x'); p.line([iso(0.6, 1.72, 24), iso(1.3, 1.72, 24)], t.base, 5); return; }
+    p.box(0.12, 0.12, 1.76, 1.76, 0, 30, t.wall); band(p, 0.12, 0.12, 1.76, 1.76, 0, 10, t); doorL(p, 0.8, 1.88, 0, 0.42, 21); doorR(p, 1.88, 0.35, 15, 0.22, 8); doorR(p, 1.88, 1.2, 15, 0.22, 8);
+    p.hip(0.02, 0.02, 1.96, 1.96, 29, 20, t.roof); p.poly([iso(0.78, 0.85, 45), iso(1.22, 0.85, 45), iso(1.22, 1.15, 45), iso(0.78, 1.15, 45)], '#4a3125', t.roof[2]);
   },
   wall(p, _t, e) {
-    if (e > 1) { p.box(0, 0, 1, 1, 0, 34, CONCRETE); p.box(-0.03, -0.03, 1.06, 1.06, 34, 5, STEEL); p.line([iso(0, 1, 18), iso(1, 1, 18), iso(1, 0, 18)], '#6d7482', 2.5); return; }
-    if (e) { p.box(0, 0, 1, 1, 0, 26, STONE); for (const [x, y] of [[0, 0], [0.66, 0], [0, 0.66], [0.66, 0.66]] as const) p.box(x, y, 0.34, 0.34, 26, 7, STONE); p.line([iso(0, 1, 13), iso(1, 1, 13), iso(1, 0, 13)], '#8f8b82', 1.2); return; }
+    if (e) { p.box(0, 0, 1, 1, 0, 28, TUFA); courses(p, 0, 0, 1, 1, 0, 28, 7); p.box(-0.04, -0.04, 1.08, 1.08, 28, 4, TUFA); return; }
     for (let k = 0; k < 4; k++) for (const [x, y] of k < 3 ? [[0.12 + k * 0.25, 0.12], [0.12, 0.12 + k * 0.25]] as const : [] as [number, number][]) stake(p, x, y);
     for (let k = 0; k < 4; k++) { stake(p, 0.88, 0.12 + k * 0.25); stake(p, 0.12 + k * 0.25, 0.88); }
     p.line([iso(0, 1, 12), iso(1, 1, 12), iso(1, 0, 12)], '#6d4f36', 2.5);
   },
   gate(p, t, e) {
-    const W = [TIMBER, STONE, CONCRETE][e]!; p.box(0, 0, 1, 1, 0, 36, W);
-    p.poly([iso(0.2, 1, 0), iso(0.8, 1, 0), iso(0.8, 1, 22), iso(0.5, 1, 28), iso(0.2, 1, 22)], '#35251d'); p.poly([iso(1, 0.8, 0), iso(1, 0.2, 0), iso(1, 0.2, 22), iso(1, 0.5, 28), iso(1, 0.8, 22)], '#241812');
-    p.box(-0.06, -0.06, 1.12, 1.12, 34, 6, [t.base, t.dark, t.light]); if (e) for (const [x, y] of [[0, 0], [0.66, 0], [0, 0.66], [0.66, 0.66]] as const) p.box(x, y, 0.34, 0.34, 40, 7, STONE);
+    p.box(0, 0, 1, 1, 0, 38, e ? TUFA : TIMBER); if (e) courses(p, 0, 0, 1, 1, 0, 38, 7);
+    p.poly([iso(0.2, 1, 0), iso(0.8, 1, 0), iso(0.8, 1, 24), iso(0.5, 1, 29), iso(0.2, 1, 24)], DARK); p.poly([iso(1, 0.8, 0), iso(1, 0.2, 0), iso(1, 0.2, 24), iso(1, 0.5, 29), iso(1, 0.8, 24)], '#241812');
+    p.box(-0.06, -0.06, 1.12, 1.12, 37, 4, [t.base, t.dark, t.light]); p.hip(-0.1, -0.1, 1.2, 1.2, 41, 14, e ? t.roof : THATCH);
   },
   tower(p, t, e) {
-    const W = e < 4 ? STONE : WALLS[e]!, h = 62 + Math.max(0, e - 2) * 5, z = h + 4, [a, b] = iso(1, 1);
-    p.drum(1, 1, 0.62, 0, 8, e > 4 ? CONCRETE : STONE); p.drum(1, 1, 0.46 + (e > 2 ? 0.05 : 0), 6, h, W); for (const [x, y] of [[-8, -28], [8, -46]] as const) { p.g.fillStyle = e === 6 ? GLOW : '#2b2830'; p.g.fillRect(a + x, b + y, 4, 11); }
-    p.drum(1, 1, 0.64, z, 12, e < 3 ? TIMBER : W); if (e < 5) return p.cone(1, 1, 0.7, z + 12, 32, t.light, t.dark);
-    p.drum(1, 1, 0.5, z + 12, 8, roof(t)); const top = b - z - 22; if (e === 5) { p.line([[a, top], [a + 30, top - 8]], '#3f4553', 6); p.line([[a - 4, top + 4], [a + 26, top - 3]], '#5c6373', 4); p.dot(a, top + 1, 8, '#5c6373'); } else { p.line([[a, top + 4], [a, top - 22]], '#dfe6f0', 4); p.dot(a, top - 26, 7, GLOW); p.dot(a - 2, top - 28, 2.5, '#ffffff'); }
+    const h = 58 + e * 6; if (e < 2) for (const [x, y] of [[0.45, 0.45], [1.55, 0.45], [0.45, 1.55], [1.55, 1.55]] as const) p.post(x, y, 0, h, '#b98d60', '#6d4f36', 6);
+    if (e < 2) { for (const k of [0.1, 0.5]) { p.line([iso(0.45, 1.55, h * k), iso(1.55, 1.55, h * (k + 0.4))], '#7a583b', 3); p.line([iso(1.55, 1.55, h * k), iso(1.55, 0.45, h * (k + 0.4))], '#5e432e', 3); } p.box(0.3, 0.3, 1.4, 1.4, h, 14, TIMBER); }
+    else { p.box(0.25, 0.25, 1.5, 1.5, 0, 12, TUFA); p.box(0.38, 0.38, 1.24, 1.24, 12, h - 12, TUFA); courses(p, 0.38, 0.38, 1.24, 1.24, 12, h - 12); doorL(p, 0.82, 1.62, 12, 0.34, 18); doorL(p, 0.9, 1.62, 44, 0.16, 11); doorR(p, 1.62, 0.9, 40, 0.16, 11); p.box(0.28, 0.28, 1.44, 1.44, h, 14, TIMBER); }
+    for (const [x, y] of [[0.36, 1.64], [1.64, 1.64], [1.64, 0.36]] as const) p.post(x, y, h + 14, 13, '#b98d60', '#6d4f36', 4); band(p, 0.28, 0.28, 1.44, 1.44, h + 3, 7, t);
+    p.hip(0.14, 0.14, 1.72, 1.72, h + 26, 20, e ? t.roof : THATCH); flag(p, t, 1, 1, h + 38, 28);
   },
   mill(p, t, e) {
-    if (e > 1) p.drum(1, 1, 0.66, 0, 6 + Math.min(e, 4) * 4, STONE); p.drum(1, 1, 0.55, 0, 44, WALLS[e]!); const [a, b] = iso(1, 1, 44), g = p.g, f = g.createLinearGradient(a - 28, 0, a + 28, 0); f.addColorStop(0, t.light); f.addColorStop(0.4, t.base); f.addColorStop(1, t.dark); g.fillStyle = f; g.beginPath(); g.moveTo(a - 29, b); g.quadraticCurveTo(a - 12, b - 24, a, b - 30); g.quadraticCurveTo(a + 12, b - 24, a + 29, b); g.ellipse(a, b, 29, 14, 0, 0, Math.PI); g.fill();
-    if (e === 5) chimney(p, 1.5, 1.7, 0, 46); const h: [number, number] = [a - 10, b - 4]; for (const [x, y] of [[26, 14], [-14, 26], [-26, -14], [14, -26]] as const) { p.line([h, [h[0] + x, h[1] + y]], '#5e432e', 2.5); p.poly([[h[0] + x * 0.3, h[1] + y * 0.3], [h[0] + x, h[1] + y], [h[0] + x - y * 0.32, h[1] + y + x * 0.32], [h[0] + x * 0.3 - y * 0.32, h[1] + y * 0.3 + x * 0.32]], e === 6 ? '#dffcf7' : '#f7eeda', e === 6 ? GLOW : '#a08c6c'); } p.dot(h[0], h[1], 3.5, '#5e432e');
+    for (const [x, y] of [[0.4, 0.4], [1.6, 0.4], [0.4, 1.6], [1, 1.6], [1.6, 1.6], [1.6, 1]] as const) p.box(x - 0.13, y - 0.13, 0.26, 0.26, 0, 11, e ? TUFA : TIMBER);
+    const W = e > 1 ? t.wall : e ? WATTLE : TIMBER, h = 24 + e * 5; p.box(0.22, 0.22, 1.56, 1.56, 11, 4, TIMBER); p.box(0.3, 0.3, 1.4, 1.4, 15, h, W); if (e === 1) frame(p, 0.3, 0.3, 1.4, 1.4, 15, h);
+    if (e > 1) { band(p, 0.3, 0.3, 1.4, 1.4, 15, 7, t); for (const q of [0.5, 0.95, 1.4]) { doorL(p, q, 1.7, 27, 0.1, 12); doorR(p, 1.7, q - 0.1, 27, 0.1, 12); } } else p.line([iso(0.3, 1.7, 15 + h - 4), iso(1.7, 1.7, 15 + h - 4), iso(1.7, 0.3, 15 + h - 4)], t.base, 4.5);
+    p.gable(0.12, 0.12, 1.76, 1.76, 15 + h, 22, e ? t.roof : THATCH, W[1], 'x'); const [a, b] = iso(1.05, 1.86); p.line([[a - 6, b - 1], [a + 3, b - 16]], '#7a583b', 2.5); p.line([[a, b + 2], [a + 9, b - 13]], '#7a583b', 2.5); sack(p, 0.3, 1.95); sack(p, 0.55, 2); 
   },
   lumberCamp(p, t, e) {
-    p.tile(0.05, 0.05, 1.9, 1.9, '#a98d5f'); for (const [x, y] of [[0.3, 0.3], [1.5, 0.3], [0.3, 1.1], [1.5, 1.1]] as const) p.line([iso(x, y), iso(x, y, 30)], '#6d4f36', 4); if (e > 1) p.box(0.25, 0.25, 1.35, 0.35, 0, 28, WALLS[e]!); cap(p, 0.1, 0.1, 1.65, 1.2, 29, 20, roof(t), e, t); if (e === 5) chimney(p, 0.4, 0.4, 30, 30);
+    p.tile(0.05, 0.05, 1.9, 1.9, '#a98d5f'); if (e > 1) { p.box(0.2, 0.22, 1.45, 0.25, 0, 27, TUFA); courses(p, 0.2, 0.22, 1.45, 0.25, 0, 27); }
+    for (const [x, y] of [[0.25, 0.3], [1.6, 0.3], [0.25, 1.1], [1.6, 1.1]] as const) p.post(x, y, 0, 28, '#b98d60', '#6d4f36', 5); p.line([iso(0.2, 1.15, 27), iso(1.65, 1.15, 27)], t.base, 5); p.gable(0.08, 0.12, 1.7, 1.14, 29, 17, e ? t.roof : THATCH, TIMBER[1], 'x');
     for (const [i, z] of [[0, 0], [1, 0], [2, 0], [0.5, 9], [1.5, 9]] as const) { const q = iso(0.25, 1.35 + i * 0.22, z + 5), r = iso(1.35, 1.35 + i * 0.22, z + 5); p.line([q, r], '#8d6642', 10); p.dot(r[0], r[1], 5, '#e8c998'); p.dot(r[0], r[1], 2, '#b98f5c'); }
   },
   miningCamp(p, t, e) {
-    p.tile(0.05, 0.05, 1.9, 1.9, '#9c9383'); p.box(0.2, 0.2, 1.1, 1.1, 0, 24, WALLS[e]!); door(p, 1.3, 0.5, 0, 0.4, 17); cap(p, 0.05, 0.05, 1.4, 1.4, 23, 20, roof(t), e, t); if (e > 4) { const [x, y] = iso(0.6, 0.6, 30); p.line([[x - 12, y], [x, y - 40], [x + 12, y]], e === 6 ? '#dfe6f0' : '#5c6373', 3); p.line([[x - 7, y - 16], [x + 7, y - 16]], '#5c6373', 2); p.dot(x, y - 40, 5, e === 6 ? GLOW : '#a9b1c0'); }
+    p.tile(0.05, 0.05, 1.9, 1.9, '#9c9383'); const W = e > 1 ? TUFA : e ? WATTLE : TIMBER; p.box(0.2, 0.2, 1.1, 1.1, 0, 24, W); if (e > 1) courses(p, 0.2, 0.2, 1.1, 1.1, 0, 24); doorR(p, 1.3, 0.5, 0, 0.4, 17); p.line([iso(0.2, 1.3, 21), iso(1.3, 1.3, 21), iso(1.3, 0.2, 21)], t.base, 5); p.gable(0.06, 0.06, 1.38, 1.38, 24, 16, e ? t.roof : THATCH, W[0], 'y');
+    if (e) for (const [x, y, z] of [[0.3, 1.72, 0], [0.62, 1.72, 0], [0.46, 1.72, 9]] as const) p.box(x - 0.14, y - 0.14, 0.28, 0.26, z, 9, TUFA);
     p.box(0.95, 1.4, 0.7, 0.4, 5, 10, TIMBER); const [a, b] = iso(1.3, 1.6, 15); for (const [x, y, c] of [[-10, 2, '#a9adb8'], [0, -3, '#f0b92e'], [9, 1, '#c8ccd5'], [2, 5, '#f7d15f']] as const) p.poly([[a + x - 6, b + y + 3], [a + x - 2, b + y - 6], [a + x + 5, b + y - 3], [a + x + 6, b + y + 3]], c); for (const x of [1.05, 1.55]) { const [q, r] = iso(x, 1.8, 3); p.dot(q, r, 5, '#4a3626'); p.dot(q, r, 1.8, '#c6a172'); }
   },
+  road(p, _t, e) { // the site and the icon; finished roads are drawn as ground
+    p.tile(0.04, 0.04, 0.92, 0.92, e > 1 ? '#8c8475' : '#8f7650'); p.tile(0.1, 0.1, 0.8, 0.8, e > 1 ? '#c3bbaa' : '#c0a477');
+    for (const [x, y] of [[0.3, 0.32], [0.62, 0.28], [0.45, 0.6], [0.72, 0.66]] as const) { const [a, b] = iso(x, y); if (e > 1) p.dot(a, b, 5.5, '#a79f8e', 2.8); else p.dot(a, b, 2.6, '#a08860', 1.5); }
+  },
   farm(p, t, e) {
-    p.tile(0.05, 0.05, 2.9, 2.9, '#8a6643');
+    p.tile(0.05, 0.05, 2.9, 2.9, '#8a6643'); if (e) p.line([iso(0.05, 1.5), iso(2.95, 1.5)], '#5b8fa8', 4);
     for (let i = 0; i < 8; i++) { const y = 0.32 + i * 0.34; p.line([iso(0.2, y), iso(2.8, y)], '#694b30', 4); for (let k = 0; k < 13; k++) { const [a, b] = iso(0.3 + k * 0.2, y - 0.05); p.line([[a, b], [a - 1, b - 8]], i % 4 === 3 ? '#5f9a55' : '#d6b545', 2); p.dot(a - 1, b - 9, 1.9, i % 4 === 3 ? '#a6cf6a' : '#f6de7c', 2.6); } }
-    for (const [x, y] of [[0.1, 2.9], [2.9, 2.9], [2.9, 0.1]] as const) { const [a, b] = iso(x, y); p.line([[a, b], [a, b - 13]], e > 1 ? '#a9a59b' : '#6d4f36', e > 1 ? 4 : 3); p.dot(a, b - 14, 2.6, t.base); } if (e > 4) { const [a, b] = iso(1.5, 2.2); p.dot(a - 9, b - 3, 7, '#2f3440'); p.dot(a + 10, b - 1, 4.5, '#2f3440'); p.poly([[a - 12, b - 6], [a + 14, b - 4], [a + 12, b - 13], [a - 1, b - 14], [a - 2, b - 22], [a - 13, b - 23]], e === 6 ? '#eef2f7' : t.base); p.dot(a - 9, b - 3, 2.5, e === 6 ? GLOW : '#a9b1c0'); }
+    for (const [x, y] of [[0.1, 2.9], [2.9, 2.9], [2.9, 0.1]] as const) { const [a, b] = iso(x, y); p.line([[a, b], [a, b - 13]], e > 1 ? '#c2ad86' : '#6d4f36', e > 1 ? 4 : 3); p.dot(a, b - 14, 2.6, t.base); }
   },
   barracks(p, t, e) {
-    p.box(0.1, 0.1, 2.8, 2.8, 0, 5, STONE); p.box(0.3, 0.3, 2.4, 1.3, 5, 30, e === 2 ? STONE : WALLS[e]!); if (e > 3) for (const x of [0.6, 1.2, 1.8]) win(p, x, 1.6, 16, 0.3, 9, e === 6 ? GLOW : '#ffd98a'); door(p, 2.7, 0.7, 5, 0.5, 22); cap(p, 0.15, 0.15, 2.7, 1.6, 34, 28, roof(t), e, t); if (e > 1) { const h = 16 + Math.min(3, e - 1) * 12; p.box(0.3, 0.3, 0.8, 0.8, 34, h, WALLS[e]!); cap(p, 0.18, 0.18, 1.04, 1.04, 33 + h, 22, SLATE, e, t); }
-    for (let i = 0; i < 3; i++) { const [a, b] = iso(0.7 + i * 0.7, 2.3, 5); p.line([[a, b], [a, b - 24]], '#6d4f36', 3); p.line([[a - 9, b - 15], [a + 9, b - 15]], '#6d4f36', 3); p.dot(a, b - 26, 5, '#d8c08a'); } p.banner(2.7, 2.7, 5, 46, t.base, t.light);
+    p.tile(0.05, 0.05, 2.9, 2.9, '#b79a6a'); const tent = (x: number, y: number): void => { p.gable(x, y, 0.8, 0.9, 0, 26, ['#efe3c8', '#b7a582', '#fff6df'], '#d8c7a2', 'y'); doorL(p, x + 0.32, y + 0.9, 0, 0.16, 14); };
+    const shield = (x: number, y: number, z: number): void => { const [a, b] = iso(x, y, z); if (t.square) { p.dot(a, b, 4, t.dark, 7.5); p.dot(a, b, 3, t.base, 6); p.line([[a, b - 5], [a, b + 5]], t.light, 1.6); } else { p.dot(a, b, 6, t.dark); p.dot(a, b, 4.6, t.base); p.dot(a, b, 1.8, t.light); } };
+    if (e === 0) { for (let i = 0; i < 9; i++) { stake(p, 0.1 + i * 0.33, 0.1); stake(p, 0.1, 0.1 + i * 0.33); } tent(0.4, 0.45); tent(1.4, 0.45); }
+    else {
+      const W = e > 1 ? t.wall : WATTLE, h = 26 + e * 4; p.box(0.15, 0.15, 2.7, 0.95, 0, h, e > 1 ? t.wall : W); if (e === 1) frame(p, 0.15, 0.15, 2.7, 0.95, 0, h); else band(p, 0.15, 0.15, 2.7, 0.95, 0, 9, t);
+      for (let i = 0; i < 3; i++) doorL(p, 0.42 + i * 0.86, 1.1, 0, 0.3, 19); for (let i = 0; i < 3; i++) shield(0.94 + i * 0.86, 1.1, h - 9); p.gable(0.03, 0.03, 2.94, 1.19, h, 20, t.roof, W[1], 'x');
+      if (e > 1) { p.box(0.15, 1.2, 0.75, 1.5, 0, 24, t.wall); band(p, 0.15, 1.2, 0.75, 1.5, 0, 8, t); doorR(p, 0.9, 1.6, 0, 0.3, 17); p.gable(0.05, 1.12, 0.95, 1.7, 24, 14, t.roof, t.wall[0], 'y'); }
+    }
+    for (let i = e > 1 ? 1 : 0; i < 3; i++) { const [a, b] = iso(0.85 + i * 0.7, 2.05); p.line([[a, b], [a, b - 25]], '#6d4f36', 4); p.line([[a - 9, b - 17], [a + 9, b - 17]], '#6d4f36', 3); p.dot(a, b - 27, 4.4, '#d8c08a'); shield(0.85 + i * 0.7 + 0.07, 2.12, 13); }
+    for (let i = 0; i < 9; i++) { if (i < 3 || i > 5) stake(p, 0.2 + i * 0.33, 2.9, 11); stake(p, 2.9, 0.2 + i * 0.33, 11); } flag(p, t, 2.6, 2.55, 0, 58);
   },
 };
-export const buildingSprite = (type: BuildingType, owner: PlayerId, era = 0, badges = 0): Sprite => { const s = BUILDINGS[type].size; return sprite(`${type}/${owner}/${era}/${badges}`, s * 64 + 80, s * 32 + 150, s * 32 + 16, 138, p => { if (s > 1 && type !== 'farm') p.poly([iso(0.2, s - 0.1), iso(s, s), iso(s + s * 0.22, s * 0.45), iso(s * 0.75 + 0.4, -0.2), iso(0.2, 0.2)], '#1b233a45'); PAINT[type](p, TEAMS[owner], era); for (let i = 0; i < badges; i++) p.banner(s - 0.1, s - 0.1 - i * 0.45, 0, 38, '#f0b92e', '#ffe39a'); }); };
+export const buildingSprite = (type: BuildingType, owner: PlayerId, era = 0, badges = 0): Sprite => { const s = BUILDINGS[type].size; return sprite(`${type}/${owner}/${era}/${badges}`, s * 64 + 80, s * 32 + 150, s * 32 + 16, 138, p => { if (s > 1 && type !== 'farm') p.poly([iso(0.2, s - 0.1), iso(s, s), iso(s + s * 0.22, s * 0.45), iso(s * 0.75 + 0.4, -0.2), iso(0.2, 0.2)], '#1b233a45'); PAINT[type](p, TEAMS[owner], era); for (let i = 0; i < badges; i++) { const [a, b] = iso(s - 0.1, s - 0.12 - i * 0.4); p.line([[a, b], [a, b - 26]], '#4d3b30', 2.2); p.dot(a, b - 28, 5.5, '#8a5f12'); p.dot(a, b - 28, 4.2, '#f0b92e'); p.dot(a - 1.2, b - 29.2, 1.4, '#ffe9b0'); }; }); };
 
 export const nodeSprite = (type: NodeType, variant: number): Sprite => sprite(`${type}${variant}`, 90, 100, 40, 80, p => {
   p.dot(9, 2, 21, '#1b233a40', 9);
@@ -117,67 +147,3 @@ export const nodeSprite = (type: NodeType, variant: number): Sprite => sprite(`$
     if (gold) for (const [x, y] of [[-11, -7], [4, -17], [12, -9], [1, -1], [-3, -11]] as const) { p.poly([[x - 4, y], [x, y - 6], [x + 5, y - 1], [x + 1, y + 4]], '#f0b92e'); p.poly([[x - 4, y], [x, y - 6], [x, y]], '#ffe39a'); }
   }
 });
-
-/** Units are drawn live, facing right, feet at the origin. `walk` is a phase, `swing` runs 0..1, `era` is 0 to 6. */
-export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: number, carry: ResourceKind | null, era = 0): void {
-  if (type === 'ram') return ram(p, t, swing, era); if (type === 'cannon') return cannon(p, t, swing, era); if (type === 'glider') return glider(p, t, walk, era); if (type === 'strider') return strider(p, t, walk, swing);
-  const g = p.g, L = walk ? Math.sin(walk) * 4 : 0, bob = walk ? Math.abs(Math.cos(walk)) * 1.3 : 0, k = Math.sin(swing * Math.PI), mounted = type === 'lancer', signal = era === 6;
-  if (mounted) mount(p, t, walk, era);
-  else { p.line([[-2.5, -8], [-2.5 + L, 0]], signal ? '#8b96aa' : '#463834', 3.4); p.line([[2.5, -8], [2.5 - L, 0]], signal ? '#a9b4c6' : '#5b4a43', 3.4); }
-  g.save(); g.translate(0, (mounted ? -13 : 0) - (mounted && era > 4 ? 0 : bob));
-  const bow = type === 'bowman' && era < 4; if (bow && era) p.line([[-6, -8], [-3, -20]], '#6d4f36', 4.5);
-  const bare = era === 0 && type !== 'villager', coat = bare ? '#a87f55' : t.base, shade = bare ? '#7d5b3b' : t.dark;
-  p.poly([[-5.5, -7], [5.5, -7], [4.6, -18], [-4.6, -18]], coat); p.poly([[1, -7], [5.5, -7], [4.6, -18], [1, -18]], shade); p.line([[-5, -10], [5, -10]], bare ? t.base : '#36271f', bare ? 3 : 1.8);
-  p.dot(0, -22, 4.6, '#eab98f'); p.dot(2.2, -22.4, 0.9, '#2a1c16');
-  if (type === 'villager') {
-    if (era === 0) { p.poly([[-5, -21], [-4.5, -27], [3, -27.5], [4, -24], [-2, -23]], '#5b3d2a'); p.line([[-4.6, -23.5], [4.6, -24.5]], t.base, 1.8); } else if (era < 5) { p.poly([[-4.8, -22], [-4, -27], [2, -28], [4.8, -24]], '#f3ead6'); p.line([[-4.6, -23], [4.8, -24]], t.base, 1.8); } else { p.poly([[-5, -23], [-4, -28], [3, -28.5], [5, -24], [8, -23]], signal ? '#eef2f7' : '#f0b92e'); if (signal) p.line([[0, -23], [5, -23]], GLOW, 2); }
-    if (carry) { p.dot(-7, -14, 5, RESOURCE_COLOR[carry]); p.dot(-8, -15.5, 1.8, '#ffffff70'); }
-    const a = -0.9 + k * 1.7, x = 4 + Math.cos(a) * 11, y = -14 + Math.sin(a) * 11; p.line([[3, -14], [x, y]], '#7b5a3c', 2.2); p.line([[x - 3, y - 3], [x + 4, y + 2]], era ? (signal ? GLOW : '#d0d6dc') : '#8f8b84', 3);
-  } else {
-    hat(p, t, type, era);
-    if (era > 3) gun(p, t, era, type === 'bowman', swing); // everyone on foot or in the saddle carries one from Powder on
-    else if (mounted) { p.line([[-8 + k * 9, -11], [24 + k * 9, -17]], '#7b5a3c', 2.4); p.poly([[24 + k * 9, -19.5], [31 + k * 9, -18], [24 + k * 9, -14.5]], '#eef2f6'); p.poly([[14 + k * 9, -16], [20 + k * 9, -17], [18 + k * 9, -10], [14 + k * 9, -12]], t.light); }
-    else if (bow) { g.strokeStyle = '#7b5a3c'; g.lineWidth = 2; g.beginPath(); g.arc(4, -14, era === 3 ? 11 : 9, -1.2, 1.2); g.stroke(); const pull = swing > 0 ? 0 : 5; p.line([[7.3, -22.4], [7.3 - pull, -14], [7.3, -5.6]], '#efe6cf', 0.9); if (pull) p.line([[2, -14], [14, -14]], '#eef2f6', 1.4); }
-    else if (era === 0) { const a = -1.2 + k * 2, x = 4 + Math.cos(a) * 14, y = -14 + Math.sin(a) * 14; p.line([[4, -14], [x, y]], '#7b5a3c', 3.5); p.dot(x, y, 4, '#8a6544'); }
-    else if (era === 1) { p.line([[-7 + k * 8, -12], [17 + k * 8, -17]], '#7b5a3c', 2); p.poly([[17 + k * 8, -19.5], [24 + k * 8, -18], [17 + k * 8, -14.5]], '#d6dce2'); p.dot(3, -12, 6, '#b98d60'); p.dot(3, -12, 2.4, t.base); }
-    else { const a = -1.2 + k * 1.8, x = 4 + Math.cos(a) * 15, y = -14 + Math.sin(a) * 15; p.line([[4, -14], [x, y]], '#eef2f6', 3); p.poly([[-4, -18], [5, -18], [5, -11], [0.5, -5], [-4, -11]], t.light, era > 2 ? '#f0b92e' : '#f7f2e4'); p.line([[0.5, -17], [0.5, -7]], t.dark, 2); }
-  }
-  g.restore();
-}
-function hat(p: Pen, t: Team, type: UnitType, era: number): void {
-  if (era === 0) return p.poly([[-5.2, -20], [-5, -27], [0, -29], [4.6, -26], [3, -24], [-2, -23]], '#5b3d2a');
-  if (era === 6) { p.dot(0, -22.5, 6, '#eef2f7'); p.poly([[0, -24.5], [6, -24], [5.6, -20.5], [0.5, -20.5]], '#24304a'); p.line([[1, -22.5], [5.6, -22.3]], GLOW, 1.8); if (type === 'bowman') p.line([[-3, -28], [-5, -34]], t.base, 2); return; }
-  if (era === 5) { p.poly([[-6, -22], [6, -22], [5, -27], [0, -29], [-5, -27]], type === 'bowman' ? '#6f7a55' : '#7b8494'); return p.line([[-6, -22], [7, -22]], t.base, 2); }
-  if (era === 4) { p.poly([[-8, -24], [8, -24], [3, -31], [-5, -30]], t.dark); p.line([[-8, -24], [8, -24]], '#f0b92e', 1.8); if (type === 'lancer') p.line([[-2, -30], [-8, -35]], '#f7f2e4', 3); return; }
-  if (type === 'bowman') { p.poly([[-5.6, -18], [4.4, -26], [-1, -29.5], [-5.4, -25]], era > 1 ? t.dark : '#7d6a4c'); if (era > 2) p.line([[-5, -24], [4, -26]], '#f0b92e', 1.8); return; }
-  p.poly([[-5.4, -21], [5.4, -21], [4.4, -27], [0, -29.5], [-4.4, -27]], era > 1 ? '#b9c1cc' : '#9a6b43'); if (era > 1) p.line([[0, -29], [era > 2 ? -6 : -1, -33]], era > 2 ? '#f0b92e' : t.light, 3);
-}
-function gun(p: Pen, t: Team, era: number, long: boolean, swing: number): void {
-  const kick = swing > 0 && swing < 0.5 ? -2.5 : 0, n = long ? 22 : 17; p.line([[-3 + kick, -11], [4 + kick, -14]], era === 6 ? '#aeb8c9' : '#6d4a2f', 3.6); p.line([[3 + kick, -13.6], [n + kick, -16.4]], era === 6 ? '#eef2f7' : '#4b515e', 2.4);
-  if (era === 6) p.line([[7 + kick, -14.6], [n - 2 + kick, -16.2]], GLOW, 1.4); else if (long) p.dot(8 + kick, -17.5, 1.8, '#2f3440'); if (swing > 0 && swing < 0.3) p.dot(n + 4, -17, 4.5, era === 6 ? GLOW : '#ffe08a'); p.dot(6 + kick, -13, 1.9, era === 6 ? t.light : '#eab98f');
-}
-function mount(p: Pen, t: Team, walk: number, era: number): void {
-  if (era === 5) { for (const x of [-11, 12]) { p.dot(x, -5, 6, '#2b303b'); p.dot(x, -5, 2.6, '#a9b1c0'); } p.poly([[-14, -9], [-6, -13], [8, -13], [13, -7], [2, -5], [-9, -5]], t.base); p.line([[8, -12], [13, -20]], '#5c6373', 2.4); p.line([[-13, -6], [-19, -8]], '#a9b1c0', 2.6); return; }
-  if (era === 6) { const f = Math.sin(walk || 0.6) * 1.2; p.dot(0, -1, 16, 'rgba(125,245,228,.35)', 4); p.poly([[-18, -9 + f], [-8, -14 + f], [10, -13 + f], [21, -7 + f], [8, -5 + f], [-12, -5 + f]], '#eef2f7'); p.poly([[-10, -13 + f], [8, -13 + f], [5, -9 + f], [-9, -9 + f]], t.base); p.line([[-14, -5 + f], [14, -5 + f]], GLOW, 2); return; }
-  const s = walk ? Math.sin(walk) * 5 : 0; for (const [x, d] of [[-9, s], [-6, -s], [7, -s], [10, s]] as const) p.line([[x, -9], [x + d * 0.8, 0]], '#4d3a33', 3);
-  p.dot(0, -13, 13, '#7d6a62', 6.5); p.poly([[8, -15], [15, -26], [22, -22], [19, -18], [12, -10]], '#7d6a62'); p.line([[8, -18], [14, -27]], '#2f2624', 3); p.line([[-12, -15], [-17, -7]], '#2f2624', 3); p.poly([[-8, -19], [7, -19], [10, -7], [-10, -7]], t.base); p.line([[-10, -7], [10, -7]], '#f0b92e', 1.8);
-}
-function wheel(p: Pen, x: number, y: number, r: number): void { p.dot(x, y, r, '#4a3626'); p.dot(x, y, r * 0.38, '#b48b5d'); }
-function ram(p: Pen, t: Team, swing: number, era: number): void {
-  const k = Math.sin(swing * Math.PI) * 9; wheel(p, -14, -5, 5); wheel(p, 8, -9, 5); p.line([[-22 + k, -13], [24 + k, -19]], '#7b5a3c', 7); p.dot(25 + k, -19, 5.5, era > 2 ? '#c9ced8' : '#6d6c75');
-  p.poly([[-20, -13], [10, -19], [14, -32], [-16, -27]], t.base); p.poly([[-16, -27], [14, -32], [8, -38], [-20, -33]], t.light); wheel(p, -8, -1, 5); wheel(p, 16, -6, 5);
-}
-function cannon(p: Pen, t: Team, swing: number, era: number): void {
-  const k = swing > 0 && swing < 0.5 ? -5 : 0, steel = era > 4; if (steel) { p.poly([[-20, -2], [16, -5], [18, -13], [-18, -12]], '#4b515e'); for (const x of [-14, -5, 4, 12]) p.dot(x, -4 - (x + 14) * 0.08, 4, '#2b303b'); p.poly([[-14, -12], [10, -14], [6, -24], [-10, -22]], era === 6 ? '#eef2f7' : t.base); } else { p.line([[-20, -2], [0, -12]], '#7b5a3c', 5); wheel(p, 3, -7, 8); }
-  p.line([[-8 + k, -15], [23 + k, -26]], steel ? (era === 6 ? '#aeb8c9' : '#5c6373') : '#6b5a3a', 8); p.line([[-8 + k, -17], [22 + k, -27.5]], steel ? '#c9ced8' : '#c79a3f', 3); p.line([[12 + k, -20], [14 + k, -25]], t.light, 3); if (!steel) wheel(p, -2, -5, 8);
-  if (swing > 0 && swing < 0.25) { p.dot(28, -28, 8, '#ffe08a'); p.dot(33, -31, 6, '#d8d8de'); }
-}
-function glider(p: Pen, t: Team, walk: number, era: number): void {
-  const y = -34 + Math.sin(walk * 0.25) * 1.5, W = era === 6 ? '#eef2f7' : '#f1e6cf'; p.poly([[-4, y - 3], [6, y - 5], [-2, y - 27], [-12, y - 25]], W); p.poly([[-20, y - 1], [14, y - 5], [23, y - 2], [13, y + 3], [-19, y + 2]], t.base); p.poly([[-20, y], [-26, y - 11], [-20, y - 10], [-13, y - 1]], t.dark);
-  p.poly([[-3, y + 1], [8, y], [4, y + 21], [-9, y + 20]], W); p.line([[-8, y + 17], [4, y + 18]], t.light, 3); p.dot(10, y - 4, 3.6, era === 6 ? GLOW : '#2b3550'); if (era < 6) { const s = Math.sin(walk * 5) * 10; p.line([[24, y - 2 - s], [24, y - 2 + s]], '#4b515e', 2.4); } else p.line([[-19, y + 1], [-29, y + 1]], GLOW, 3);
-}
-function strider(p: Pen, t: Team, walk: number, swing: number): void {
-  const s = walk ? Math.sin(walk * 0.6) * 7 : 0, b = walk ? Math.abs(Math.cos(walk * 0.6)) * 2 : 0; for (const [o, c] of [[-s, '#7d879a'], [s, '#aeb8c9']] as const) { p.line([[-2, -27 + b], [-8 + o * 0.5, -15], [o - 1, -2]], c, 5); p.poly([[o - 6, 0], [o + 8, 0], [o + 4, -4], [o - 3, -4]], '#4b515e'); p.dot(-8 + o * 0.5, -15, 3, '#5c6373'); }
-  p.poly([[-15, -29 + b], [-10, -46 + b], [9, -48 + b], [18, -37 + b], [11, -27 + b]], '#eef2f7'); p.poly([[-15, -29 + b], [11, -27 + b], [18, -37 + b], [2, -33 + b]], '#aeb8c9'); p.poly([[-10, -46 + b], [9, -48 + b], [6, -42 + b], [-11, -41 + b]], t.base); p.line([[8, -40 + b], [15, -38 + b]], GLOW, 4);
-  const k = swing > 0 && swing < 0.5 ? -3 : 0; p.line([[-2 + k, -32 + b], [25 + k, -34 + b]], '#4b515e', 5); p.dot(26 + k, -34 + b, 2.6, GLOW); if (swing > 0 && swing < 0.3) p.dot(30, -34 + b, 6, GLOW); p.line([[-8, -46 + b], [-12, -58 + b]], '#7d879a', 2); p.dot(-12, -59 + b, 2.4, t.light);
-}

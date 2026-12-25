@@ -1,14 +1,14 @@
 import { BUILDINGS, NODES, TECHS } from '../data';
 import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks } from '../upgrades';
-import { ONE, RESOURCES, type Building, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
-import { addUnit, blockedAt, getNode, pay, population, units } from '../world';
+import { ONE, RESOURCES, type Building, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
+import { addUnit, blockedAt, buildings, canAfford, getNode, pay, population, units } from '../world';
 import { farmFor, nearestSource } from './gathering';
 import { setOrder } from './orders';
 
 export function produce(w: World, b: Building): void {
   if (!b.queue.length && !w.players[b.owner].ai) autoTrain(w, b);
   const q = b.queue[0]; if (!q) return;
-  const ticks = queueTicks(q.type);
+  const ticks = queueTicks(w, b.owner, q.type);
   if (q.progress < ticks) q.progress++;
   if (q.progress < ticks) return;
   if (isTech(q.type)) { b.queue.shift(); return completeTech(w, b.owner, q.type); }
@@ -23,16 +23,24 @@ export function produce(w: World, b: Building): void {
   if (field) return setOrder(u, { kind: 'gather', target: field.id, resource: 'food' });
   setOrder(u, n && u.type === 'villager' ? { kind: 'gather', target: n.id, resource: NODES[n.type].resource } : { kind: 'move', x: b.rally.x, y: b.rally.y, aggressive: false });
 }
+/**
+ * True for a side that lost all its people and can never train anyone again. Without this rule such a match has no end.
+ * A side that never lost anybody is exempt, so a scenario can still hold an empty town that has to be razed.
+ */
+export function stranded(w: World, p: PlayerId): boolean {
+  if (!w.players[p].stats.lost || !units(w, p).next().done) return false;
+  return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(w, p, queueCost(w, p, t)))));
+}
 /** Carries out the town's standing orders. Builds whichever chosen soldier there are fewest of, so a mix stays even. */
 function autoTrain(w: World, b: Building): void {
   const p = w.players[b.owner], pick = BUILDINGS[b.type].trains.filter(t => p.auto.units.includes(t) && canTrain(w, b.owner, t)); if (!pick.length) return;
   const pop = population(w, b.owner); if (pop.used + pop.queued >= pop.cap) return;
   const have = {} as Partial<Record<UnitType, number>>, add = (t: UnitType): void => { have[t] = (have[t] ?? 0) + 1; }; let rising = false;
-  for (const e of w.entities.values()) if (e.kind === 'unit' && e.owner === b.owner) add(e.type); else if (e.kind === 'building' && e.owner === b.owner) for (const q of e.queue) if (isTech(q.type)) rising ||= eraOf(q.type) > 0; else add(q.type);
+  for (const e of w.actors.values()) if (e.kind === 'unit' && e.owner === b.owner) add(e.type); else if (e.kind === 'building' && e.owner === b.owner) for (const q of e.queue) if (isTech(q.type)) rising ||= eraOf(q.type) > 0; else add(q.type);
   const next = p.auto.saving && !rising && p.level < w.maxEra ? TECHS[`era${p.level + 1}` as TechId].cost : {};
   for (const t of pick.sort((x, y) => (have[x] ?? 0) - (have[y] ?? 0))) {
     if (t === 'villager' && (have.villager ?? 0) >= p.auto.villagers) continue;
-    const cost = queueCost(t); if (!RESOURCES.every(r => !cost[r] || p.stock[r] - cost[r] >= (t === 'villager' ? 0 : next[r] ?? 0))) continue;
+    const cost = queueCost(w, b.owner, t); if (!RESOURCES.every(r => !cost[r] || p.stock[r] - cost[r] >= (t === 'villager' ? 0 : next[r] ?? 0))) continue;
     pay(w, b.owner, cost); b.queue.push({ type: t, progress: 0 }); return;
   }
 }

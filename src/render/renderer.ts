@@ -1,17 +1,21 @@
 import type { Loop } from '../client/loop';
-import type { ClientState } from '../client/state';
-import { BUILDINGS, UNITS } from '../sim/data';
+import { isRun, type ClientState } from '../client/state';
+import { BUILDINGS, SUPPLY, UNITS } from '../sim/data';
 import { MAP_SIZE as N, ONE, Vis, type Building, type BuildingType, type Entity, type SimEvent, type Unit, type UnitType } from '../sim/types';
-import { badgesOf, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
-import { canPlace, centerX, centerY, lineTiles } from '../sim/world';
+import { badgesOf, buildTicks, hasTech, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
+import { HEADINGS } from '../sim/math';
+import { inSupply } from '../sim/systems/supply';
+import { canPlace, centerX, centerY, inCover, isFlat, lineTiles } from '../sim/world';
 import { HX, HY, iso, type Camera, type Pt } from './camera';
 import { drawDebugWorld } from './debug';
 import { Fog } from './fog';
 import { Pen, type Ctx } from './pen';
-import { buildingSprite, drawUnit, nodeSprite, TEAMS, type Sprite } from './sprites';
+import { drawUnit } from './people';
+import { drawRoads, drawSupply } from './roads';
+import { buildingSprite, nodeSprite, TEAMS, type Sprite } from './sprites';
 import { paintGround, type Ground } from './terrain';
 
-const BIG = new Set<UnitType>(['ram', 'lancer', 'cannon', 'glider', 'strider']);
+const BIG = new Set<UnitType>(['ram', 'rider']);
 interface Effect { kind: 'fall' | 'rubble' | 'order'; x: number; y: number; size: number; color: string; age: number; life: number }
 
 /** Draws the world. It reads simulation state and never writes to it. */
@@ -28,9 +32,10 @@ export class Renderer {
   reset(): void { this.effects = []; this.hurt.clear(); this.ground = paintGround(this.loop.sim.world); }
   mark(x: number, y: number, color: string): void { this.effects.push({ kind: 'order', x, y, size: 0, color, age: 0, life: 0.6 }); }
   position = (u: Unit): Pt => { const q = this.loop.previous.get(u.id), a = this.loop.alpha; return q ? [(q.x + (u.x - q.x) * a) / ONE, (q.y + (u.y - q.y) * a) / ONE] : [u.x / ONE, u.y / ONE]; };
+  /** What the viewer has seen of the map, or null when nothing is hidden. */
+  sight(): Uint8Array | null { return this.client.debug || this.client.mode === 'edit' ? null : this.loop.sim.world.players[this.client.me].vis; }
   visible(e: Entity): boolean {
-    const w = this.loop.sim.world, me = this.client.me; if (this.client.debug || this.client.mode === 'edit') return true;
-    const vis = w.players[me].vis;
+    const me = this.client.me, vis = this.sight(); if (!vis) return true;
     if (e.kind === 'unit') return e.owner === me || vis[Math.floor(e.y / ONE) * N + Math.floor(e.x / ONE)] === Vis.Visible;
     return e.kind === 'building' ? (e.seenBy & (1 << me)) !== 0 : vis[e.ty * N + e.tx] !== Vis.Hidden;
   }
@@ -45,8 +50,10 @@ export class Renderer {
     this.ground.water.forEach((t, i) => { const k = Math.sin(now / 700 + i * 1.7); if (k <= 0 || i % 2) return; const q = iso((t % N) + 0.5 + ((i * 7) % 5) / 10 - 0.2, Math.floor(t / N) + 0.5); if (on(q)) p.line([[q[0] - 6 * k, q[1]], [q[0] + 7 * k, q[1]]], `rgba(235,250,255,${k * 0.6})`, 1.6); });
     for (const [t, kind] of c.stroke) p.tile(t % N, Math.floor(t / N), 1, 1, ['#86ae5f', '#3f7fae', '#a9c4b4'][kind]!);
 
+    drawRoads(p, w.roads, [hasTech(w, 0, 'pavedRoads'), hasTech(w, 1, 'pavedRoads')], this.sight(), on);
+    if (c.mode === 'play' && (c.selection.some(i => { const e = w.entities.get(i); return e?.kind === 'unit' && e.owner === c.me && e.type !== 'villager'; }) || c.placing === 'road' || (c.placing && SUPPLY.from.includes(c.placing)))) drawSupply(p, w.players[c.me].supply, on);
     const drawn: [number, Entity][] = [], sel = new Set(c.selection);
-    for (const e of w.entities.values()) if (on(iso(centerX(e) / ONE, centerY(e) / ONE)) && this.visible(e)) { if (e.kind === 'unit') { const [x, y] = this.position(e); drawn.push([x + y, e]); } else drawn.push([e.type === 'farm' ? -1 : e.tx + e.ty + e.size, e]); }
+    for (const e of w.entities.values()) if (on(iso(centerX(e) / ONE, centerY(e) / ONE)) && this.visible(e)) { if (e.kind === 'unit') { const [x, y] = this.position(e); drawn.push([x + y, e]); } else drawn.push([isFlat(e.type) ? -1 : e.tx + e.ty + e.size, e]); }
     for (const f of this.effects) if (f.kind === 'rubble') { g.globalAlpha = Math.min(1, (f.life - f.age) / 3); for (let i = 0; i < f.size * 6; i++) { const d = f.size * 0.42 * ((i % 5) / 5), q = iso(f.x + Math.cos(i * 2.4) * d, f.y + Math.sin(i * 2.4) * d); p.dot(q[0], q[1], 5 + (i % 4) * 2, i % 3 ? '#78706a' : '#a39a90', 4 + (i % 4)); } g.globalAlpha = 1; }
     drawn.sort((a, q) => a[0] - q[0] || a[1].id - q[1].id);
     for (const [k, e] of drawn) if (k < 0 && e.kind === 'building') this.building(e, now);
@@ -65,19 +72,19 @@ export class Renderer {
     }
     this.effects = this.effects.filter(f => f.age < f.life);
     for (const s of w.projectiles) {
-      const arc = s.look === 'arrow' ? 24 : s.look === 'shell' ? 46 : 0, k = Math.min(1, (s.age + this.loop.alpha) / s.life), at = (k: number): Pt => iso((s.x + (s.tx - s.x) * k) / ONE, (s.y + (s.ty - s.y) * k) / ONE, 18 + Math.sin(k * Math.PI) * arc);
-      if (s.look === 'shell') { const [x, y] = at(k); p.dot(x, y, 4.5, '#2b2830'); p.dot(x - 1.2, y - 1.4, 1.4, '#9a97a2'); if (k > 0.85) { p.dot(x, y, 16 * (k - 0.6), '#ffc04a90'); } }
-      else if (s.look === 'beam') { p.line([at(Math.max(0, k - 0.4)), at(k)], '#7df5e480', 5); p.line([at(Math.max(0, k - 0.35)), at(k)], '#ffffff', 1.8); }
-      else p.line([at(Math.max(0, k - (s.look === 'shot' ? 0.16 : 0.09))), at(k)], s.look === 'shot' ? '#ffe08a' : '#fff8e2', 2);
+      const arc = s.look === 'javelin' ? 20 : 12, k = Math.min(1, (s.age + this.loop.alpha) / s.life), at = (k: number): Pt => iso((s.x + (s.tx - s.x) * k) / ONE, (s.y + (s.ty - s.y) * k) / ONE, 18 + Math.sin(k * Math.PI) * arc);
+      if (s.look === 'stone') { const [x, y] = at(k); p.dot(x, y, 2.4, '#d8d2c4'); } else { const tail = Math.max(0, k - 0.16); p.line([at(tail), at(k)], '#7b5a3c', 2.2); p.line([at(tail + (k - tail) * 0.7), at(k)], '#f4f7fa', 2.6); }
     }
 
     if (!c.debug && c.mode !== 'edit') { g.save(); g.transform(HX, HY, -HX, HY, 0, 0); g.drawImage(this.fog.canvas, 0, 0); g.restore(); g.lineWidth = 5; p.poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, '#161b2d'); }
-    for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'lancer' ? 52 : e.type === 'glider' ? 68 : e.type === 'strider' ? 66 : 40), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, wall: 40, gate: 52, tower: 116, house: 82, mill: 82, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
-    for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / BUILDINGS[e.type].buildTicks, '#8fb4f5'); }
+    for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 58 : 46), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, road: 16, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
+    for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / buildTicks(w, e.owner, e.type), '#8fb4f5'); }
+    for (const [, e] of drawn) if (e.kind === 'unit' && inCover(w, e)) { const q = iso(...this.position(e)); this.leaf(q[0] - 15, q[1] - 40); }
+    if (c.mode === 'play') for (const [, e] of drawn) if (e.kind === 'unit' && e.owner === c.me && (e.hungry || !inSupply(w, e))) { const q = iso(...this.position(e)); this.loaf(q[0] + 15, q[1] - (BIG.has(e.type) ? 56 : 40), e.hungry); }
     const s0 = w.entities.get(c.selection[0] ?? -1);
-    if (s0?.kind === 'building' && s0.owner === c.me && s0.rally) { const q = iso(s0.rally.x + 0.5, s0.rally.y + 0.5); g.setLineDash([6, 5]); p.line([iso(centerX(s0) / ONE, centerY(s0) / ONE), q], '#ffffffb0', 1.5); g.setLineDash([]); p.banner(s0.rally.x + 0.5, s0.rally.y + 0.5, 0, 32, TEAMS[c.me].base, TEAMS[c.me].light); }
+    if (s0?.kind === 'building' && s0.owner === c.me && s0.rally) { const q = iso(s0.rally.x + 0.5, s0.rally.y + 0.5); g.setLineDash([6, 5]); p.line([iso(centerX(s0) / ONE, centerY(s0) / ONE), q], '#ffffffb0', 1.5); g.setLineDash([]); p.banner(s0.rally.x + 0.5, s0.rally.y + 0.5, 0, 32, TEAMS[c.me].base, TEAMS[c.me].light, TEAMS[c.me].square); }
     if (c.placing && c.pointer.inside) {
-      const at = this.ghost(), type = c.placing, d = BUILDINGS[type], tiles = type === 'wall' && c.wallFrom ? lineTiles(c.wallFrom[0], c.wallFrom[1], at[0], at[1]) : [at], art = buildingSprite(type, c.me, tierOf(w, type, c.me));
+      const at = this.ghost(), type = c.placing, d = BUILDINGS[type], tiles = isRun(type) && c.wallFrom ? lineTiles(c.wallFrom[0], c.wallFrom[1], at[0], at[1]) : [at], art = buildingSprite(type, c.me, tierOf(w, type, c.me));
       g.lineWidth = 2; for (const [x, y] of tiles) { const ok = canPlace(w, type, x, y, c.me); p.tile(x, y, d.size, d.size, ok ? '#8fb4f566' : '#ff514877', ok ? '#ffffff' : '#ff9d8a'); }
       g.globalAlpha = 0.65; for (const [x, y] of [...tiles].sort((a, q) => a[0] + a[1] - q[0] - q[1])) this.blit(art, iso(x, y), 1); g.globalAlpha = 1;
     }
@@ -95,7 +102,7 @@ export class Renderer {
     const { g, pen: p } = this, w = this.loop.sim.world, s = buildingSprite(b.type, b.owner, tierOf(w, b.type, b.owner), badgesOf(w, b.type, b.owner)), q = iso(b.tx, b.ty);
     if (b.complete) this.blit(s, q, 1);
     else {
-      g.lineWidth = 2; p.tile(b.tx, b.ty, b.size, b.size, '#a08a66c0', '#5b4636'); const f = 0.12 + (b.built / BUILDINGS[b.type].buildTicks) * 0.88, base = s.oy + b.size * 32 + 8, h = (b.size * 32 + 100) * f;
+      g.lineWidth = 2; p.tile(b.tx, b.ty, b.size, b.size, '#a08a66c0', '#5b4636'); const f = 0.12 + (b.built / buildTicks(this.loop.sim.world, b.owner, b.type)) * 0.88, base = s.oy + b.size * 32 + 8, h = (b.size * 32 + 100) * f;
       g.drawImage(s.canvas, 0, (base - h) * 2, s.width * 2, h * 2, q[0] - s.ox, q[1] - s.oy + base - h, s.width, h); if (b.type !== 'farm' && b.size > 1) for (const [i, j] of [[0, b.size], [b.size, b.size], [b.size, 0]] as const) p.line([iso(b.tx + i, b.ty + j), iso(b.tx + i, b.ty + j, 44)], '#6d4f36', 2.5);
     }
     if (b.complete && b.type !== 'farm' && b.size > 1 && b.hp < maxHp(w, b) * 0.55) for (let i = 0; i < 3; i++) { const k = (now / 900 + i * 0.33) % 1, [x, y] = iso(b.tx + b.size / 2 + (i - 1) * 0.45, b.ty + b.size / 2, 30); p.dot(x + k * 9, y - k * 42, 3 + k * 9, `rgba(50,48,56,${0.5 * (1 - k)})`); p.poly([[x - 6, y + 4], [x + Math.sin(now / 90 + i) * 3, y - 13], [x + 6, y + 4]], i % 2 ? '#ffc04a' : '#ff6f3d'); }
@@ -103,11 +110,23 @@ export class Renderer {
   private unit(u: Unit, now: number): void {
     const { g, pen: p } = this, [x, y] = iso(...this.position(u)), reload = unitReload(this.loop.sim.world, u), moving = u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
     const big = BIG.has(u.type); p.dot(x + 3, y + 1, big ? 17 : 8, '#1b233a55', big ? 7 : 4); g.save(); g.translate(x, y); g.scale(u.facing * 1.15, 1.15);
-    drawUnit(p, u.type, TEAMS[u.owner], moving ? now / 85 + u.id : 0, work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, u.carry?.resource ?? null, this.loop.sim.world.players[u.owner].level - 1); g.restore();
+    drawUnit(p, u.type, TEAMS[u.owner], moving ? now / 85 + u.id : 0, work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, u.carry?.resource ?? null, this.loop.sim.world.players[u.owner].level - 1, u.shield); g.restore();
   }
   private ring(e: Entity): void {
     const g = this.g; g.strokeStyle = e.kind !== 'node' && e.owner !== this.client.me ? '#ff9d8a' : '#ffffff'; g.lineWidth = 2;
-    if (e.kind === 'unit') { const q = iso(...this.position(e)); g.beginPath(); const big = BIG.has(e.type); g.ellipse(q[0], q[1], big ? 20 : 12, big ? 11 : 6.5, 0, 0, 7); g.stroke(); } else this.pen.tile(e.tx, e.ty, e.size, e.size, null, g.strokeStyle);
+    if (e.kind === 'unit') { const q = iso(...this.position(e)); g.beginPath(); const big = BIG.has(e.type); g.ellipse(q[0], q[1], big ? 20 : 12, big ? 11 : 6.5, 0, 0, 7); g.stroke(); if (e.shield) this.front(e, q); } else this.pen.tile(e.tx, e.ty, e.size, e.size, null, g.strokeStyle);
+  }
+  /** Gold edge on the side a shield wall protects. */
+  private front(u: Unit, q: Pt): void {
+    const [hx, hy] = HEADINGS[u.heading]!, [a, b] = iso(hx, hy), g = this.g, mid = Math.atan2(2 * b, a); g.strokeStyle = '#f0c14b'; g.lineWidth = 4;
+    g.beginPath(); g.ellipse(q[0], q[1], 16, 8.5, 0, mid - 1.2, mid + 1.2); g.stroke(); g.lineWidth = 2;
+  }
+  /** Leaf over a hill fighter who is stronger where he stands. */
+  private leaf(x: number, y: number): void { const p = this.pen; p.dot(x, y, 7.5, '#161b2dcc'); p.poly([[x - 4.6, y + 4], [x - 3.6, y - 2.4], [x + 1.4, y - 5], [x + 4.8, y - 4.8], [x + 4.4, y], [x + 1, y + 3.4]], '#8fdc5a'); p.line([[x - 5, y + 4.6], [x + 2.6, y - 2.8]], '#2c5e22', 1.3); }
+  /** Bread over a soldier who eats from the stores. A red, bitten one means there is none left. */
+  private loaf(x: number, y: number, hungry: boolean): void {
+    const p = this.pen; p.dot(x, y, 8, hungry ? '#c8322b' : '#161b2dcc'); p.dot(x, y, 5.6, '#8a5a2b', 4.6); p.dot(x, y - 0.7, 5, '#d9a05b', 3.8);
+    if (hungry) p.dot(x + 4.4, y - 2.6, 3, '#c8322b'); else for (const d of [-2.2, 0.8]) p.line([[x + d, y - 3], [x + d + 1.4, y + 1.4]], '#8a5a2b', 1.2);
   }
   private bar(x: number, y: number, w: number, f: number, color?: string): void { const g = this.g; g.fillStyle = '#161b2dcc'; g.fillRect(x - w / 2 - 1, y - 1, w + 2, 6); g.fillStyle = color ?? (f > 0.55 ? '#86d052' : f > 0.28 ? '#f5c542' : '#ff5f48'); g.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, f)), 4); }
 }

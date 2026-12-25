@@ -23,6 +23,8 @@ export function createClient(queue: Command[]): ClientState {
   };
   return c;
 }
+/** Placed by dragging a line instead of one at a time. */
+export const isRun = (t: BuildingType | null): t is 'wall' | 'road' => t === 'wall' || t === 'road';
 export const selected = (c: ClientState, w: World): Entity[] => c.selection.map(i => w.entities.get(i)).filter((e): e is Entity => e !== undefined);
 export const myUnits = (c: ClientState, w: World): Unit[] => c.selection.map(i => getUnit(w, i)).filter((u): u is Unit => u !== null && u.owner === c.me);
 export function say(c: ClientState, text: string): void { c.message = text; c.messageUntil = performance.now() + 2600; }

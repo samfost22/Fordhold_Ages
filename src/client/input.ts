@@ -3,7 +3,7 @@ import { maxHp } from '../sim/upgrades';
 import { buildings, lineTiles, units } from '../sim/world';
 import type { Loop } from './loop';
 import { pick, tilesOf, unitsInBox } from './picking';
-import { myUnits, say, selected, type ClientState } from './state';
+import { isRun, myUnits, say, selected, type ClientState } from './state';
 import type { Camera } from '../render/camera';
 import type { Minimap } from '../render/minimap';
 import type { Renderer } from '../render/renderer';
@@ -38,7 +38,7 @@ export class Input {
     const { c } = this, x = e.clientX, y = e.clientY, touch = e.pointerType === 'touch'; c.pointer = { x, y, inside: true }; try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events have no active pointer */ }
     if (touch) { this.touches.set(e.pointerId, [x, y]); if (this.touches.size === 2) { this.drag = null; this.pinch = this.spread(); return; } }
     if (!touch && (e.button === 2 || (e.button === 0 && e.ctrlKey))) { if (c.placing || c.attackMove) { c.placing = null; c.wallFrom = null; c.attackMove = false; } else this.order(x, y, false); return; }
-    if (!touch && e.button === 0 && c.placing === 'wall') { c.wallFrom = this.view.ghost(); return; }
+    if (!touch && e.button === 0 && isRun(c.placing)) { c.wallFrom = this.view.ghost(); return; }
     if (!touch && e.button === 0 && c.placing) return this.place(e.shiftKey);
     if (!touch && e.button === 0 && c.attackMove) { this.order(x, y, true); c.attackMove = false; return; }
     if (e.button === 1) e.preventDefault();
@@ -53,7 +53,7 @@ export class Input {
   }
   private up(e: PointerEvent): void {
     if (this.c.mode !== 'play') { if (this.c.mode === 'edit') this.hooks.edit('up', e); return; }
-    if (this.c.wallFrom) { this.wall(this.c.wallFrom); return; }
+    if (this.c.wallFrom) { this.run(this.c.wallFrom); return; }
     this.touches.delete(e.pointerId); const { c } = this, d = this.drag, box = c.box; this.drag = null; c.box = null; if (!d) return;
     if (box) { let us = unitsInBox(this.loop.sim, this.view, this.cam, c.me, box); if (us.some(u => u.type !== 'villager')) us = us.filter(u => u.type !== 'villager'); const ids = us.map(u => u.id); c.selection = d.add ? [...new Set([...myUnits(c, this.loop.sim.world).map(u => u.id), ...ids])] : ids; return; }
     if (d.moved || e.button === 1) return;
@@ -80,12 +80,12 @@ export class Input {
       this.view.mark(x, y, '#8fb4f5');
     }
   }
-  /** Stays in wall mode so a ring can be drawn side by side. Right-click or Esc leaves it. */
-  private wall(from: [number, number]): void {
+  /** Fences and roads. Stays in this mode so a ring can be drawn side by side. Right-click or Esc leaves it. */
+  private run(from: [number, number]): void {
     const { c } = this, to = this.view.ghost(); c.wallFrom = null; const vills = myUnits(c, this.loop.sim.world).filter(u => u.type === 'villager').map(u => u.id);
-    if (vills.length) c.send({ type: 'wall', units: vills, tiles: lineTiles(from[0], from[1], to[0], to[1]) });
+    if (vills.length && isRun(c.placing)) c.send({ type: c.placing, units: vills, tiles: lineTiles(from[0], from[1], to[0], to[1]) });
   }
-  private place(keep: boolean): void { if (this.c.placing === 'wall') return this.wall(this.view.ghost()); const { c } = this; if (!c.placing) return; const [tx, ty] = this.view.ghost(), vills = myUnits(c, this.loop.sim.world).filter(u => u.type === 'villager').map(u => u.id); if (vills.length) c.send({ type: 'build', units: vills, building: c.placing, tx, ty }); if (!keep) c.placing = null; }
+  private place(keep: boolean): void { if (isRun(this.c.placing)) return this.run(this.view.ghost()); const { c } = this; if (!c.placing) return; const [tx, ty] = this.view.ghost(), vills = myUnits(c, this.loop.sim.world).filter(u => u.type === 'villager').map(u => u.id); if (vills.length) c.send({ type: 'build', units: vills, building: c.placing, tx, ty }); if (!keep) c.placing = null; }
   private spread(): number { const [a, b] = [...this.touches.values()]; return Math.max(1, Math.hypot(a![0] - b![0], a![1] - b![1])); }
   private key(e: KeyboardEvent): void {
     const { c } = this, w = this.loop.sim.world, code = e.code;

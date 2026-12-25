@@ -1,10 +1,10 @@
-import { AI_LEVELS, BUILDINGS, ERAS, MAX_QUEUE, MAX_WALL_RUN, NODES, POP_LIMIT, RAID_AFTER_TRUCE, TECHS, UNITS } from './data';
+import { AI_LEVELS, BUILDINGS, ERAS, MAX_QUEUE, MAX_RUN, NODES, POP_LIMIT, RAID_AFTER_TRUCE, TECHS, UNITS } from './data';
 import { clamp } from './math';
 import { farmFor, nearestSource } from './systems/gathering';
 import { setOrder } from './systems/orders';
 import { MAP_SIZE as N, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
-import { buildCost, queueCost, techsAt } from './upgrades';
-import { addBuilding, blockedAt, canAfford, canPlace, clearFootprint, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
+import { buildCost, knows, queueCost, techsAt } from './upgrades';
+import { addBuilding, blockedAt, canAfford, canAttack, canPlace, clearFootprint, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
 
 /** The only way anything outside the simulation may change it. Plain JSON, so a log of these is a replay. */
 export type Command = { player: PlayerId } & (
@@ -14,8 +14,9 @@ export type Command = { player: PlayerId } & (
   | { type: 'assist'; units: number[]; target: number }
   | { type: 'dropOff'; units: number[] }
   | { type: 'stop'; units: number[] }
+  | { type: 'stance'; units: number[]; shield: boolean }
   | { type: 'build'; units: number[]; building: BuildingType; tx: number; ty: number }
-  | { type: 'wall'; units: number[]; tiles: [number, number][] }
+  | { type: 'wall' | 'road'; units: number[]; tiles: [number, number][] }
   | { type: 'auto'; unit: UnitType; on: boolean }
   | { type: 'autoRules'; villagers: number; saving: boolean }
   | { type: 'research'; building: number; tech: TechId }
@@ -57,7 +58,7 @@ export function applyCommand(w: World, c: Command): void {
       break;
     }
     case 'attack': {
-      const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player) return;
+      const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player || !canAttack(t)) return;
       if (inTruce(w)) return reject('No fighting during prep time');
       for (const u of own(c.units)) if (u.type !== 'ram' || t.kind === 'building') setOrder(u, { kind: 'attack', target: t.id, resume: null });
       break;
@@ -65,10 +66,11 @@ export function applyCommand(w: World, c: Command): void {
     case 'assist': if (site(c.target)) for (const u of own(c.units)) if (u.type === 'villager') setOrder(u, { kind: 'build', target: c.target }); break;
     case 'dropOff': for (const u of own(c.units)) if (u.carry) setOrder(u, { kind: 'return', resource: u.carry.resource, resume: null }); break;
     case 'stop': for (const u of own(c.units)) setOrder(u, null); break;
+    case 'stance': for (const u of own(c.units)) if (UNITS[u.type].heavy) u.shield = c.shield === true; break;
     case 'build': {
       const cost = buildCost(w, c.player, c.building), us = own(c.units).filter(u => u.type === 'villager');
       if (!us.length) return;
-      if (BUILDINGS[c.building].level > w.players[c.player].level) return reject(`Needs the ${ERAS[BUILDINGS[c.building].level - 1]}`);
+      if (BUILDINGS[c.building].level > w.players[c.player].level) return reject(`Needs the ${ERAS[BUILDINGS[c.building].level - 1]} era`);
       const lack = missing(w, c.player, cost); if (lack) return reject(`Not enough ${lack}`);
       if (!canPlace(w, c.building, c.tx, c.ty, c.player)) return reject('Cannot build there');
       pay(w, c.player, cost);
@@ -78,23 +80,24 @@ export function applyCommand(w: World, c: Command): void {
       for (const u of us) setOrder(u, { kind: 'build', target: b.id });
       break;
     }
-    case 'wall': {
+    case 'wall': case 'road': {
       const us = own(c.units).filter(u => u.type === 'villager'); if (!us.length) return;
-      const cost = buildCost(w, c.player, 'wall'); let first: number | null = null;
-      for (const [x, y] of c.tiles.slice(0, MAX_WALL_RUN)) {
-        if (!canPlace(w, 'wall', x, y, c.player)) continue;
+      if (BUILDINGS[c.type].level > w.players[c.player].level) return reject(`Needs the ${ERAS[BUILDINGS[c.type].level - 1]} era`);
+      const cost = buildCost(w, c.player, c.type); let first: number | null = null;
+      for (const [x, y] of c.tiles.slice(0, MAX_RUN)) {
+        if (!canPlace(w, c.type, x, y, c.player)) continue;
         const lack = missing(w, c.player, cost); if (lack) { reject(`Not enough ${lack}`); break; }
-        pay(w, c.player, cost); const id = addBuilding(w, 'wall', c.player, x, y, false).id; first ??= id;
+        pay(w, c.player, cost); const id = addBuilding(w, c.type, c.player, x, y, false).id; first ??= id;
       }
       if (first !== null) for (const u of us) setOrder(u, { kind: 'build', target: first });
       break;
     }
-    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit]) a.units.push(c.unit); break; }
+    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit] && knows(w, c.player, c.unit)) a.units.push(c.unit); break; }
     case 'autoRules': { const a = w.players[c.player].auto; a.villagers = clamp(Math.floor(c.villagers), 0, POP_LIMIT); a.saving = c.saving; break; }
     case 'research': {
       const b = site(c.building), d = TECHS[c.tech];
       if (!b || !b.complete || !techsAt(w, c.player, b.type).includes(c.tech)) return;
-      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]}`);
+      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
       if ([...buildings(w, c.player)].some(o => o.queue.some(q => q.type === c.tech))) return reject('Already in progress');
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
       if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);
@@ -102,17 +105,16 @@ export function applyCommand(w: World, c: Command): void {
       break;
     }
     case 'train': {
-      const b = site(c.building), d = UNITS[c.unit];
-      if (!b || !b.complete || !BUILDINGS[b.type].trains.includes(c.unit)) return;
-      if (d.until < w.players[c.player].level) return reject(`${d.name}s are out of date`);
-      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]}`);
+      const b = site(c.building), cost = UNITS[c.unit] && queueCost(w, c.player, c.unit);
+      if (!b || !b.complete || !BUILDINGS[b.type].trains.includes(c.unit) || !knows(w, c.player, c.unit)) return;
+      if (UNITS[c.unit].level > w.players[c.player].level) return reject(`Needs the ${ERAS[UNITS[c.unit].level - 1]} era`);
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
-      if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);
-      const p = population(w, c.player); if (p.used + p.queued >= p.cap) return reject('Build a house for more people');
-      pay(w, c.player, d.cost); b.queue.push({ type: c.unit, progress: 0 });
+      if (!canAfford(w, c.player, cost)) return reject(`Not enough ${missing(w, c.player, cost)}`);
+      const p = population(w, c.player); if (p.used + p.queued >= p.cap) return reject('Build a Domus for more people');
+      pay(w, c.player, cost); b.queue.push({ type: c.unit, progress: 0 });
       break;
     }
-    case 'cancel': { const b = site(c.building), q = b?.queue.splice(c.index, 1)[0]; if (q) pay(w, c.player, queueCost(q.type), -1); break; }
+    case 'cancel': { const b = site(c.building), q = b?.queue.splice(c.index, 1)[0]; if (q) pay(w, c.player, queueCost(w, c.player, q.type), -1); break; }
     case 'rally': { const b = site(c.building); if (b && BUILDINGS[b.type].trains.length) b.rally = { x: Math.floor(c.x), y: Math.floor(c.y), target: c.target }; break; }
     case 'endTruce':
       if (!inTruce(w)) return;
@@ -123,7 +125,7 @@ export function applyCommand(w: World, c: Command): void {
     case 'demolish': {
       const b = site(c.building); if (!b || b.type === 'townCenter') return;
       if (!b.complete) pay(w, c.player, buildCost(w, c.player, b.type), -1);
-      for (const q of b.queue) pay(w, c.player, queueCost(q.type), -1);
+      for (const q of b.queue) pay(w, c.player, queueCost(w, c.player, q.type), -1);
       removeEntity(w, b);
     }
   }

@@ -5,56 +5,75 @@ import { AI_LEVELS, UNITS } from '../src/sim/data';
 import { DEFAULT_RULES, exportScenario, MAX_UNITS, parseScenario, scenarioProblems, type Scenario } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
-import { MAP_SIZE, ONE, type Building, type PlayerId, type Projectile, type World } from '../src/sim/types';
-import { unitReload } from '../src/sim/upgrades';
-import { addBuilding, addUnit, buildings, clearFootprint, nodes, removeEntity, tileOf } from '../src/sim/world';
-
-const run = (s: Sim, n: number): void => { for (let i = 0; i < n; i++) s.tick(); };
-const townCenter = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b => b.type === 'townCenter')!;
-
-/** All grass, two Town Centers, nothing else, and the whole map explored. */
-function field(startEra: 1 | 3 | 5 = 1): Sim {
-  const s = new Sim({ seed: 7, ai: [false, false], startEra }), w = s.world;
-  for (const e of [...w.entities.values()]) if (e.kind !== 'building') removeEntity(w, e);
-  w.terrain.fill(0);
-  for (const p of w.players) { p.vis.fill(1); p.stock = { food: 1000, wood: 1000, gold: 1000, stone: 1000 }; }
-  return s;
-}
+import { maxHp, roomIn, strike, unitArmor } from '../src/sim/upgrades';
+import { MAP_SIZE, MAP_SIZE as N, ONE, type Projectile, type World } from '../src/sim/types';
+import { addBuilding, addNode, addUnit, buildings, clearFootprint, nodes, population, removeEntity, tileOf } from '../src/sim/world';
+import { field, mid, run, townCenter } from './helpers';
 
 describe('combat', () => {
   it('soldiers sent at a building kill the villagers beside it, then return to the building', () => {
     const s = field(3), w = s.world, tc = townCenter(w, 1); tc.hp = 99999; tc.cooldown = 99999;
     const v = [0, 1, 2].map(i => addUnit(w, 'villager', 1, (tc.tx + i) * ONE + 512, (tc.ty + 6) * ONE + 512).id);
-    const f = [0, 1, 2].map(i => addUnit(w, 'footman', 0, (tc.tx + i) * ONE + 512, (tc.ty + 9) * ONE + 512)), ram = addUnit(w, 'ram', 0, (tc.tx + 4) * ONE + 512, (tc.ty + 9) * ONE + 512);
+    const f = [0, 1, 2].map(i => addUnit(w, 'militia', 0, (tc.tx + i) * ONE + 512, (tc.ty + 9) * ONE + 512)), ram = addUnit(w, 'ram', 0, (tc.tx + 4) * ONE + 512, (tc.ty + 9) * ONE + 512);
     s.tick([{ player: 0, type: 'attack', units: [...f.map(u => u.id), ram.id], target: tc.id }]); run(s, 600);
     expect(v.filter(id => w.entities.has(id))).toEqual([]);
     for (const u of [...f, ram]) expect(u.order).toMatchObject({ kind: 'attack', target: tc.id });
   });
   it('nothing loses health during prep time, whatever deals the damage', () => {
-    const s = field(), w = s.world, u = addUnit(w, 'footman', 1, 30 * ONE, 30 * ONE);
-    w.truceUntil = 5; damage(w, u, 10, 0); expect(u.hp).toBe(65);
-    w.truceUntil = 0; damage(w, u, 10, 0); expect(u.hp).toBe(55);
+    const s = field(), w = s.world, u = addUnit(w, 'militia', 1, 30 * ONE, 30 * ONE);
+    w.truceUntil = 5; damage(w, u, 10, 0); expect(u.hp).toBe(UNITS.militia.hp);
+    w.truceUntil = 0; damage(w, u, 10, 0); expect(u.hp).toBe(UNITS.militia.hp - 10);
   });
   it('armor takes points off every hit, but never all of them', () => {
-    const s = field(), w = s.world, u = addUnit(w, 'footman', 1, 30 * ONE, 30 * ONE);
-    w.players[1].techs.push('armor1', 'armor2'); damage(w, u, 10, 0); expect(u.hp).toBe(57);
-    damage(w, u, 1, 0); expect(u.hp).toBe(56);
+    const s = field(), w = s.world, u = addUnit(w, 'militia', 1, 30 * ONE, 30 * ONE);
+    w.players[1].techs.push('armor1', 'armor2'); damage(w, u, 10, 0); expect(u.hp).toBe(UNITS.militia.hp - 8);
+    damage(w, u, 1, 0); expect(u.hp).toBe(UNITS.militia.hp - 9);
   });
-  it('a cannon shell also hurts people beside its target, but not further away', () => {
-    const s = field(5), w = s.world, gun = addUnit(w, 'cannon', 0, 26 * ONE, 30 * ONE);
-    const target = addUnit(w, 'villager', 1, 32 * ONE, 30 * ONE), beside = addUnit(w, 'villager', 1, 32 * ONE + 700, 30 * ONE), away = addUnit(w, 'villager', 1, 36 * ONE, 30 * ONE), hp = away.hp;
-    s.tick([{ player: 0, type: 'attack', units: [gun.id], target: target.id }]); run(s, 60);
-    expect(beside.hp).toBe(hp - UNITS.cannon.attack / 2); expect(away.hp).toBe(hp);
+  it('soldiers who stop at the corner of a building can hit it', () => {
+    for (const [dx, dy] of [[-1, -1], [4, -1], [4, 4], [-1, 4]] as const) for (const edge of [0, ONE - 1]) {
+      const s = field(3), w = s.world, tc = townCenter(w, 1), full = tc.hp; tc.cooldown = 99999;
+      const u = addUnit(w, 'princeps', 0, (tc.tx + dx) * ONE + (dx < 0 ? edge : ONE - 1 - edge), (tc.ty + dy) * ONE + (dy < 0 ? edge : ONE - 1 - edge));
+      s.tick([{ player: 0, type: 'attack', units: [u.id], target: tc.id }]); run(s, 60); expect(tc.hp).toBeLessThan(full); expect(u.order).toMatchObject({ kind: 'attack', target: tc.id });
+    }
   });
-  it('a guard tower shoots enemies in range and leaves its own side alone', () => {
-    const s = field(3), w = s.world; addBuilding(w, 'tower', 0, 30, 30, true);
+  it('a watchtower hits enemies in range and leaves its own side alone', () => {
+    const s = field(2), w = s.world; addBuilding(w, 'tower', 0, 30, 30, true);
     const foe = addUnit(w, 'villager', 1, 34 * ONE, 31 * ONE), friend = addUnit(w, 'villager', 0, 33 * ONE, 33 * ONE), far = addUnit(w, 'villager', 1, 44 * ONE, 31 * ONE), hp = foe.hp;
     run(s, 40); expect(foe.hp).toBeLessThan(hp); expect(friend.hp).toBe(hp); expect(far.hp).toBe(hp);
   });
-  it('footmen with firearms reload more slowly than with blades', () => {
-    const early = field(3).world, late = field(5).world;
-    const reload = (w: World): number => unitReload(w, addUnit(w, 'footman', 0, 30 * ONE, 30 * ONE));
-    expect(reload(late)).toBeGreaterThan(reload(early));
+});
+
+describe('the three lines', () => {
+  it('hastati throw one volley before contact, then fight with swords until it is replaced', () => {
+    const s = field(3), w = s.world, u = addUnit(w, 'hastatus', 0, 30 * ONE, 30 * ONE), foe = addUnit(w, 'ram', 1, 37 * ONE, 30 * ONE); let thrown = 0, first = 0;
+    s.tick([{ player: 0, type: 'attack', units: [u.id], target: townCenter(w, 1).id }]); u.order = { kind: 'attack', target: foe.id, resume: null };
+    for (let i = 0; i < 300; i++) { const n = w.projectiles.length; s.tick(); if (w.projectiles.length > n) { thrown++; first = Math.abs(foe.x - u.x); } }
+    expect(thrown).toBe(1); expect(first).toBeGreaterThan(2 * ONE); expect(first).toBeLessThanOrEqual(4 * ONE); expect(foe.hp).toBeLessThan(UNITS.ram.hp);
+  });
+  it('no volley is wasted on a building', () => {
+    const s = field(3), w = s.world, house = addBuilding(w, 'house', 1, 34, 29, true), u = addUnit(w, 'hastatus', 0, 28 * ONE, 30 * ONE);
+    s.tick([{ player: 0, type: 'attack', units: [u.id], target: house.id }]); run(s, 200); expect(house.hp).toBeLessThan(maxHp(w, house)); expect(u.volley).toBe(0);
+  });
+  it('triarii hit riders much harder than anyone else', () => {
+    const s = field(3), w = s.world, u = addUnit(w, 'triarius', 0, 30 * ONE, 30 * ONE), horse = addUnit(w, 'rider', 1, 40 * ONE, 30 * ONE), foot = addUnit(w, 'princeps', 1, 40 * ONE, 32 * ONE);
+    expect(strike(w, u, horse)).toBeGreaterThanOrEqual(2 * strike(w, u, foot));
+  });
+  it('triarii are better protected while holding ground than while marching', () => {
+    const s = field(3), w = s.world, u = addUnit(w, 'triarius', 0, 30 * ONE, 30 * ONE), still = unitArmor(w, u);
+    s.tick([{ player: 0, type: 'move', units: [u.id], x: 20, y: 30, aggressive: false }]); expect(unitArmor(w, u)).toBe(still - 2);
+  });
+});
+
+describe('research', () => {
+  it('soldiers\u2019 pay speeds up soldiers but not villagers', () => {
+    const s = field(3), w = s.world, camp = addBuilding(w, 'barracks', 0, 30, 30, true), tc = townCenter(w, 0); for (let i = 0; i < 3; i++) addBuilding(w, 'house', 0, 40 + i * 3, 40, true);
+    const time = (building: number, unit: 'militia' | 'villager'): number => { const n = w.players[0].stats.trained; s.tick([{ player: 0, type: 'train', building, unit }]); let k = 1; while (w.players[0].stats.trained === n && k < 999) { s.tick(); k++; } return k; };
+    const before = [time(camp.id, 'militia'), time(tc.id, 'villager')]; w.players[0].techs.push('pay');
+    expect(time(camp.id, 'militia')).toBe(Math.floor(before[0]! * 0.75)); expect(time(tc.id, 'villager')).toBe(before[1]);
+  });
+  it('an aqueduct makes room in every Domus, and only there', () => {
+    const s = field(3), w = s.world, cap = population(w, 0).cap; addBuilding(w, 'house', 0, 30, 30, true); expect(population(w, 0).cap).toBe(cap + 6);
+    w.players[0].techs.push('aqueduct'); expect(population(w, 0).cap).toBe(cap + 8); expect(roomIn(w, townCenter(w, 0))).toBe(10);
   });
 });
 
@@ -76,13 +95,23 @@ describe('commands', () => {
     expect(tc.queue.map(q => q.type)).toEqual(['villager']); expect(tc.rally).toBeNull(); expect(w.entities.has(house.id)).toBe(true);
     expect(w.players[0].stock).toEqual({ food: 1000, wood: 1000, gold: 1000, stone: 1000 });
   });
-  it('people under a new Barracks step out of it and still take orders', () => {
+  it('people under a new Castra step out of it and still take orders', () => {
     const s = field(), w = s.world, us = [0, 1, 2].map(() => addUnit(w, 'villager', 0, 30 * ONE + 512, 40 * ONE + 512)), foe = addUnit(w, 'villager', 1, 30 * ONE + 512, 40 * ONE + 512);
     s.tick([{ player: 0, type: 'build', units: [us[0]!.id], building: 'barracks', tx: 29, ty: 39 }]);
     for (const u of [...us, foe]) expect(w.occupancy[tileOf(u.y) * MAP_SIZE + tileOf(u.x)]).toBe(0);
     run(s, 600); expect([...buildings(w, 0)].some(b => b.type === 'barracks' && b.complete)).toBe(true);
     s.tick([{ player: 0, type: 'move', units: us.map(u => u.id), x: 20, y: 40, aggressive: false }]); run(s, 400);
     for (const u of us) expect(tileOf(u.x)).toBeLessThan(23);
+  });
+  it('soldiers who cannot reach a building break the wall that is really in the way, however far off', () => {
+    const s = field(2), w = s.world; for (let x = 0; x < N; x++) if (x !== 20) for (const y of [30, 31]) w.terrain[y * N + x] = 1; // A stream with one crossing, and that is walled up.
+    const wall = addBuilding(w, 'wall', 1, 20, 29, true); for (const [x, y] of [[19, 29], [21, 29], [19, 28], [21, 28]] as const) addNode(w, 'stoneOutcrop', x, y);
+    const camp = addBuilding(w, 'miningCamp', 1, 40, 27, true), team = [0, 1, 2].map(i => addUnit(w, 'princeps', 0, mid(39 + i), mid(33)));
+    s.tick([{ player: 0, type: 'move', units: team.map(u => u.id), x: 40, y: 27, aggressive: true }]); run(s, 60 * 20); expect(w.entities.has(wall.id)).toBe(false); run(s, 60 * 20); expect(w.entities.has(camp.id)).toBe(false);
+  });
+  it('a target nobody can ever reach does not hold an army up', () => {
+    const s = field(2), w = s.world; for (let y = 0; y < N; y++) for (let x = 36; x < N; x++) if (x < 38 || y > 44) w.terrain[y * N + x] = 1; for (const b of [...buildings(w, 1)]) removeEntity(w, b);
+    addBuilding(w, 'house', 1, 40, 30, true); addBuilding(w, 'townCenter', 1, 50, 8, true); const u = addUnit(w, 'princeps', 0, mid(34), mid(40)); s.tick([{ player: 0, type: 'move', units: [u.id], x: 34, y: 10, aggressive: true }]); run(s, 60 * 20); expect(tileOf(u.y)).toBeLessThan(12);
   });
   it('a new building never pushes anyone through a wall', () => {
     const s = field(), w = s.world; for (let i = 20; i < 44; i++) addBuilding(w, 'wall', 1, 32, i, true);
@@ -96,11 +125,12 @@ describe('hash', () => {
     terrain: w => { w.terrain[2000] = 1; },
     'a finished building': w => { townCenter(w, 0).complete = false; },
     techs: w => { w.players[0].techs.push('saws1'); },
+    'a spent volley': w => { addUnit(w, 'hastatus', 0, 9000, 9000).volley = 3; },
     projectiles: w => { w.projectiles[0]!.damage++; },
-    'projectile kind': w => { w.projectiles[0]!.look = 'shell'; },
+    'projectile kind': w => { w.projectiles[0]!.look = 'stone'; },
   };
   for (const [name, change] of Object.entries(changes)) it(`notices ${name}`, () => {
-    const s = field(), shot: Projectile = { x: 0, y: 0, tx: 0, ty: 0, target: 1, source: 2, damage: 5, look: 'arrow', age: 0, life: 9 };
+    const s = field(), shot: Projectile = { x: 0, y: 0, tx: 0, ty: 0, target: 1, source: 2, damage: 5, look: 'javelin', age: 0, life: 9 };
     s.world.projectiles.push(shot); const h = s.hash(); change(s.world); expect(s.hash()).not.toBe(h);
   });
 });
@@ -109,8 +139,8 @@ describe('AI raids', () => {
   it('a full army still raids after many raids, at every difficulty', () => {
     for (const difficulty of [0, 1, 2] as const) {
       const s = new Sim({ seed: 3, ai: [false, true], difficulty }), w = s.world, ai = w.players[1].ai!, tc = townCenter(w, 1);
-      for (let i = 0; i < AI_LEVELS[difficulty].army; i++) addUnit(w, 'footman', 1, (tc.tx - 3) * ONE, (tc.ty + 6) * ONE);
-      ai.waves = 50; ai.nextWave = 0; w.events = []; think(w, 1);
+      for (let i = 0; i < AI_LEVELS[difficulty].army; i++) addUnit(w, 'militia', 1, (tc.tx - 3) * ONE, (tc.ty + 6) * ONE);
+      ai.waves = 50; ai.nextWave = 0; w.players[1].stock.food = 1000; w.events = []; think(w, 1);
       expect(w.events, AI_LEVELS[difficulty].name).toContainEqual({ type: 'raid', owner: 1 });
     }
   });
@@ -139,8 +169,8 @@ describe('scenario codes', () => {
   it('still limits people, who could be stacked without end', () => {
     expect(parseScenario({ ...base(), units: Array.from({ length: 5000 }, () => ['villager', 0, 30, 30]) })!.units.length).toBe(MAX_UNITS);
   });
-  it('a map without an enemy Town Center is reported as unplayable', () => {
+  it('a map without an enemy Forum is reported as unplayable', () => {
     const s = base(); expect(scenarioProblems(s)).toEqual([]);
-    expect(scenarioProblems({ ...s, buildings: s.buildings.filter(b => b[1] === 0) })).toContain('Place an enemy Town Center');
+    expect(scenarioProblems({ ...s, buildings: s.buildings.filter(b => b[1] === 0) })).toContain('Place an enemy Forum');
   });
 });

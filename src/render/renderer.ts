@@ -2,7 +2,7 @@ import type { Loop } from '../client/loop';
 import { isRun, type ClientState } from '../client/state';
 import { BUILDINGS, SUPPLY, UNITS } from '../sim/data';
 import { MAP_SIZE as N, ONE, Vis, type Building, type BuildingType, type Entity, type SimEvent, type Unit, type UnitType } from '../sim/types';
-import { badgesOf, hasTech, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
+import { badgesOf, buildTicks, hasTech, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
 import { HEADINGS } from '../sim/math';
 import { inSupply } from '../sim/systems/supply';
 import { canPlace, centerX, centerY, inCover, isFlat, lineTiles } from '../sim/world';
@@ -78,7 +78,7 @@ export class Renderer {
 
     if (!c.debug && c.mode !== 'edit') { g.save(); g.transform(HX, HY, -HX, HY, 0, 0); g.drawImage(this.fog.canvas, 0, 0); g.restore(); g.lineWidth = 5; p.poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, '#161b2d'); }
     for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 58 : 46), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, road: 16, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
-    for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / BUILDINGS[e.type].buildTicks, '#8fb4f5'); }
+    for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / buildTicks(w, e.owner, e.type), '#8fb4f5'); }
     for (const [, e] of drawn) if (e.kind === 'unit' && inCover(w, e)) { const q = iso(...this.position(e)); this.leaf(q[0] - 15, q[1] - 40); }
     if (c.mode === 'play') for (const [, e] of drawn) if (e.kind === 'unit' && e.owner === c.me && (e.hungry || !inSupply(w, e))) { const q = iso(...this.position(e)); this.loaf(q[0] + 15, q[1] - (BIG.has(e.type) ? 56 : 40), e.hungry); }
     const s0 = w.entities.get(c.selection[0] ?? -1);
@@ -102,7 +102,7 @@ export class Renderer {
     const { g, pen: p } = this, w = this.loop.sim.world, s = buildingSprite(b.type, b.owner, tierOf(w, b.type, b.owner), badgesOf(w, b.type, b.owner)), q = iso(b.tx, b.ty);
     if (b.complete) this.blit(s, q, 1);
     else {
-      g.lineWidth = 2; p.tile(b.tx, b.ty, b.size, b.size, '#a08a66c0', '#5b4636'); const f = 0.12 + (b.built / BUILDINGS[b.type].buildTicks) * 0.88, base = s.oy + b.size * 32 + 8, h = (b.size * 32 + 100) * f;
+      g.lineWidth = 2; p.tile(b.tx, b.ty, b.size, b.size, '#a08a66c0', '#5b4636'); const f = 0.12 + (b.built / buildTicks(this.loop.sim.world, b.owner, b.type)) * 0.88, base = s.oy + b.size * 32 + 8, h = (b.size * 32 + 100) * f;
       g.drawImage(s.canvas, 0, (base - h) * 2, s.width * 2, h * 2, q[0] - s.ox, q[1] - s.oy + base - h, s.width, h); if (b.type !== 'farm' && b.size > 1) for (const [i, j] of [[0, b.size], [b.size, b.size], [b.size, 0]] as const) p.line([iso(b.tx + i, b.ty + j), iso(b.tx + i, b.ty + j, 44)], '#6d4f36', 2.5);
     }
     if (b.complete && b.type !== 'farm' && b.size > 1 && b.hp < maxHp(w, b) * 0.55) for (let i = 0; i < 3; i++) { const k = (now / 900 + i * 0.33) % 1, [x, y] = iso(b.tx + b.size / 2 + (i - 1) * 0.45, b.ty + b.size / 2, 30); p.dot(x + k * 9, y - k * 42, 3 + k * 9, `rgba(50,48,56,${0.5 * (1 - k)})`); p.poly([[x - 6, y + 4], [x + Math.sin(now / 90 + i) * 3, y - 13], [x + 6, y + 4]], i % 2 ? '#ffc04a' : '#ff6f3d'); }

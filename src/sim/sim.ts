@@ -9,10 +9,12 @@ import { produce } from './systems/production';
 import { feed, updateSupply } from './systems/supply';
 import { updateVision } from './systems/vision';
 import { AI_LEVELS, LAST_ERA } from './data';
+import { arrive, type Campaign } from './veterans';
 import { worldFromScenario, type Scenario } from './scenario';
 import type { Difficulty, Era, World } from './types';
 
-export interface SimConfig { seed: number; ai: [boolean, boolean]; difficulty?: Difficulty; prepSeconds?: number; startEra?: Era; maxEra?: Era; scenario?: Scenario }
+export interface SimConfig { seed: number; ai: [boolean, boolean]; difficulty?: Difficulty; prepSeconds?: number; startEra?: Era; maxEra?: Era; scenario?: Scenario;
+  /** What Rome brings from provinces won earlier. */ campaign?: Campaign }
 export interface LoggedCommand { tick: number; command: Command }
 export interface Replay { config: SimConfig; ticks: number; log: LoggedCommand[] }
 
@@ -22,7 +24,9 @@ export class Sim {
   readonly log: LoggedCommand[] = [];
   constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
     if (resume) { this.world = resume.world; this.log.push(...resume.log); return; }
-    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA }; this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); updateVision(this.world); updateSupply(this.world); }
+    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA, ...(config.campaign && { campaign: config.campaign }) };
+    this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world);
+  }
 
   tick(commands: readonly Command[] = []): void {
     const w = this.world;

@@ -105,16 +105,16 @@ export function applyCommand(w: World, c: Command): void {
       break;
     }
     case 'train': {
-      const b = site(c.building), d = UNITS[c.unit];
+      const b = site(c.building), cost = UNITS[c.unit] && queueCost(w, c.player, c.unit);
       if (!b || !b.complete || !BUILDINGS[b.type].trains.includes(c.unit) || !knows(w, c.player, c.unit)) return;
-      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
+      if (UNITS[c.unit].level > w.players[c.player].level) return reject(`Needs the ${ERAS[UNITS[c.unit].level - 1]} era`);
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
-      if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);
+      if (!canAfford(w, c.player, cost)) return reject(`Not enough ${missing(w, c.player, cost)}`);
       const p = population(w, c.player); if (p.used + p.queued >= p.cap) return reject('Build a Domus for more people');
-      pay(w, c.player, d.cost); b.queue.push({ type: c.unit, progress: 0 });
+      pay(w, c.player, cost); b.queue.push({ type: c.unit, progress: 0 });
       break;
     }
-    case 'cancel': { const b = site(c.building), q = b?.queue.splice(c.index, 1)[0]; if (q) pay(w, c.player, queueCost(q.type), -1); break; }
+    case 'cancel': { const b = site(c.building), q = b?.queue.splice(c.index, 1)[0]; if (q) pay(w, c.player, queueCost(w, c.player, q.type), -1); break; }
     case 'rally': { const b = site(c.building); if (b && BUILDINGS[b.type].trains.length) b.rally = { x: Math.floor(c.x), y: Math.floor(c.y), target: c.target }; break; }
     case 'endTruce':
       if (!inTruce(w)) return;
@@ -125,7 +125,7 @@ export function applyCommand(w: World, c: Command): void {
     case 'demolish': {
       const b = site(c.building); if (!b || b.type === 'townCenter') return;
       if (!b.complete) pay(w, c.player, buildCost(w, c.player, b.type), -1);
-      for (const q of b.queue) pay(w, c.player, queueCost(q.type), -1);
+      for (const q of b.queue) pay(w, c.player, queueCost(w, c.player, q.type), -1);
       removeEntity(w, b);
     }
   }

@@ -32,7 +32,7 @@ function autoTrain(w: World, b: Building): void {
   const next = p.auto.saving && !rising && p.level < w.maxEra ? TECHS[`era${p.level + 1}` as TechId].cost : {};
   for (const t of pick.sort((x, y) => (have[x] ?? 0) - (have[y] ?? 0))) {
     if (t === 'villager' && (have.villager ?? 0) >= p.auto.villagers) continue;
-    const cost = queueCost(t); if (!RESOURCES.every(r => !cost[r] || p.stock[r] - cost[r] >= (t === 'villager' ? 0 : next[r] ?? 0))) continue;
+    const cost = queueCost(w, b.owner, t); if (!RESOURCES.every(r => !cost[r] || p.stock[r] - cost[r] >= (t === 'villager' ? 0 : next[r] ?? 0))) continue;
     pay(w, b.owner, cost); b.queue.push({ type: t, progress: 0 }); return;
   }
 }

@@ -11,7 +11,10 @@ export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus'
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
-  | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads';
+  | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads'
+  | 'latinAllies' | 'grottaOscura' | 'heavyJavelins';
+/** A lasting reward for winning a province. */
+export type BoonId = 'stores' | 'builders' | 'levy';
 export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
 export type PlayerId = 0 | 1;
 /** Who a player leads. A key into SIDES, so later chapters can add rivals. */
@@ -78,6 +81,12 @@ export interface Player {
   /** Era, 1 to `maxEra`, advanced at the Forum. Gates buildings, units and upgrades. */
   level: number;
   techs: TechId[];
+  /** Rewards from provinces won before this match. */
+  boons: BoonId[];
+  /** Research from earlier matches that waits for its era. */
+  known: TechId[];
+  /** Lessons this player may research. Nobody else is offered them. */
+  lessons: TechId[];
   /** Standing orders for the whole town: units to keep training, how many villagers to stop at, and whether soldiers wait for the next era's cost. */
   auto: { units: UnitType[]; villagers: number; saving: boolean };
   ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null;

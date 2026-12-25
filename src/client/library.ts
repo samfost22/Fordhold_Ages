@@ -4,11 +4,10 @@ import { Sim } from '../sim/sim';
 import { LAST_ERA } from '../sim/data';
 import { readSnapshot, type Snapshot } from '../sim/snapshot';
 import { addBuilding, addUnit, nodes, removeEntity } from '../sim/world';
+import { read, remove, write } from './storage';
 
 /** Scenarios kept in this browser, and the text codes used to share them. */
 const KEY = 'fordhold.scenarios', DRAFT = 'fordhold.draft', PREFIX = 'FH1.';
-const read = (k: string): unknown => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
-const write = (k: string, v: unknown): boolean => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 
 /** A saved scenario, or one this version cannot open. Those stay in the list so that nothing is lost by saving another. */
 export interface SavedEntry { name: string; parsed: Parsed }
@@ -23,13 +22,14 @@ export const deleteScenario = (name: string): void => { write(KEY, rawSaved().fi
 export function loadDraft(): Scenario | null { const raw = read(DRAFT), p = readScenario(raw); if (p.scenario) return p.scenario; if (raw && put(raw)) write(DRAFT, null); return null; }
 export const saveDraft = (s: Scenario): void => { write(DRAFT, s); };
 
-const MATCH = 'fordhold.match';
-/** The one match in progress. */
-export const saveMatch = (s: Snapshot): boolean => write(MATCH, s);
-export const loadMatch = () => readSnapshot(read(MATCH));
+/** One match in progress for each way of playing, so a single match never overwrites a campaign match. */
+export type Slot = 'menu' | 'campaign';
+const MATCH: Record<Slot, string> = { menu: 'fordhold.match', campaign: 'fordhold.campaign.match' };
+export const saveMatch = (s: Snapshot, slot: Slot): boolean => write(MATCH[slot], s);
+export const loadMatch = (slot: Slot) => readSnapshot(read(MATCH[slot]));
 /** A save exists but comes from a version whose matches cannot continue. */
-export const staleMatch = (): boolean => read(MATCH) !== null && loadMatch() === null;
-export const clearMatch = (): void => { try { localStorage.removeItem(MATCH); } catch { /* storage blocked */ } };
+export const staleMatch = (slot: Slot): boolean => read(MATCH[slot]) !== null && loadMatch(slot) === null;
+export const clearMatch = (slot: Slot): void => remove(MATCH[slot]);
 
 export function toCode(s: Scenario): string { let b = ''; for (const c of new TextEncoder().encode(JSON.stringify(s))) b += String.fromCharCode(c); return PREFIX + btoa(b); }
 export function fromCode(text: string): Parsed {

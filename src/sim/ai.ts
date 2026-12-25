@@ -3,7 +3,7 @@ import { AI_LEVELS, BUILDINGS, SIDES, TECHS, UNITS } from './data';
 import { randInt } from './math';
 import { findPath } from './pathfind';
 import { nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
-import { canTrain, techsAt } from './upgrades';
+import { canTrain, queueCost, techsAt } from './upgrades';
 import { MAP_SIZE as N, ONE, RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildings, canAfford, canAttack, canPlace, centerX, centerY, distanceTo, inForest, isBlocked, pathGrid, population, tileOf, units } from './world';
 
@@ -36,7 +36,7 @@ export function think(w: World, me: PlayerId): Command[] {
   const sites = bs.filter(b => !b.complete), roadwork = sites.filter(b => b.type === 'road'), busy = (b: { id: number }): boolean => vills.some(u => u.order?.kind === 'build' && u.order.target === b.id);
   for (const b of [...sites.filter(b => b.type !== 'road' && !busy(b)), ...(roadwork.some(busy) ? [] : roadwork.slice(0, 1))]) { const u = builders(b.tx, b.ty, 1)[0]; if (u) { claimed.add(u.id); out.push({ player: me, type: 'assist', units: [u.id], target: b.id }); } }
 
-  if (vills.length < AI.villagers && !tc.queue.length && pop.used < pop.cap && canAfford(w, me, UNITS.villager.cost)) { spend(UNITS.villager.cost); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
+  if (vills.length < AI.villagers && !tc.queue.length && pop.used < pop.cap && canAfford(w, me, queueCost(w, me, 'villager'))) { spend(queueCost(w, me, 'villager')); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
   if (pop.used + pop.queued + 3 > pop.cap) place('house', hx, hy, 4, 1);
 
   const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? TECHS[next].cost : {};
@@ -74,7 +74,7 @@ export function think(w: World, me: PlayerId): Command[] {
     const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && p.stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 ? 2 : 0] as [UnitType, number]];
     const open = wants.filter(([t]) => canTrain(w, me, t)); let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
     const unit = open.find(([, k]) => (roll -= k) < 0)![0];
-    if (pop.used + pop.queued < pop.cap && afford(UNITS[unit].cost)) { spend(UNITS[unit].cost); out.push({ player: me, type: 'train', building: b.id, unit }); }
+    if (pop.used + pop.queued < pop.cap && afford(queueCost(w, me, unit))) { spend(queueCost(w, me, unit)); out.push({ player: me, type: 'train', building: b.id, unit }); }
   }
   // A road toward the enemy, a stretch at a time. It brings soldiers forward and keeps them fed.
   const foe = [...buildings(w, me === 0 ? 1 : 0)].find(b => b.type === 'townCenter');

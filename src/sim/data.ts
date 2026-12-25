@@ -1,4 +1,4 @@
-import type { BuildingType, Cost, Era, NodeType, PlayerId, ResourceKind, SideId, TechId, UnitType } from './types';
+import type { BoonId, BuildingType, Cost, Era, NodeType, PlayerId, ResourceKind, SideId, TechId, UnitType } from './types';
 
 export interface UnitDef { name: string; hp: number; attack: number; vsBuilding: number; range: number; reload: number; speed: number; sight: number; cost: Cost; trainTicks: number; level: number; armor: number;
   /** Carries the large shield, so it can form a shield wall. */ heavy?: boolean;
@@ -52,26 +52,40 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
 export const ERAS = ['Village', 'Kingdom', 'Early Republic', 'Punic Wars', 'Late Republic', 'Empire', 'Late Empire'] as const;
 export const LAST_ERA: Era = 3;
-export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number; blurb: string }
+export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number;
+  /** When Rome had it, for the timeline. Sources are in docs/history.md. */ date: string;
+  /** Learned from a defeated people. Offered only to players who beat them. */ lesson?: true;
+  blurb: string }
 export const TECHS: Record<TechId, TechDef> = {
-  era2: { name: 'Kingdom', at: 'townCenter', level: 1, needs: null, cost: { food: 200, wood: 100 }, ticks: 600, blurb: 'Unlocks Light Riders and Watchtowers. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
-  era3: { name: 'Early Republic', at: 'townCenter', level: 2, needs: 'era2', cost: { food: 400, gold: 150 }, ticks: 900, blurb: 'Unlocks the three battle lines, Rams and the best gear.' },
-  stoneWalls: { name: 'Tufa walls', at: 'townCenter', level: 2, needs: null, cost: { wood: 100, stone: 120 }, ticks: 600, blurb: 'Every fence and gate becomes tufa stone with 3 times the health.' },
-  strongTowers: { name: 'Tufa watchtowers', at: 'tower', level: 3, needs: null, cost: { wood: 150, stone: 200 }, ticks: 700, blurb: 'All Watchtowers gain 60% health and 5 attack.' },
-  ploughs1: { name: 'Ard ploughs', at: 'mill', level: 1, needs: null, cost: { wood: 100 }, ticks: 400, blurb: 'Food comes in 25% faster.' },
-  ploughs2: { name: 'Drained fields', at: 'mill', level: 2, needs: 'ploughs1', cost: { food: 150, wood: 150 }, ticks: 600, blurb: 'Food comes in faster again.' },
-  saws1: { name: 'Felling axes', at: 'lumberCamp', level: 1, needs: null, cost: { food: 100 }, ticks: 400, blurb: 'Wood comes in 25% faster.' },
-  saws2: { name: 'Ox teams', at: 'lumberCamp', level: 3, needs: 'saws1', cost: { food: 150, gold: 80 }, ticks: 600, blurb: 'Wood comes in faster again.' },
-  shafts1: { name: 'Etruscan miners', at: 'miningCamp', level: 2, needs: null, cost: { food: 80, wood: 80 }, ticks: 400, blurb: 'Gold and stone come in 25% faster.' },
-  shafts2: { name: 'Block quarrying', at: 'miningCamp', level: 3, needs: 'shafts1', cost: { food: 150, wood: 150 }, ticks: 600, blurb: 'Gold and stone come in faster again.' },
-  weapons1: { name: 'Citizen classes', at: 'barracks', level: 2, needs: null, cost: { food: 120, gold: 80 }, ticks: 600, blurb: 'Every citizen arms himself as well as he can afford. Soldiers deal 2 more damage.' },
-  weapons2: { name: 'Iron swords', at: 'barracks', level: 3, needs: 'weapons1', cost: { food: 200, gold: 180 }, ticks: 800, blurb: 'Soldiers deal another 2 damage.' },
-  armor1: { name: 'Bronze armor', at: 'barracks', level: 2, needs: null, cost: { food: 100, gold: 60 }, ticks: 600, blurb: 'Soldiers take 1 less damage per hit.' },
-  armor2: { name: 'Heart-guards', at: 'barracks', level: 3, needs: 'armor1', cost: { food: 200, gold: 150 }, ticks: 800, blurb: 'A bronze plate over the chest. Soldiers take another 1 less damage per hit.' },
-  pay: { name: 'Soldiers\u2019 pay', at: 'barracks', level: 3, needs: null, cost: { food: 100, gold: 150 }, ticks: 600, blurb: 'Soldiers train 25% faster.' },
-  aqueduct: { name: 'Aqueduct', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 180 }, ticks: 800, blurb: 'Every Domus has room for 2 more people.' },
-  pavedRoads: { name: 'Paved roads', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 120 }, ticks: 600, blurb: 'Roads you lay are paved with stone. Everyone moves 60% faster on them instead of 40%.' },
+  era2: { name: 'Kingdom', at: 'townCenter', level: 1, needs: null, cost: { food: 200, wood: 100 }, ticks: 600, date: 'about 625 BC', blurb: 'Unlocks Light Riders and Watchtowers. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
+  era3: { name: 'Early Republic', at: 'townCenter', level: 2, needs: 'era2', cost: { food: 400, gold: 150 }, ticks: 900, date: '509 BC', blurb: 'Unlocks the three battle lines, Rams and the best gear.' },
+  stoneWalls: { name: 'Tufa walls', at: 'townCenter', level: 2, needs: null, cost: { wood: 100, stone: 120 }, ticks: 600, date: '6th century BC, disputed', blurb: 'Every fence and gate becomes tufa stone with 3 times the health.' },
+  strongTowers: { name: 'Tufa watchtowers', at: 'tower', level: 3, needs: null, cost: { wood: 150, stone: 200 }, ticks: 700, date: 'after 378 BC', blurb: 'All Watchtowers gain 60% health and 5 attack.' },
+  ploughs1: { name: 'Ard ploughs', at: 'mill', level: 1, needs: null, cost: { wood: 100 }, ticks: 400, date: 'Iron Age', blurb: 'Food comes in 25% faster.' },
+  ploughs2: { name: 'Drained fields', at: 'mill', level: 2, needs: 'ploughs1', cost: { food: 150, wood: 150 }, ticks: 600, date: 'about 600 BC', blurb: 'Food comes in faster again.' },
+  saws1: { name: 'Felling axes', at: 'lumberCamp', level: 1, needs: null, cost: { food: 100 }, ticks: 400, date: 'Iron Age', blurb: 'Wood comes in 25% faster.' },
+  saws2: { name: 'Ox teams', at: 'lumberCamp', level: 3, needs: 'saws1', cost: { food: 150, gold: 80 }, ticks: 600, date: 'by the 4th century BC', blurb: 'Wood comes in faster again.' },
+  shafts1: { name: 'Etruscan miners', at: 'miningCamp', level: 2, needs: null, cost: { food: 80, wood: 80 }, ticks: 400, date: '7th century BC', blurb: 'Gold and stone come in 25% faster.' },
+  shafts2: { name: 'Block quarrying', at: 'miningCamp', level: 3, needs: 'shafts1', cost: { food: 150, wood: 150 }, ticks: 600, date: 'after 378 BC', blurb: 'Gold and stone come in faster again.' },
+  weapons1: { name: 'Citizen classes', at: 'barracks', level: 2, needs: null, cost: { food: 120, gold: 80 }, ticks: 600, date: '6th century BC', blurb: 'Every citizen arms himself as well as he can afford. Soldiers deal 2 more damage.' },
+  weapons2: { name: 'Iron swords', at: 'barracks', level: 3, needs: 'weapons1', cost: { food: 200, gold: 180 }, ticks: 800, date: 'early 5th century BC', blurb: 'Soldiers deal another 2 damage.' },
+  armor1: { name: 'Bronze armor', at: 'barracks', level: 2, needs: null, cost: { food: 100, gold: 60 }, ticks: 600, date: '6th century BC', blurb: 'Soldiers take 1 less damage per hit.' },
+  armor2: { name: 'Heart-guards', at: 'barracks', level: 3, needs: 'armor1', cost: { food: 200, gold: 150 }, ticks: 800, date: 'by the 4th century BC', blurb: 'A bronze plate over the chest. Soldiers take another 1 less damage per hit.' },
+  pay: { name: 'Soldiers\u2019 pay', at: 'barracks', level: 3, needs: null, cost: { food: 100, gold: 150 }, ticks: 600, date: '406 BC, disputed', blurb: 'Soldiers train 25% faster.' },
+  aqueduct: { name: 'Aqueduct', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 180 }, ticks: 800, date: '312 BC', blurb: 'Every Domus has room for 2 more people.' },
+  pavedRoads: { name: 'Paved roads', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 120 }, ticks: 600, date: 'from 296 BC', blurb: 'Roads you lay are paved with stone. Everyone moves 60% faster on them instead of 40%.' },
+  latinAllies: { name: 'Latin allies', at: 'barracks', level: 2, needs: null, cost: { food: 150, gold: 60 }, ticks: 600, date: '338 BC', lesson: true, blurb: 'Allied towns send horsemen. Light Riders cost 25% less and train 25% faster.' },
+  grottaOscura: { name: 'Grotta Oscura tufa', at: 'townCenter', level: 2, needs: 'stoneWalls', cost: { wood: 100, stone: 150 }, ticks: 700, date: '396 BC', lesson: true, blurb: 'Harder stone from the quarries of Veii. Walls, gates and Watchtowers gain 50% health.' },
+  heavyJavelins: { name: 'Heavy javelins', at: 'barracks', level: 3, needs: null, cost: { food: 150, gold: 120 }, ticks: 700, date: 'about 300 BC, disputed', lesson: true, blurb: 'The Hastati volley hits 8 harder.' },
 };
+export interface BoonDef { name: string; blurb: string }
+export const BOONS: Record<BoonId, BoonDef> = {
+  stores: { name: 'Farmland of Latium', blurb: 'Start every later match with 200 more food.' },
+  builders: { name: 'Etruscan builders', blurb: 'Your buildings go up 25% faster.' },
+  levy: { name: 'Levies from Samnium', blurb: 'Your soldiers cost 15% less.' },
+};
+/** Most soldiers who can follow you from one province to the next. */
+export const MAX_VETERANS = 10;
 export const MAX_RUN = 40;
 /** Soldiers are fed for free within `depot` tiles of these buildings, and within `road` tiles of a road leading there. */
 export const SUPPLY: { from: readonly BuildingType[]; depot: number; road: number } = { from: ['townCenter', 'mill', 'barracks'], depot: 12, road: 3 };

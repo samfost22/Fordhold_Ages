@@ -1,0 +1,78 @@
+import { BUILDINGS, CARRY, FARM, NODES } from '../data';
+import { ONE, Vis, MAP_SIZE as N, type Building, type ResourceKind, type ResourceNode, type Unit, type World } from '../types';
+import { buildings, distanceTo, getBuilding, getNode, nodes, removeEntity, units } from '../world';
+import { gatherTicks } from '../upgrades';
+import { face, travel } from './movement';
+import { setOrder } from './orders';
+
+const REACH = Math.floor(ONE * 1.3);
+
+export function nearestNode(w: World, u: Unit, r: ResourceKind, maxTiles = 14): ResourceNode | null {
+  let best: ResourceNode | null = null, bd = maxTiles * ONE;
+  const p = w.players[u.owner];
+  for (const n of nodes(w)) {
+    if (NODES[n.type].resource !== r || (!p.ai && p.vis[n.ty * N + n.tx] === Vis.Hidden)) continue;
+    const d = distanceTo(u.x, u.y, n); if (d < bd) { bd = d; best = n; }
+  }
+  return best;
+}
+/** The complete farm with this id if `u` may work it: own side, and a place free for it. */
+export function farmFor(w: World, u: Unit, id: number): Building | null {
+  const f = getBuilding(w, id);
+  if (!f || f.type !== 'farm' || f.owner !== u.owner || !f.complete) return null;
+  let others = 0;
+  for (const v of units(w, u.owner)) if (v.id !== u.id && ((v.order?.kind === 'gather' && v.order.target === id) || (v.order?.kind === 'return' && v.order.resume === id))) others++;
+  return others < FARM.workers ? f : null;
+}
+/** Closest place to gather `r`, counting open farms as food. */
+export function nearestSource(w: World, u: Unit, r: ResourceKind, maxTiles = 14): ResourceNode | Building | null {
+  let best: ResourceNode | Building | null = nearestNode(w, u, r, maxTiles), bd = best ? distanceTo(u.x, u.y, best) : maxTiles * ONE;
+  if (r === 'food') for (const b of buildings(w, u.owner)) if (b.type === 'farm') { const d = distanceTo(u.x, u.y, b); if (d < bd && farmFor(w, u, b.id)) { bd = d; best = b; } }
+  return best;
+}
+export function nearestDropOff(w: World, u: Unit, r: ResourceKind): Building | null {
+  let best: Building | null = null, bd = Infinity;
+  for (const b of buildings(w, u.owner)) if (b.complete && BUILDINGS[b.type].accepts.includes(r)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+export function gather(w: World, u: Unit, o: { target: number; resource: ResourceKind }): void {
+  const farm = farmFor(w, u, o.target), n = getNode(w, o.target);
+  if (farm) {
+    u.state = 'moving';
+    // Corner tiles spread the workers out without storing a slot.
+    if (!travel(w, u, { x: farm.tx + (u.id & 1) * 2, y: farm.ty + (u.id & 2), size: 0 })) return;
+    if (distanceTo(u.x, u.y, farm) > 0) return setOrder(u, null);
+    return harvest(w, u, o, FARM.ticksPerUnit);
+  }
+  if (!n) {
+    const other = nearestSource(w, u, o.resource);
+    if (other) setOrder(u, { kind: 'gather', target: other.id, resource: o.resource });
+    else setOrder(u, u.carry ? { kind: 'return', resource: u.carry.resource, resume: null } : null);
+    return;
+  }
+  u.state = 'moving';
+  if (!travel(w, u, { x: n.tx, y: n.ty, size: 1 })) return;
+  if (distanceTo(u.x, u.y, n) > REACH) return setOrder(u, null);
+  face(u, n.tx * ONE + ONE / 2, n.ty * ONE + ONE / 2);
+  const before = u.carry?.resource === o.resource ? u.carry.amount : 0;
+  harvest(w, u, o, NODES[n.type].ticksPerUnit);
+  if ((u.carry?.amount ?? 0) > before && --n.amount <= 0) removeEntity(w, n);
+}
+/** One tick of work. Leaves for the drop-off when the load is full. */
+function harvest(w: World, u: Unit, o: { target: number; resource: ResourceKind }, ticksPerUnit: number): void {
+  u.state = 'gathering';
+  if (u.carry && u.carry.resource !== o.resource) { u.carry = null; u.work = 0; }
+  if (++u.work < gatherTicks(w, u.owner, o.resource, ticksPerUnit)) return;
+  u.work = 0;
+  u.carry = { resource: o.resource, amount: (u.carry?.amount ?? 0) + 1 };
+  if (u.carry.amount >= CARRY) setOrder(u, { kind: 'return', resource: o.resource, resume: o.target });
+}
+export function returnCargo(w: World, u: Unit, o: { resource: ResourceKind; resume: number | null }): void {
+  const b = nearestDropOff(w, u, o.resource);
+  if (!b) return setOrder(u, null);
+  u.state = 'returning';
+  if (!travel(w, u, { x: b.tx, y: b.ty, size: b.size })) return;
+  if (distanceTo(u.x, u.y, b) > REACH) return setOrder(u, null);
+  if (u.carry) { w.players[u.owner].stock[u.carry.resource] += u.carry.amount; u.carry = null; }
+  setOrder(u, o.resume === null ? null : { kind: 'gather', target: o.resume, resource: o.resource });
+}

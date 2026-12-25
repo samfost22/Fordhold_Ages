@@ -1,0 +1,29 @@
+import { UNITS } from '../data';
+import type { Order, Unit, World } from '../types';
+import { acquire, attack, idle } from './combat';
+import { construct } from './construction';
+import { gather, returnCargo } from './gathering';
+import { travel } from './movement';
+
+export function setOrder(u: Unit, o: Order | null): void { u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
+
+/** Unit state machine: the order says what the unit wants, `state` records what it did this tick. */
+export function stepUnit(w: World, u: Unit): void {
+  if (u.cooldown > 0) u.cooldown--;
+  const o = u.order;
+  if (!o) return idle(w, u);
+  switch (o.kind) {
+    case 'gather': return gather(w, u, o);
+    case 'return': return returnCargo(w, u, o);
+    case 'build': return construct(w, u, o);
+    case 'attack': return attack(w, u, o);
+    case 'move':
+      if (o.aggressive && --u.think <= 0) {
+        u.think = 8;
+        const t = acquire(w, u, UNITS[u.type].sight, true);
+        if (t) return setOrder(u, { kind: 'attack', target: t.id, resume: o });
+      }
+      u.state = 'moving';
+      if (travel(w, u, { x: o.x, y: o.y, size: 0 })) setOrder(u, null);
+  }
+}

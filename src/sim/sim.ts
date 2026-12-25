@@ -1,0 +1,56 @@
+import { think } from './ai';
+import { applyCommand, type Command } from './commands';
+import { hashWorld } from './math';
+import { createWorld } from './mapgen';
+import { projectiles, towers } from './systems/combat';
+import { separate } from './systems/movement';
+import { stepUnit } from './systems/orders';
+import { produce } from './systems/production';
+import { updateVision } from './systems/vision';
+import { AI_LEVELS } from './data';
+import { worldFromScenario, type Scenario } from './scenario';
+import type { Difficulty, Era, World } from './types';
+
+export interface SimConfig { seed: number; ai: [boolean, boolean]; difficulty?: Difficulty; prepSeconds?: number; startEra?: Era; maxEra?: Era; scenario?: Scenario }
+export interface LoggedCommand { tick: number; command: Command }
+export interface Replay { config: SimConfig; ticks: number; log: LoggedCommand[] }
+
+/** Headless engine. Same config + same commands on the same ticks = same hash, on any machine. */
+export class Sim {
+  readonly world: World;
+  readonly log: LoggedCommand[] = [];
+  constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
+    if (resume) { this.world = resume.world; this.log.push(...resume.log); return; }
+    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? 7 }; this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); updateVision(this.world); }
+
+  tick(commands: readonly Command[] = []): void {
+    const w = this.world;
+    w.events = [];
+    if (w.winner !== null) return;
+    if (w.truceUntil > 0 && w.tick === w.truceUntil) w.events.push({ type: 'truceOver' });
+    for (const command of commands) { this.log.push({ tick: w.tick, command }); applyCommand(w, command); }
+    for (const p of [0, 1] as const) if (w.players[p].ai && w.tick % AI_LEVELS[w.players[p].ai!.difficulty].thinkEvery === p * 7) for (const c of think(w, p)) applyCommand(w, c);
+    for (const e of [...w.entities.values()]) {
+      if (!w.entities.has(e.id)) continue;
+      if (e.kind === 'unit') stepUnit(w, e);
+      else if (e.kind === 'building' && e.complete) { towers(w, e); produce(w, e); }
+    }
+    projectiles(w);
+    separate(w);
+    if (w.tick % 4 === 0) updateVision(w);
+    w.tick++;
+  }
+  hash(): number { return hashWorld(this.world); }
+  replay(): Replay { return { config: this.config, ticks: this.world.tick, log: this.log.map(l => ({ ...l })) }; }
+
+  static fromReplay(r: Replay): Sim {
+    const sim = new Sim(r.config); let i = 0;
+    while (sim.world.tick < r.ticks) {
+      const batch: Command[] = [];
+      while (i < r.log.length && r.log[i]!.tick === sim.world.tick) batch.push(r.log[i++]!.command);
+      const before = sim.world.tick; sim.tick(batch);
+      if (sim.world.tick === before) break;
+    }
+    return sim;
+  }
+}

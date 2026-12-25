@@ -1,0 +1,103 @@
+/** Shared simulation types. Positions are integers: ONE units = 1 tile. */
+export const ONE = 1024;
+export const TICK_RATE = 20;
+export const MAP_SIZE = 64;
+
+export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
+export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
+export type Cost = Partial<Record<ResourceKind, number>>;
+
+export type UnitType = 'villager' | 'footman' | 'bowman' | 'ram' | 'lancer' | 'cannon' | 'glider' | 'strider';
+export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower';
+export type TechId =
+  | 'era2' | 'era3' | 'era4' | 'era5' | 'era6' | 'era7' | 'stoneWalls' | 'strongWalls' | 'strongTowers'
+  | 'ploughs1' | 'ploughs2' | 'ploughs3' | 'saws1' | 'saws2' | 'saws3' | 'shafts1' | 'shafts2' | 'shafts3'
+  | 'weapons1' | 'weapons2' | 'weapons3' | 'armor1' | 'armor2' | 'armor3';
+export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
+export type PlayerId = 0 | 1;
+export type Difficulty = 0 | 1 | 2;
+export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+export const enum Terrain { Grass = 0, Water = 1, Ford = 2 }
+export const enum Vis { Hidden = 0, Explored = 1, Visible = 2 }
+
+export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking';
+
+export type Order =
+  | { kind: 'move'; x: number; y: number; aggressive: boolean }
+  | { kind: 'gather'; target: number; resource: ResourceKind }
+  | { kind: 'return'; resource: ResourceKind; resume: number | null }
+  | { kind: 'build'; target: number }
+  | { kind: 'attack'; target: number; resume: Order | null };
+
+export interface Unit {
+  kind: 'unit'; id: number; owner: PlayerId; type: UnitType;
+  x: number; y: number; hp: number; facing: 1 | -1;
+  state: UnitState; order: Order | null;
+  /** Remaining waypoints as tile indices, and the goal they were computed for. */
+  path: number[]; goal: PathGoal | null;
+  cooldown: number; think: number; work: number;
+  carry: { resource: ResourceKind; amount: number } | null;
+}
+export interface Building {
+  kind: 'building'; id: number; owner: PlayerId; type: BuildingType;
+  tx: number; ty: number; size: number; hp: number;
+  /** Construction ticks done; complete when it reaches the definition's buildTicks. */
+  built: number; complete: boolean;
+  queue: { type: UnitType | TechId; progress: number }[];
+  rally: { x: number; y: number; target: number | null } | null;
+  cooldown: number;
+  /** Bit per player that has ever seen this building. */
+  seenBy: number;
+}
+export interface ResourceNode {
+  kind: 'node'; id: number; type: NodeType; tx: number; ty: number; size: 1; amount: number;
+}
+export type Entity = Unit | Building | ResourceNode;
+
+/** size 0: stand on the tile. size > 0: stand next to that square footprint. */
+export interface PathGoal { x: number; y: number; size: number }
+
+export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'arrow' | 'shot' | 'shell' | 'beam'; age: number; life: number; tx: number; ty: number }
+
+export interface Player {
+  stock: Record<ResourceKind, number>;
+  vis: Uint8Array;
+  /** Era, 1 to 7, advanced at the Town Center. Gates buildings, units and upgrades. */
+  level: number;
+  techs: TechId[];
+  /** Standing orders for the whole town: units to keep training, how many villagers to stop at, and whether soldiers wait for the next era's cost. */
+  auto: { units: UnitType[]; villagers: number; saving: boolean };
+  ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null } | null;
+  stats: { trained: number; lost: number; killed: number };
+}
+
+/** One-tick notifications for the view. They never feed back into the simulation. */
+export type SimEvent =
+  | { type: 'death'; x: number; y: number; owner: PlayerId | null; size: number }
+  | { type: 'hit'; id: number; owner: PlayerId }
+  | { type: 'swing'; x: number; y: number }
+  | { type: 'trained'; owner: PlayerId }
+  | { type: 'built'; owner: PlayerId; building: BuildingType }
+  | { type: 'researched'; owner: PlayerId; tech: TechId }
+  | { type: 'truceOver' }
+  | { type: 'raid'; owner: PlayerId }
+  | { type: 'rejected'; owner: PlayerId; reason: string };
+
+export interface World {
+  seed: number; rng: number; tick: number; nextId: number;
+  terrain: Uint8Array;
+  /** Nobody can deal damage before this tick. */
+  truceUntil: number;
+  /** Last era anyone can reach in this match. */
+  maxEra: number;
+  /** Entity id blocking each tile, or 0. */
+  occupancy: Int32Array;
+  /** Id of the farm covering each tile, or 0. Farms are walkable, so they stay out of occupancy. */
+  fields: Int32Array;
+  entities: Map<number, Entity>;
+  projectiles: Projectile[];
+  players: [Player, Player];
+  winner: PlayerId | null;
+  events: SimEvent[];
+}

@@ -1,0 +1,70 @@
+import { BUILDINGS, NODES, UNITS } from './data';
+import { emptyWorld, type WorldOptions } from './mapgen';
+import { findPath } from './pathfind';
+import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
+import { startInEra } from './upgrades';
+import { addBuilding, addNode, addUnit, blockedAt, buildings, inMap, nodes, pathGrid, tileOf, units } from './world';
+
+export interface ScenarioRules { name: string; difficulty: Difficulty; prepSeconds: number; era: Era; maxEra: Era; stock: Record<ResourceKind, number> }
+/** Plain JSON. Terrain is run-length text, resources are base-36 gaps between tile indices. */
+export interface Scenario extends ScenarioRules {
+  version: 2; terrain: string; nodes: Record<NodeType, string>;
+  buildings: [BuildingType, PlayerId, number, number][]; units: [UnitType, PlayerId, number, number][];
+}
+const CODE = 'GWF', NODE_TYPES = Object.keys(NODES) as NodeType[];
+export const DEFAULT_RULES: ScenarioRules = { name: 'My scenario', difficulty: 1, prepSeconds: 180, era: 1, maxEra: 7, stock: { food: 200, wood: 200, gold: 40, stone: 0 } };
+
+export function exportScenario(w: World, rules: ScenarioRules): Scenario {
+  let terrain = '';
+  for (let i = 0; i < N * N; ) { let n = 1; while (i + n < N * N && w.terrain[i + n] === w.terrain[i]) n++; terrain += n.toString(36) + CODE[w.terrain[i]!]; i += n; }
+  const packed = {} as Record<NodeType, string>;
+  for (const t of NODE_TYPES) { let last = 0; packed[t] = [...nodes(w)].filter(n => n.type === t).map(n => n.ty * N + n.tx).sort((a, b) => a - b).map(i => { const d = (i - last).toString(36); last = i; return d; }).join('.'); }
+  return { version: 2, ...rules, stock: { ...rules.stock }, terrain, nodes: packed, buildings: [...buildings(w)].map(b => [b.type, b.owner, b.tx, b.ty]), units: [...units(w)].map(u => [u.type, u.owner, tileOf(u.x), tileOf(u.y)]) };
+}
+export function worldFromScenario(s: Scenario, o: WorldOptions): World {
+  const w = emptyWorld({ ...o, difficulty: s.difficulty, prepSeconds: s.prepSeconds, startEra: s.era, maxEra: s.maxEra }, Math.imul(o.seed + 1, 2654435761) | 0);
+  let at = 0;
+  for (const m of s.terrain.matchAll(/([0-9a-z]+)([GWF])/g)) { const n = Math.min(N * N - at, parseInt(m[1]!, 36)); w.terrain.fill(CODE.indexOf(m[2]!), at, at + n); at += n; }
+  for (const p of [0, 1] as const) { w.players[p].stock = { ...s.stock }; startInEra(w, p, s.era); }
+  for (const [t, p, x, y] of s.buildings) if (fits(w, x, y, BUILDINGS[t].size, true)) addBuilding(w, t, p, x, y, true);
+  for (const t of NODE_TYPES) { let i = 0; if (s.nodes[t]) for (const d of s.nodes[t].split('.')) { i += parseInt(d, 36); if (fits(w, i % N, Math.floor(i / N), 1, false)) addNode(w, t, i % N, Math.floor(i / N)); } }
+  for (const [t, p, x, y] of s.units) if (!blockedAt(w, x, y)) addUnit(w, t, p, x * ONE + ONE / 2, y * ONE + ONE / 2);
+  return w;
+}
+/** Dry, inside the border and not already taken. */
+export function fits(w: World, tx: number, ty: number, size: number, grassOnly: boolean): boolean {
+  for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) {
+    if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return false;
+    const t = y * N + x; if (w.occupancy[t] !== 0 || w.fields[t] !== 0 || (grassOnly ? w.terrain[t] !== Terrain.Grass : w.terrain[t] === Terrain.Water)) return false;
+  }
+  return true;
+}
+/** Rebuilds a scenario from untrusted input, keeping only known fields in range. Null if it is not a scenario at all. */
+export function parseScenario(raw: unknown): Scenario | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>; if ((r['version'] !== 1 && r['version'] !== 2) || typeof r['terrain'] !== 'string' || !Array.isArray(r['buildings']) || !Array.isArray(r['units'])) return null;
+  const int = (v: unknown, lo: number, hi: number, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : or);
+  const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
+  const list = <T extends string>(v: unknown[], known: Record<T, unknown>, max: number): [T, PlayerId, number, number][] => v.slice(0, max).filter((e): e is [T, PlayerId, number, number] => Array.isArray(e) && typeof e[0] === 'string' && Object.hasOwn(known, e[0]) && (e[1] === 0 || e[1] === 1) && Number.isInteger(e[2]) && Number.isInteger(e[3]) && inMap(e[2] as number, e[3] as number)).map(e => [e[0], e[1], e[2], e[3]]);
+  const stock = obj(r['stock']), n = obj(r['nodes']), packed = {} as Record<NodeType, string>;
+  for (const t of NODE_TYPES) { const v = n[t]; packed[t] = typeof v === 'string' && /^[0-9a-z.]*$/.test(v) ? v.slice(0, 20000) : ''; }
+  // Version 1 had three eras, which are now the second to fourth.
+  const era = (r['version'] === 1 ? int(r['era'], 1, 3, 1) + 1 : int(r['era'], 1, 7, 1)) as Era;
+  return {
+    version: 2, name: typeof r['name'] === 'string' ? r['name'].slice(0, 40) : 'Scenario', difficulty: int(r['difficulty'], 0, 2, 1) as Difficulty, prepSeconds: int(r['prepSeconds'], 0, 1800, 0), era, maxEra: Math.max(era, int(r['maxEra'], 1, 7, 7)) as Era,
+    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, buildings: list(r['buildings'], BUILDINGS, 600), units: list(r['units'], UNITS, 200),
+  };
+}
+/** What stops this from being playable, in words for the builder. */
+export function problems(w: World): string[] {
+  const out: string[] = [], tc = ([0, 1] as const).map(p => [...buildings(w, p)].find(b => b.type === 'townCenter'));
+  if (!tc[0]) out.push('Place your Town Center'); if (!tc[1]) out.push('Place an enemy Town Center');
+  if (![...units(w, 0)].some(u => u.type === 'villager')) out.push('Give yourself at least 1 villager');
+  if (tc[0] && tc[1]) {
+    // Fences do not count as a barrier: they can be broken. Water does.
+    const land = { size: N, blocked: (t: number) => w.terrain[t] === Terrain.Water };
+    if (!findPath(land, (tc[0].ty + 2) * N + tc[0].tx + 2, { x: tc[1].tx + 2, y: tc[1].ty + 2, size: 0 }).reached) out.push('Water cuts the two towns apart. Add a ford');
+    else if (!findPath(pathGrid(w, 0), Math.min(N - 2, tc[0].ty + 4) * N + tc[0].tx + 2, { x: tc[1].tx, y: tc[1].ty, size: 4 }).reached && ![...buildings(w)].some(b => b.type === 'wall')) out.push('Trees or rocks block every route between the towns');
+  }
+  return out;
+}

@@ -1,0 +1,105 @@
+import { BUILDINGS, ERAS, FARM, NODES, TECHS, UNITS } from '../sim/data';
+import { RESOURCES, TICK_RATE, type BuildingType, type Cost, type ResourceKind, type UnitType } from '../sim/types';
+import { buildCost, buildingDamage, canTrain, isTech, maxHp, maxUnitHp, queueTicks, techsAt, tierOf, unitArmor, unitDamage, unitName } from '../sim/upgrades';
+import { buildings, canAfford, inTruce, missing, population, units } from '../sim/world';
+import { icon } from '../render/icons';
+import type { Loop } from './loop';
+import { Guide } from './guide';
+import { myUnits, say, selected, type ClientState } from './state';
+
+export const GLYPH: Record<ResourceKind, string> = {
+  food: '<svg viewBox="0 0 20 20"><path d="M10 6q3-5 7-4-1 4-7 4" fill="#69ae5c"/><circle cx="7" cy="12" r="5" fill="#ef5a80"/><circle cx="14" cy="13" r="4.4" fill="#c42f55"/></svg>',
+  wood: '<svg viewBox="0 0 20 20"><path d="M2 9l12-5 4 4-12 8z" fill="#a87a4c"/><circle cx="5" cy="12" r="4.4" fill="#ecd0a2"/><circle cx="5" cy="12" r="1.8" fill="#b98f5c"/></svg>',
+  gold: '<svg viewBox="0 0 20 20"><path d="M3 14l3-6h8l3 6z" fill="#f0b92e"/><path d="M6 8h8l-2-3H8z" fill="#ffe39a"/></svg>',
+  stone: '<svg viewBox="0 0 20 20"><path d="M2 15l3-9 6-3 6 5 1 8-8 2z" fill="#a9adb8"/><path d="M5 6l6-3 1 7-5 2z" fill="#d5d8df"/></svg>' };
+const PEOPLE = '<svg viewBox="0 0 20 20"><circle cx="10" cy="6" r="4" fill="#eab98f"/><path d="M3 19q0-9 7-9t7 9z" fill="#8fb4f5"/></svg>';
+const BUILD: readonly BuildingType[] = ['house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower', 'townCenter'], KEYS = ['Q', 'E', 'R', 'T', 'G', 'X', 'C', 'V', 'B', 'F'];
+interface Action { key: string; name: string; hint: string; cost: Cost | null; level: number; icon: HTMLCanvasElement | null; active: () => boolean; run: () => void; unit?: UnitType }
+/** Ending prep takes two clicks, because it cannot be taken back. */
+let armed = -Infinity;
+function disarm(): void { armed = -Infinity; el('ready').textContent = 'Skip prep'; }
+export function confirmSkip(): boolean { if (performance.now() - armed < 4000) { disarm(); return true; } armed = performance.now(); el('ready').textContent = 'Click again to skip'; setTimeout(() => { if (performance.now() - armed >= 3900) disarm(); }, 4000); return false; }
+const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/** DOM overlay. Rebuilds buttons only when the selection's shape changes, so clicks never land on a vanished node. */
+export class Hud {
+  private signature = ''; private actions: Action[] = []; private readonly guide = new Guide();
+  constructor(private readonly loop: Loop, private readonly c: ClientState) {
+    el('stock').innerHTML = RESOURCES.map(r => `<span class="rs" title="${r}">${GLYPH[r]}<b id="s-${r}"></b></span>`).join('') + `<span class="rs" title="Population">${PEOPLE}<b id="s-pop"></b></span>`;
+    el('card').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest('button'), a = b && this.actions[Number(b.dataset['i'])]; e.preventDefault(); if (a?.unit) this.toggleAuto(a.unit); });
+    el('auto').addEventListener('click', e => this.autoClick(e)); el('autobtn').addEventListener('click', () => this.openAuto());
+    el('card').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b) { this.actions[Number(b.dataset['i'])]?.run(); b.blur(); } });
+  }
+  reset(): void { this.signature = ''; this.autoSig = ''; el('auto').hidden = true; }
+  private autoSig = '';
+  openAuto(): void { el('auto').hidden = !el('auto').hidden; this.autoSig = ''; this.drawAuto(); }
+  private toggleAuto(unit: UnitType): void { this.c.send({ type: 'auto', unit, on: !this.loop.sim.world.players[this.c.me].auto.units.includes(unit) }); }
+  private autoClick(e: Event): void {
+    const b = (e.target as HTMLElement).closest('button'); if (!b) return; const a = this.loop.sim.world.players[this.c.me].auto, k = b.dataset['k'];
+    if (k === 'close') el('auto').hidden = true; else if (k === 'off') a.units.forEach(unit => this.c.send({ type: 'auto', unit, on: false }));
+    else if (k === 'more' || k === 'less') this.c.send({ type: 'autoRules', villagers: a.villagers + (k === 'more' ? 5 : -5), saving: a.saving }); else if (k === 'save') this.c.send({ type: 'autoRules', villagers: a.villagers, saving: !a.saving }); else if (k) this.toggleAuto(k as UnitType);
+  }
+  /** One switch per unit for the whole town, so nothing has to be set building by building. */
+  private drawAuto(): void {
+    const w = this.loop.sim.world, me = this.c.me, a = w.players[me].auto, n = a.units.length; el('autobtn').textContent = n ? `Auto-train ${n}` : 'Auto-train'; el('autobtn').classList.toggle('act', n > 0); if (el('auto').hidden) return;
+    const own = [...units(w, me)], list = (Object.keys(UNITS) as UnitType[]).filter(t => canTrain(w, me, t)), sites = [...buildings(w, me)].filter(b => b.complete && b.type === 'barracks').length, sig = JSON.stringify([a, w.players[me].level, list.map(t => own.filter(u => u.type === t).length), sites]);
+    if (sig === this.autoSig) return; this.autoSig = sig; const box = el('auto'), focus = (document.activeElement as HTMLElement | null)?.dataset['k'];
+    const sw = (k: string, label: string, note: string, on: boolean, t?: UnitType): string => `<button data-k="${k}" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}"${t ? ` data-t="${t}"` : ''}><span><b>${label}</b><small>${note}</small></span><i></i></button>`;
+    box.innerHTML = `<div class="hd"><h2>Auto-train</h2><button data-k="close" aria-label="Close">Close</button></div>` + list.map(t => sw(t, unitName(w, t, me), t === 'villager' ? `${own.filter(u => u.type === t).length} of ${a.villagers}` : `You have ${own.filter(u => u.type === t).length}`, a.units.includes(t), t)).join('') + `<div class="st"><span>Stop at ${a.villagers} villagers</span><button data-k="less" aria-label="5 fewer villagers">−5</button><button data-k="more" aria-label="5 more villagers">+5</button></div>` + sw('save', 'Save for the next era', 'Soldiers wait until you can still afford it', a.saving) + `<p>${sites ? `Every Barracks follows this, new ones too. Turn on several soldiers for an even mix.` : 'Soldiers need a Barracks first.'}</p>${n ? '<button data-k="off" class="big">Turn all off</button>' : ''}`;
+    box.querySelectorAll<HTMLElement>('[data-t]').forEach(b => b.prepend(icon(b.dataset['t'] as UnitType, w.players[me].level - 1))); if (focus) box.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus();
+  }
+  hotkey(letter: string): boolean { const a = this.actions.find(a => a.key === letter); a?.run(); return !!a; }
+  update(): void {
+    const { c } = this, w = this.loop.sim.world, p = w.players[c.me], pop = population(w, c.me);
+    for (const r of RESOURCES) el(`s-${r}`).textContent = String(p.stock[r]);
+    const po = el('s-pop'); po.textContent = `${pop.used}/${pop.cap}`; po.classList.toggle('low', pop.used >= pop.cap);
+    const s = Math.floor(w.tick / TICK_RATE); el('clock').textContent = `${ERAS[p.level - 1]}, `+`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const left = Math.ceil((w.truceUntil - w.tick) / TICK_RATE); const foe = w.players[c.me === 0 ? 1 : 0].ai, prep = inTruce(w), raid = foe && foe.waves === 0 ? Math.ceil((foe.nextWave - w.tick) / TICK_RATE) : 0;
+    // Shown in real seconds, so it stays honest at 2x and 4x speed.
+    const secs = Math.ceil((prep ? left : raid) / c.speed); el('truce').hidden = secs <= 0; el('what').textContent = prep ? 'Prep time, no fighting' : 'No raid for at least'; el('ready').hidden = !prep; if (secs > 0) el('left').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`; if (!prep) disarm();
+    const idle = [...units(w, c.me)].filter(u => u.type === 'villager' && u.state === 'idle').length, ib = el('idle'); ib.textContent = `Idle ${idle}`; ib.classList.toggle('hot', idle > 0);
+    el('toast').textContent = performance.now() < c.messageUntil ? c.message : '';
+    const tip = this.guide.current(this.loop.sim, c.me), gb = el('guide'); gb.hidden = c.debug || !tip; if (tip && gb.dataset['t'] !== tip.title + tip.text) { gb.dataset['t'] = tip.title + tip.text; gb.innerHTML = `<b>${tip.title}</b><p>${tip.text}</p>`; }
+    this.drawAuto();
+    c.selection = c.selection.filter(i => w.entities.has(i));
+    const sel = selected(c, w), f = sel[0], sig = `${p.level}/${p.techs.length}/${[...buildings(w, c.me)].flatMap(b => b.queue).filter(q => isTech(q.type)).length}/` + sel.map(e => e.id + (e.kind === 'building' ? `${e.complete}${e.queue.map(q => q.type)}` : '')).join();
+    if (sig !== this.signature) { this.signature = sig; this.rebuild(); }
+    if (f) {
+      const hp = el('hp'), t = el('hpText');
+      if (f.kind === 'node') { hp.style.width = `${(f.amount / NODES[f.type].amount) * 100}%`; t.textContent = `${f.amount} ${NODES[f.type].resource} left`; }
+      else { const max = f.kind === 'unit' ? maxUnitHp(w, f) : maxHp(w, f); hp.style.width = `${(f.hp / max) * 100}%`; t.textContent = f.kind === 'unit' ? `${Math.max(0, f.hp)} of ${max} health${f.type === 'villager' ? '' : `, ${f.type === 'ram' ? unitDamage(w, f, true) : unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor`}, ${f.state}${f.carry ? `, carrying ${f.carry.amount} ${f.carry.resource}` : ''}` : f.complete ? `${f.hp} of ${max} health${buildingDamage(w, f) ? `, ${buildingDamage(w, f)} attack` : ''}${f.type === 'farm' && f.owner === c.me ? `, ${[...units(w, c.me)].filter(u => (u.order?.kind === 'gather' && u.order.target === f.id) || (u.order?.kind === 'return' && u.order.resume === f.id)).length} of ${FARM.workers} villagers farming` : ''}` : `Under construction, ${Math.floor((f.built / BUILDINGS[f.type].buildTicks) * 100)}%`; }
+      const q = document.getElementById('qp'); if (q && f.kind === 'building' && f.queue[0]) q.textContent = !isTech(f.queue[0].type) && pop.used >= pop.cap && f.queue[0].progress >= queueTicks(f.queue[0].type) ? 'No room' : `${Math.floor((f.queue[0].progress / queueTicks(f.queue[0].type)) * 100)}%`;
+    }
+    el('card').childNodes.forEach((n, i) => { const a = this.actions[i], b = n as HTMLElement; if (!a) return; b.classList.toggle('dis', a.level > p.level || (!!a.cost && !canAfford(w, c.me, a.cost))); b.classList.toggle('act', a.active()); if (a.unit) b.classList.toggle('auto', a.active()); b.querySelectorAll<HTMLElement>('[data-r]').forEach(s => s.classList.toggle('no', p.stock[s.dataset['r'] as ResourceKind] < Number(s.dataset['v']))); });
+  }
+  private rebuild(): void {
+    const { c } = this, w = this.loop.sim.world, sel = selected(c, w), f = sel[0], info = el('info'), card = el('card'); this.actions = this.list(); card.innerHTML = '';
+    this.actions.forEach((a, i) => { const b = document.createElement('button'); b.dataset['i'] = String(i); b.title = a.hint; if (a.icon) b.append(a.icon); b.insertAdjacentHTML('beforeend', `<span><b>${a.name}</b>${a.level > w.players[c.me].level ? `<span class="cost lock">${ERAS[a.level - 1]}</span>` : a.cost ? `<span class="cost">${RESOURCES.filter(r => a.cost![r]).map(r => `<span data-r="${r}" data-v="${a.cost![r]}">${GLYPH[r]}${a.cost![r]}</span>`).join('')}</span>` : ''}</span>${a.key ? `<kbd>${a.key}</kbd>` : ''}`); card.append(b); });
+    if (!f) { info.innerHTML = '<h2>Nothing selected</h2><p>Click a villager or building, or drag a box around units.</p>'; return; }
+    const label = f.kind === 'unit' ? unitName(w, f.type, f.owner) : f.kind === 'building' ? (f.type === 'wall' && tierOf(w, 'wall', f.owner) ? 'Stone Wall' : BUILDINGS[f.type].name) : NODES[f.type].name;
+    info.innerHTML = `<h2>${sel.length > 1 ? `${sel.length} units, first is ${label}` : `${f.kind !== 'node' && f.owner !== c.me ? 'Enemy ' : ''}${label}`}</h2><div class="bar"><i id="hp"></i></div><p id="hpText"></p><div class="q"></div>`;
+    if (f.kind === 'building' && f.owner === c.me) f.queue.forEach((q, index) => { const b = document.createElement('button'); b.title = 'Cancel and refund'; b.append(icon(q.type, w.players[c.me].level - 1)); if (!index) b.insertAdjacentHTML('beforeend', '<span id="qp"></span>'); b.onclick = () => c.send({ type: 'cancel', building: f.id, index }); info.lastElementChild!.append(b); });
+  }
+  private list(): Action[] {
+    const { c } = this, w = this.loop.sim.world, us = myUnits(c, w), f = selected(c, w)[0], none = (): boolean => false;
+    const era = w.players[c.me].level - 1, name = (t: BuildingType): string => (t === 'wall' && tierOf(w, 'wall', c.me) ? 'Stone Wall' : BUILDINGS[t].name);
+    if (us.some(u => u.type === 'villager')) return BUILD.map((t, i) => ({
+      key: KEYS[i]!, name: name(t), hint: BUILDINGS[t].blurb, cost: buildCost(w, c.me, t), level: BUILDINGS[t].level, icon: icon(t, tierOf(w, t, c.me)), active: () => c.placing === t,
+      run: () => {
+        if (BUILDINGS[t].level > w.players[c.me].level) return say(c, BUILDINGS[t].level > w.maxEra ? 'Not available in this match' : `Advance to the ${ERAS[BUILDINGS[t].level - 1]} at the Town Center first`);
+        const lack = missing(w, c.me, buildCost(w, c.me, t)); if (lack) return say(c, `Not enough ${lack}`);
+        c.placing = c.placing === t ? null : t; c.wallFrom = null; c.attackMove = false; if (c.placing === 'wall') say(c, 'Drag to draw a line. Right-click when done.'); if (c.placing === 'gate') say(c, 'Click a fence piece or open ground');
+      },
+    }));
+    if (us.length) return [{ key: 'F', name: 'Attack-move', hint: 'Then click a destination', cost: null, level: 1, icon: null, active: () => c.attackMove, run: () => { c.attackMove = !c.attackMove; } }, { key: 'G', name: 'Stop', hint: 'Drop current orders', cost: null, level: 1, icon: null, active: none, run: () => c.send({ type: 'stop', units: myUnits(c, w).map(u => u.id) }) }];
+    if (f?.kind !== 'building' || f.owner !== c.me) return [];
+    const out: Action[] = [];
+    if (f.complete) {
+      for (const t of BUILDINGS[f.type].trains) if (UNITS[t].until > era && UNITS[t].level <= Math.min(w.maxEra, era + 2)) out.push({ key: KEYS[out.length]!, name: unitName(w, t, c.me), hint: `${UNITS[t].blurb} Right-click to auto-train.`, cost: UNITS[t].cost, level: UNITS[t].level, icon: icon(t, era), active: () => w.players[c.me].auto.units.includes(t), unit: t, run: () => c.send({ type: 'train', building: f.id, unit: t }) });
+      const busy = new Set([...buildings(w, c.me)].flatMap(b => b.queue.map(q => q.type)));
+      for (const t of techsAt(w, c.me, f.type)) if (!busy.has(t)) out.push({ key: KEYS[out.length]!, name: TECHS[t].name, hint: TECHS[t].blurb, cost: TECHS[t].cost, level: TECHS[t].level, icon: icon(t, era), active: none, run: () => c.send({ type: 'research', building: f.id, tech: t }) });
+    }
+    if (f.type !== 'townCenter') out.push({ key: '', name: f.complete ? 'Demolish' : 'Cancel site', hint: f.complete ? 'No refund' : 'Full refund', cost: null, level: 1, icon: null, active: none, run: () => c.send({ type: 'demolish', building: f.id }) });
+    return out;
+  }
+}

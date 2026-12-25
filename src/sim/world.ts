@@ -1,0 +1,84 @@
+import { BUILDINGS, NODES, POP_LIMIT } from './data';
+import { len } from './math';
+import type { PathGrid } from './pathfind';
+import { isTech, maxHp, maxUnitHp } from './upgrades';
+import { MAP_SIZE as N, ONE, RESOURCES, Terrain, Vis, type Building, type BuildingType, type Cost, type Entity, type NodeType, type PlayerId, type ResourceKind, type ResourceNode, type Unit, type UnitType, type World } from './types';
+
+/** Queries and primitive mutations on World. All entity creation and removal goes through here. */
+export const inMap = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < N && y < N;
+/** Pass `mover` to let that player's units through their own finished gates. */
+export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
+  if (w.terrain[tile] === Terrain.Water) return true;
+  const id = w.occupancy[tile]!; if (id === 0) return false;
+  if (mover === undefined) return true;
+  const e = w.entities.get(id); return !(e?.kind === 'building' && e.type === 'gate' && e.owner === mover && e.complete);
+}
+export const blockedAt = (w: World, x: number, y: number, mover?: PlayerId): boolean => !inMap(x, y) || isBlocked(w, y * N + x, mover);
+export const pathGrid = (w: World, mover?: PlayerId): PathGrid => ({ size: N, blocked: t => isBlocked(w, t, mover) });
+/** Straight 8-connected run of tiles. Diagonal steps still seal, because units never cut corners. */
+export function lineTiles(x0: number, y0: number, x1: number, y1: number): [number, number][] {
+  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), out: [number, number][] = [];
+  for (let i = 0; i <= n; i++) out.push([x0 + Math.round(((x1 - x0) * i) / Math.max(1, n)), y0 + Math.round(((y1 - y0) * i) / Math.max(1, n))]);
+  return out;
+}
+export const tileOf = (v: number): number => Math.floor(v / ONE);
+export const centerX = (e: Entity): number => (e.kind === 'unit' ? e.x : e.tx * ONE + (e.size * ONE) / 2);
+export const centerY = (e: Entity): number => (e.kind === 'unit' ? e.y : e.ty * ONE + (e.size * ONE) / 2);
+
+/** Distance from a point to a unit's center or to the edge of a footprint. */
+export function distanceTo(x: number, y: number, e: Entity): number {
+  if (e.kind === 'unit') return len(e.x - x, e.y - y);
+  const x0 = e.tx * ONE, y0 = e.ty * ONE, s = e.size * ONE;
+  return len(Math.max(x0 - x, 0, x - x0 - s), Math.max(y0 - y, 0, y - y0 - s));
+}
+export const inTruce = (w: World): boolean => w.tick < w.truceUntil;
+export const getUnit = (w: World, id: number): Unit | null => { const e = w.entities.get(id); return e?.kind === 'unit' ? e : null; };
+export const getBuilding = (w: World, id: number): Building | null => { const e = w.entities.get(id); return e?.kind === 'building' ? e : null; };
+export const getNode = (w: World, id: number): ResourceNode | null => { const e = w.entities.get(id); return e?.kind === 'node' ? e : null; };
+export function* units(w: World, owner?: PlayerId): Generator<Unit> { for (const e of w.entities.values()) if (e.kind === 'unit' && (owner === undefined || e.owner === owner)) yield e; }
+export function* buildings(w: World, owner?: PlayerId): Generator<Building> { for (const e of w.entities.values()) if (e.kind === 'building' && (owner === undefined || e.owner === owner)) yield e; }
+export function* nodes(w: World): Generator<ResourceNode> { for (const e of w.entities.values()) if (e.kind === 'node') yield e; }
+
+function occupy(w: World, e: Building | ResourceNode, value: number): void {
+  const grid = e.type === 'farm' ? w.fields : w.occupancy;
+  for (let j = 0; j < e.size; j++) for (let i = 0; i < e.size; i++) grid[(e.ty + j) * N + e.tx + i] = value;
+}
+export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y: number): Unit {
+  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, carry: null };
+  w.entities.set(u.id, u); return u;
+}
+export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {
+  const d = BUILDINGS[type];
+  const b: Building = { kind: 'building', id: w.nextId++, owner, type, tx, ty, size: d.size, hp: Math.floor(maxHp(w, { type, owner }) / (complete ? 1 : 10)), built: complete ? d.buildTicks : 0, complete, queue: [], rally: null, cooldown: 0, seenBy: 1 << owner };
+  w.entities.set(b.id, b); occupy(w, b, b.id); return b;
+}
+export function addNode(w: World, type: NodeType, tx: number, ty: number): ResourceNode {
+  const r: ResourceNode = { kind: 'node', id: w.nextId++, type, tx, ty, size: 1, amount: NODES[type].amount };
+  w.entities.set(r.id, r); occupy(w, r, r.id); return r;
+}
+export function removeEntity(w: World, e: Entity): void { w.entities.delete(e.id); if (e.kind !== 'unit') occupy(w, e, 0); }
+
+export const canAfford = (w: World, p: PlayerId, c: Cost): boolean => RESOURCES.every(r => w.players[p].stock[r] >= (c[r] ?? 0));
+export const missing = (w: World, p: PlayerId, c: Cost): ResourceKind | null => RESOURCES.find(r => w.players[p].stock[r] < (c[r] ?? 0)) ?? null;
+export function pay(w: World, p: PlayerId, c: Cost, sign: 1 | -1 = 1): void { for (const r of RESOURCES) w.players[p].stock[r] -= sign * (c[r] ?? 0); }
+
+export function population(w: World, p: PlayerId): { used: number; queued: number; cap: number } {
+  let used = 0, queued = 0, cap = 0;
+  for (const e of w.entities.values()) {
+    if (e.kind === 'unit' && e.owner === p) used++;
+    else if (e.kind === 'building' && e.owner === p) { queued += e.queue.filter(q => !isTech(q.type)).length; if (e.complete) cap += BUILDINGS[e.type].pop; }
+  }
+  return { used, queued, cap: Math.min(cap, POP_LIMIT) };
+}
+/** Water, fords and banks stay clear so nobody can wall off a crossing. */
+export function canPlace(w: World, type: BuildingType, tx: number, ty: number, p: PlayerId, margin = 0): boolean {
+  const s = BUILDINGS[type].size;
+  if (type === 'gate' && inMap(tx, ty)) { const on = w.entities.get(w.occupancy[ty * N + tx]!); if (on?.kind === 'building' && on.type === 'wall' && on.owner === p) return true; }
+  for (let y = ty - margin; y < ty + s + margin; y++) for (let x = tx - margin; x < tx + s + margin; x++) {
+    if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return false;
+    const t = y * N + x;
+    if (w.terrain[t] !== Terrain.Grass || w.occupancy[t] !== 0 || w.fields[t] !== 0) return false;
+    if (!w.players[p].ai && w.players[p].vis[t] === Vis.Hidden) return false;
+  }
+  return true;
+}

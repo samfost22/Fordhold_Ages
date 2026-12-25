@@ -1,0 +1,129 @@
+import { AI_LEVELS, BUILDINGS, ERAS, MAX_QUEUE, MAX_WALL_RUN, NODES, POP_LIMIT, RAID_AFTER_TRUCE, TECHS, UNITS } from './data';
+import { clamp } from './math';
+import { farmFor, nearestSource } from './systems/gathering';
+import { setOrder } from './systems/orders';
+import { MAP_SIZE as N, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
+import { buildCost, queueCost, techsAt } from './upgrades';
+import { addBuilding, blockedAt, canAfford, canPlace, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
+
+/** The only way anything outside the simulation may change it. Plain JSON, so a log of these is a replay. */
+export type Command = { player: PlayerId } & (
+  | { type: 'move'; units: number[]; x: number; y: number; aggressive: boolean }
+  | { type: 'gather'; units: number[]; target: number }
+  | { type: 'attack'; units: number[]; target: number }
+  | { type: 'assist'; units: number[]; target: number }
+  | { type: 'dropOff'; units: number[] }
+  | { type: 'stop'; units: number[] }
+  | { type: 'build'; units: number[]; building: BuildingType; tx: number; ty: number }
+  | { type: 'wall'; units: number[]; tiles: [number, number][] }
+  | { type: 'auto'; unit: UnitType; on: boolean }
+  | { type: 'autoRules'; villagers: number; saving: boolean }
+  | { type: 'research'; building: number; tech: TechId }
+  | { type: 'train'; building: number; unit: UnitType }
+  | { type: 'cancel'; building: number; index: number }
+  | { type: 'rally'; building: number; x: number; y: number; target: number | null }
+  | { type: 'endTruce' }
+  | { type: 'demolish'; building: number }
+);
+
+function formation(w: World, count: number, x: number, y: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let r = 0; r < 10 && out.length < count; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++)
+    if (Math.max(Math.abs(i), Math.abs(j)) === r && !blockedAt(w, x + i, y + j)) out.push([x + i, y + j]);
+  return out.length ? out : [[x, y]];
+}
+export function applyCommand(w: World, c: Command): void {
+  const reject = (reason: string): void => { w.events.push({ type: 'rejected', owner: c.player, reason }); };
+  const own = (ids: number[]): Unit[] => ids.map(i => getUnit(w, i)).filter((u): u is Unit => u !== null && u.owner === c.player);
+  const site = (id: number) => { const b = getBuilding(w, id); return b && b.owner === c.player ? b : null; };
+  switch (c.type) {
+    case 'move': {
+      const us = own(c.units), spots = formation(w, us.length, clamp(Math.floor(c.x), 0, N - 1), clamp(Math.floor(c.y), 0, N - 1));
+      us.forEach((u, i) => { const [x, y] = spots[i % spots.length]!; setOrder(u, { kind: 'move', x, y, aggressive: c.aggressive }); });
+      break;
+    }
+    case 'gather': {
+      const n = getNode(w, c.target);
+      if (site(c.target)?.type === 'farm') {
+        let full = false;
+        for (const u of own(c.units)) if (u.type === 'villager') {
+          const f = farmFor(w, u, c.target) ?? nearestSource(w, u, 'food');
+          if (f) setOrder(u, { kind: 'gather', target: f.id, resource: 'food' }); else full = true;
+        }
+        return full ? reject('That field already has 2 villagers') : undefined;
+      }
+      if (!n) return;
+      for (const u of own(c.units)) if (u.type === 'villager') setOrder(u, { kind: 'gather', target: n.id, resource: NODES[n.type].resource });
+      break;
+    }
+    case 'attack': {
+      const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player) return;
+      if (inTruce(w)) return reject('No fighting during prep time');
+      for (const u of own(c.units)) if (u.type !== 'ram' || t.kind === 'building') setOrder(u, { kind: 'attack', target: t.id, resume: null });
+      break;
+    }
+    case 'assist': if (site(c.target)) for (const u of own(c.units)) if (u.type === 'villager') setOrder(u, { kind: 'build', target: c.target }); break;
+    case 'dropOff': for (const u of own(c.units)) if (u.carry) setOrder(u, { kind: 'return', resource: u.carry.resource, resume: null }); break;
+    case 'stop': for (const u of own(c.units)) setOrder(u, null); break;
+    case 'build': {
+      const cost = buildCost(w, c.player, c.building), us = own(c.units).filter(u => u.type === 'villager');
+      if (!us.length) return;
+      if (BUILDINGS[c.building].level > w.players[c.player].level) return reject(`Needs the ${ERAS[BUILDINGS[c.building].level - 1]}`);
+      const lack = missing(w, c.player, cost); if (lack) return reject(`Not enough ${lack}`);
+      if (!canPlace(w, c.building, c.tx, c.ty, c.player)) return reject('Cannot build there');
+      pay(w, c.player, cost);
+      const old = w.entities.get(w.occupancy[c.ty * N + c.tx]!); if (old) removeEntity(w, old); // a gate replacing a wall piece
+      const b = addBuilding(w, c.building, c.player, c.tx, c.ty, false);
+      for (const u of us) setOrder(u, { kind: 'build', target: b.id });
+      break;
+    }
+    case 'wall': {
+      const us = own(c.units).filter(u => u.type === 'villager'); if (!us.length) return;
+      const cost = buildCost(w, c.player, 'wall'); let first: number | null = null;
+      for (const [x, y] of c.tiles.slice(0, MAX_WALL_RUN)) {
+        if (!canPlace(w, 'wall', x, y, c.player)) continue;
+        const lack = missing(w, c.player, cost); if (lack) { reject(`Not enough ${lack}`); break; }
+        pay(w, c.player, cost); const id = addBuilding(w, 'wall', c.player, x, y, false).id; first ??= id;
+      }
+      if (first !== null) for (const u of us) setOrder(u, { kind: 'build', target: first });
+      break;
+    }
+    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit]) a.units.push(c.unit); break; }
+    case 'autoRules': { const a = w.players[c.player].auto; a.villagers = clamp(Math.floor(c.villagers), 0, POP_LIMIT); a.saving = c.saving; break; }
+    case 'research': {
+      const b = site(c.building), d = TECHS[c.tech];
+      if (!b || !b.complete || !techsAt(w, c.player, b.type).includes(c.tech)) return;
+      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]}`);
+      if ([...buildings(w, c.player)].some(o => o.queue.some(q => q.type === c.tech))) return reject('Already in progress');
+      if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
+      if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);
+      pay(w, c.player, d.cost); b.queue.push({ type: c.tech, progress: 0 });
+      break;
+    }
+    case 'train': {
+      const b = site(c.building), d = UNITS[c.unit];
+      if (!b || !b.complete || !BUILDINGS[b.type].trains.includes(c.unit)) return;
+      if (d.until < w.players[c.player].level) return reject(`${d.name}s are out of date`);
+      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]}`);
+      if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
+      if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);
+      const p = population(w, c.player); if (p.used + p.queued >= p.cap) return reject('Build a house for more people');
+      pay(w, c.player, d.cost); b.queue.push({ type: c.unit, progress: 0 });
+      break;
+    }
+    case 'cancel': { const b = site(c.building), q = b?.queue.splice(c.index, 1)[0]; if (q) pay(w, c.player, queueCost(q.type), -1); break; }
+    case 'rally': { const b = site(c.building); if (b && BUILDINGS[b.type].trains.length) b.rally = { x: Math.floor(c.x), y: Math.floor(c.y), target: c.target }; break; }
+    case 'endTruce':
+      if (!inTruce(w)) return;
+      // Skipping prep never brings raids earlier than a match without any.
+      for (const p of w.players) if (p.ai) p.ai.nextWave = Math.max(w.tick + RAID_AFTER_TRUCE, AI_LEVELS[p.ai.difficulty].firstWave);
+      w.truceUntil = w.tick; w.events.push({ type: 'truceOver' });
+      break;
+    case 'demolish': {
+      const b = site(c.building); if (!b || b.type === 'townCenter') return;
+      if (!b.complete) pay(w, c.player, buildCost(w, c.player, b.type), -1);
+      for (const q of b.queue) pay(w, c.player, queueCost(q.type), -1);
+      removeEntity(w, b);
+    }
+  }
+}

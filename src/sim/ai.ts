@@ -1,0 +1,89 @@
+import type { Command } from './commands';
+import { AI_LEVELS, BUILDINGS, TECHS, UNITS } from './data';
+import { randInt } from './math';
+import { nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
+import { canTrain, techsAt } from './upgrades';
+import { ONE, RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
+import { buildings, canAfford, canPlace, centerX, centerY, distanceTo, population, tileOf, units } from './world';
+
+/**
+ * Scripted opponent. It plays through the same Command type as a person and gets no bonus income.
+ * It does know the map layout, so it can find distant resources and your Town Center without scouting.
+ */
+export function think(w: World, me: PlayerId): Command[] {
+  const p = w.players[me], ai = p.ai, out: Command[] = []; if (!ai) return out;
+  const AI = AI_LEVELS[ai.difficulty];
+  const mine = [...units(w, me)], vills = mine.filter(u => u.type === 'villager'), army = mine.filter(u => u.type !== 'villager');
+  const bs = [...buildings(w, me)], tc = bs.find(b => b.type === 'townCenter'); if (!tc) return out;
+  const hx = tileOf(centerX(tc)), hy = tileOf(centerY(tc)), pop = population(w, me);
+  const count = (t: BuildingType): number => bs.filter(b => b.type === t).length;
+  const spent = { ...p.stock }, claimed = new Set<number>();
+  const afford = (c: Cost): boolean => RESOURCES.every(r => spent[r] >= (c[r] ?? 0));
+  const spend = (c: Cost): void => { for (const r of RESOURCES) spent[r] -= c[r] ?? 0; };
+  const builders = (x: number, y: number, n: number): Unit[] => vills.filter(u => u.order?.kind !== 'build' && !claimed.has(u.id)).sort((a, b) => dist2(a, x, y) - dist2(b, x, y) || a.id - b.id).slice(0, n);
+  const place = (t: BuildingType, cx: number, cy: number, rMin: number, n: number): void => {
+    if (!afford(BUILDINGS[t].cost) || bs.some(b => !b.complete && b.type === t) || out.some(c => c.type === 'build')) return;
+    for (let r = rMin; r < 16; r++) for (let k = 0; k < 14; k++) {
+      const tx = cx + randInt(w, 2 * r + 1) - r, ty = cy + randInt(w, 2 * r + 1) - r;
+      if (Math.max(Math.abs(tx - cx), Math.abs(ty - cy)) < rMin || !canPlace(w, t, tx, ty, me, 1)) continue;
+      const team = builders(tx, ty, n); if (!team.length) return;
+      for (const u of team) claimed.add(u.id);
+      spend(BUILDINGS[t].cost); out.push({ player: me, type: 'build', units: team.map(u => u.id), building: t, tx, ty }); return;
+    }
+  };
+  for (const b of bs) if (!b.complete && !vills.some(u => u.order?.kind === 'build' && u.order.target === b.id)) { const u = builders(b.tx, b.ty, 1)[0]; if (u) { claimed.add(u.id); out.push({ player: me, type: 'assist', units: [u.id], target: b.id }); } }
+
+  if (vills.length < AI.villagers && !tc.queue.length && pop.used < pop.cap && canAfford(w, me, UNITS.villager.cost)) { spend(UNITS.villager.cost); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
+  if (pop.used + pop.queued + 3 > pop.cap) place('house', hx, hy, 4, 1);
+
+  const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? TECHS[next].cost : {};
+  // Economy: send idle hands to whichever resource is furthest below its share.
+  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && p.stock.stone < 60) || (p.level > 2 && count('tower') < 3 && p.stock.stone < 100) || p.stock.stone < (nextCost.stone ?? 0);
+  const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 3 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
+  const load: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 };
+  for (const u of vills) if (u.order && (u.order.kind === 'gather' || u.order.kind === 'return')) load[u.order.resource]++;
+  const need = (): ResourceKind[] => [...RESOURCES].sort((a, b) => (load[a] + p.stock[a] / 110) / share[a] - (load[b] + p.stock[b] / 110) / share[b]);
+  const assign = (u: Unit, choices: ResourceKind[]): void => { for (const r of choices) { const n = r === 'food' ? nearestSource(w, u, r, 16) ?? nearestNode(w, u, r, 45) : nearestNode(w, u, r, 45); if (n) { load[r]++; claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: n.id }); return; } } };
+  for (const u of vills) if (!u.order && !claimed.has(u.id)) assign(u, need());
+  if (w.tick % 180 < 20) { const order = need(), worst = order[3]!, u = vills.find(v => v.order?.kind === 'gather' && v.order.resource === worst && !v.carry && !claimed.has(v.id)); if (u) { load[worst]--; assign(u, order.slice(0, 1)); } }
+
+  const berries = vills[0] ? nearestNode(w, { ...vills[0], x: centerX(tc), y: centerY(tc) }, 'food', 15) : null;
+  if (vills.length && (!berries || berries.amount < 80 || vills.length > 13) && count('farm') < 5) place('farm', hx, hy, 4, 1);
+  if (count('barracks') === 0 && vills.length >= 7) place('barracks', hx, hy, 6, 2);
+  else if (count('barracks') === 1 && army.length > 5) place('barracks', hx, hy, 6, 2);
+  for (const [t, r] of [['lumberCamp', 'wood'], ['miningCamp', 'gold'], ['mill', 'food'], ['miningCamp', 'stone']] as const) {
+    const u = vills.find(v => v.state === 'gathering' && v.order?.kind === 'gather' && v.order.resource === r); if (!u || count(t) >= 3) continue;
+    const d = nearestDropOff(w, u, r); if (d && distanceTo(u.x, u.y, d) > 5 * ONE) place(t, tileOf(u.x), tileOf(u.y), 2, 1);
+  }
+  // Town levels first, then towers and whatever research is cheap enough not to stall the army.
+  const research = (t: TechId): boolean => {
+    const b = bs.find(b => b.type === TECHS[t].at && b.complete && b.queue.length < 2);
+    if (!b || TECHS[t].level > p.level || !afford(TECHS[t].cost) || bs.some(o => o.queue.some(q => q.type === t))) return false;
+    spend(TECHS[t].cost); out.push({ player: me, type: 'research', building: b.id, tech: t }); return true;
+  };
+  const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(AI.army - 4, 2 + 2 * p.level);
+  const saving = ready && !research(next);
+  if (p.level > 2 && count('tower') < 3 && !saving) place('tower', hx + Math.trunc((32 - hx) * 0.22), hy + Math.trunc((32 - hy) * 0.22), 2, 2);
+  if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
+  if (army.length < AI.army && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
+    const have = (t: UnitType): number => army.filter(u => u.type === t).length;
+    const wants: [UnitType, number][] = [['footman', 4], ['bowman', 4], ['ram', have('ram') < 2 ? 2 : 0], ['lancer', 4], ['cannon', have('cannon') < 3 ? 3 : 0], ['glider', have('glider') < 4 ? 2 : 0], ['strider', 6]];
+    const open = wants.filter(([t]) => canTrain(w, me, t)); let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
+    const unit = open.find(([, k]) => (roll -= k) < 0)![0];
+    if (pop.used + pop.queued < pop.cap && afford(UNITS[unit].cost)) { spend(UNITS[unit].cost); out.push({ player: me, type: 'train', building: b.id, unit }); }
+  }
+  const free = army.filter(u => !u.order), ids = free.map(u => u.id);
+  if (ai.alarm && w.tick - ai.alarm.tick < 100) { if (ids.length) out.push({ player: me, type: 'move', units: ids, x: tileOf(ai.alarm.x), y: tileOf(ai.alarm.y), aggressive: true }); return out; }
+  if (w.tick >= ai.nextWave && free.length >= AI.waveSize + ai.waves * AI.waveGrowth) {
+    const foes = [...buildings(w, me === 0 ? 1 : 0)].sort((a, b) => value(a) - value(b) || a.id - b.id), t = foes[0];
+    if (t) { out.push({ player: me, type: 'move', units: ids, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
+    return out;
+  }
+  const gx = hx + Math.trunc((32 - hx) * 0.4), gy = hy + Math.trunc((32 - hy) * 0.4);
+  const strays = free.filter(u => dist2(u, gx, gy) > 36).map(u => u.id);
+  if (strays.length && w.tick % 120 < 20) out.push({ player: me, type: 'move', units: strays, x: gx, y: gy, aggressive: true });
+  return out;
+
+  function value(b: { type: BuildingType; tx: number; ty: number }): number { return (b.tx - hx) * (b.tx - hx) + (b.ty - hy) * (b.ty - hy) - (b.type === 'townCenter' ? 300 : 0); }
+}
+const dist2 = (u: Unit, x: number, y: number): number => { const dx = tileOf(u.x) - x, dy = tileOf(u.y) - y; return dx * dx + dy * dy; };

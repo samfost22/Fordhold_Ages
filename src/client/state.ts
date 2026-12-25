@@ -1,0 +1,28 @@
+import type { Command } from '../sim/commands';
+import { getUnit } from '../sim/world';
+import type { BuildingType, Entity, NodeType, PlayerId, Terrain, Unit, UnitType, World } from '../sim/types';
+
+/** A Command before the client stamps its player id on it. */
+export type Intent = Command extends infer C ? (C extends Command ? Omit<C, 'player'> : never) : never;
+
+/** Everything that belongs to the person at the screen rather than to the match. */
+export interface ClientState {
+  mode: 'menu' | 'play' | 'edit';
+  /** Builder only: what the pointer would place, and terrain painted in the stroke still in progress. */
+  stamp: { tiles: [number, number][]; ok: boolean; art: BuildingType | UnitType | NodeType | null; owner: PlayerId } | null; stroke: Map<number, Terrain>;
+  me: PlayerId; selection: number[]; placing: BuildingType | null; wallFrom: [number, number] | null; attackMove: boolean;
+  pointer: { x: number; y: number; inside: boolean }; box: { x0: number; y0: number; x1: number; y1: number } | null;
+  debug: boolean; paused: boolean; speed: number; message: string; messageUntil: number;
+  send(c: Intent): void;
+}
+export function createClient(queue: Command[]): ClientState {
+  const c: ClientState = {
+    mode: 'menu', stamp: null, stroke: new Map(), me: 0, selection: [], placing: null, wallFrom: null, attackMove: false, pointer: { x: 0, y: 0, inside: false }, box: null,
+    debug: false, paused: false, speed: 1, message: '', messageUntil: 0,
+    send: cmd => { queue.push({ ...cmd, player: c.me } as Command); },
+  };
+  return c;
+}
+export const selected = (c: ClientState, w: World): Entity[] => c.selection.map(i => w.entities.get(i)).filter((e): e is Entity => e !== undefined);
+export const myUnits = (c: ClientState, w: World): Unit[] => c.selection.map(i => getUnit(w, i)).filter((u): u is Unit => u !== null && u.owner === c.me);
+export function say(c: ClientState, text: string): void { c.message = text; c.messageUntil = performance.now() + 2600; }

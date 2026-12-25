@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Fordhold</title>
+<meta name="claude:search" content="Fordhold is a playable real-time strategy vertical slice, an RTS base-builder with villagers, four resources, farm fields, a Town Center, fog of war, a minimap and a computer opponent on an isometric map split by a river. It runs a deterministic simulation and has seven eras from campfires to walking machines, walls, gates and guard towers, a scenario builder with shareable codes, an optional prep countdown before fighting starts, and a debug overlay for pathfinding, unit states and replay checks.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&family=Barlow:wght@500;700&display=swap">
+</head>
+<body>
+<canvas id="view" aria-label="Game map"></canvas>
+<div id="top"><div id="stock"></div><span id="clock"></span><div id="btns"><button id="idle">Idle 0</button><button id="autobtn">Auto-train</button><button id="speed">Speed 1×</button><button id="debug">Debug</button><button id="pause">Pause</button></div></div>
+<div id="guide" hidden></div>
+<pre id="dbg" hidden></pre>
+<div id="dock"><canvas id="mini" aria-label="Minimap"></canvas><div id="info"></div><div id="card"></div></div>
+<div id="toast" role="status"></div>
+<div id="auto" hidden></div>
+<div id="truce" hidden><span><span id="what"></span> <b id="left"></b></span><button class="hot" id="ready">Skip prep</button></div>
+<div id="edit" hidden>
+<div class="row"><button class="hot" id="etest">Play test</button><button id="esave">Save</button><button id="eundo">Undo</button><button id="eleave">Menu</button></div>
+<ul id="checks"></ul>
+<h3>Place for</h3><div class="seg" id="eowner"><button data-v="0" class="act" aria-pressed="true">You</button><button data-v="1" aria-pressed="false">Enemy</button></div>
+<label class="chk"><input type="checkbox" id="emirror"> Mirror everything for the other side</label>
+<h3>Brush</h3><div class="seg" id="ebrush"><button data-v="1" class="act" aria-pressed="true">Small</button><button data-v="3" aria-pressed="false">Medium</button><button data-v="7" aria-pressed="false">Large</button></div>
+<div id="tools"></div><p id="ecount"></p>
+<h3>Rules</h3><div class="form">
+<label for="ename">Name</label><input id="ename" maxlength="40" autocomplete="off">
+<label for="eprep">Prep time</label><select id="eprep"><option value="0">None</option><option value="60">1 min</option><option value="120" selected>2 min</option><option value="180">3 min</option><option value="300">5 min</option><option value="600">10 min</option><option value="900">15 min</option></select>
+<label for="ediff">Enemy</label><select id="ediff"><option value="0">Gentle</option><option value="1" selected>Even</option><option value="2">Ruthless</option></select>
+<label for="eera">First era</label><select id="eera"><option value="1" selected>Ember</option><option value="2">Timber</option><option value="3">Stone</option><option value="4">Iron</option><option value="5">Powder</option><option value="6">Engine</option><option value="7">Signal</option></select><label for="emax">Last era</label><select id="emax"><option value="1">Ember</option><option value="2">Timber</option><option value="3">Stone</option><option value="4">Iron</option><option value="5">Powder</option><option value="6">Engine</option><option value="7" selected>Signal</option></select>
+<label for="e-food">Food</label><input id="e-food" type="number" min="0" max="9999" step="50" inputmode="numeric"><label for="e-wood">Wood</label><input id="e-wood" type="number" min="0" max="9999" step="50" inputmode="numeric">
+<label for="e-gold">Gold</label><input id="e-gold" type="number" min="0" max="9999" step="50" inputmode="numeric"><label for="e-stone">Stone</label><input id="e-stone" type="number" min="0" max="9999" step="50" inputmode="numeric"></div>
+<h3>Start over</h3><div class="row"><button id="erandom">Random map</button><button id="eblank">Blank map</button></div>
+<h3>Share</h3><textarea id="ecode" rows="2" aria-label="Scenario code" placeholder="Paste a scenario code here"></textarea><div class="row"><button id="eshare">Copy code</button><button id="eload">Load code</button></div>
+</div>
+<div id="panel"><div><h1 id="title">Fordhold</h1><p id="lead"></p>
+<div id="setup"><div class="form two"><label for="qdiff">Enemy</label><select id="qdiff"><option value="0">Gentle</option><option value="1" selected>Even</option><option value="2">Ruthless</option></select><label for="qprep">Prep time</label><select id="qprep"><option value="0">None</option><option value="60">1 min</option><option value="120" selected>2 min</option><option value="180">3 min</option><option value="300">5 min</option><option value="600">10 min</option><option value="900">15 min</option></select><label for="qstart">First era</label><select id="qstart"><option value="1" selected>Ember</option><option value="2">Timber</option><option value="3">Stone</option><option value="4">Iron</option><option value="5">Powder</option><option value="6">Engine</option><option value="7">Signal</option></select><label for="qend">Last era</label><select id="qend"><option value="1">Ember</option><option value="2">Timber</option><option value="3">Stone</option><option value="4">Iron</option><option value="5">Powder</option><option value="6">Engine</option><option value="7" selected>Signal</option></select></div>
+<button class="big" id="resume" hidden></button><button class="hot big" id="play">Start match</button><button class="big" id="build">Scenario builder</button>
+<h3>Scenarios</h3><div id="scen"></div></div>
+<div id="mid" class="row" hidden><button class="hot" id="go">Resume</button><button id="fresh">Restart</button><button id="leave">Leave to menu</button></div>
+<details><summary>How to play</summary><dl id="keys"><dt>Select</dt><dd>Click or drag a box. Double-click takes all of that type in view.</dd><dt>Order</dt><dd>Right-click ground to move, a resource to gather, an enemy to attack, a site to build or repair.</dd><dt>Food</dt><dd>Berries run out. Fields do not: select a villager, press E and click open ground.</dd><dt>Eras</dt><dd>Advance at the Town Center from Ember to Signal, seven in all. Each re-equips your soldiers and unlocks something new.</dd><dt>Train</dt><dd>Y opens auto-train: switch units on once and your whole town keeps making them. New villagers find work unless you set a rally point.</dd><dt>Camera</dt><dd>WASD or arrows, middle-drag, wheel, minimap.</dd><dt>Keys</dt><dd>Period for the next idle villager, H Town Center, F attack-move, P pause, Ctrl+1–5 groups.</dd><dt>Debug</dt><dd>F3 or ` toggles the overlay. Then N steps one tick and V checks the replay.</dd></dl></details></div></div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

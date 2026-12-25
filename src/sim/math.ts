@@ -1,0 +1,75 @@
+import { RESOURCES, type Order, type World } from './types';
+/**
+ * Determinism rules for src/sim:
+ *  - positions are integers; only + - * / and Math.sqrt, floor, trunc, imul are used (all exact per IEEE-754 / spec)
+ *  - no Math.random, Date, sin/cos/hypot/pow, whose results may differ between engines
+ *  - iterate entities in id order (Map insertion order)
+ */
+export const isqrt = (n: number): number => Math.floor(Math.sqrt(n));
+export const len = (dx: number, dy: number): number => isqrt(dx * dx + dy * dy);
+export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
+
+export function nextRandom(w: { rng: number }): number {
+  w.rng = (w.rng + 0x6d2b79f5) | 0;
+  let t = Math.imul(w.rng ^ (w.rng >>> 15), 1 | w.rng);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return (t ^ (t >>> 14)) >>> 0;
+}
+export const randInt = (w: { rng: number }, n: number): number => nextRandom(w) % n;
+
+export function valueNoise(seed: number): (x: number, y: number) => number {
+  const h = (x: number, y: number): number => {
+    let n = Math.imul((Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 974711)) | 0, 1274126177);
+    n ^= n >>> 13; n = Math.imul(n, 1103515245);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  return (x, y) => {
+    const a = Math.floor(x), b = Math.floor(y);
+    let u = x - a, v = y - b;
+    u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+    return (h(a, b) * (1 - u) + h(a + 1, b) * u) * (1 - v) + (h(a, b + 1) * (1 - u) + h(a + 1, b + 1) * u) * v;
+  };
+}
+
+/**
+ * FNV-1a over all state a later tick can read. New sim state must be added here: anything
+ * unhashed desyncs silently and surfaces far from its cause.
+ */
+export function hashWorld(w: World): number {
+  let h = 0x811c9dc5;
+  const add = (n: number): void => { h = Math.imul(h ^ (n | 0), 0x01000193); };
+  const text = (s: string): void => { for (let i = 0; i < s.length; i++) add(s.charCodeAt(i)); add(-1); };
+  const order = (o: Order | null): void => {
+    if (!o) return add(0);
+    text(o.kind);
+    switch (o.kind) {
+      case 'move': add(o.x); add(o.y); add(o.aggressive ? 1 : 0); break;
+      case 'gather': add(o.target); text(o.resource); break;
+      case 'return': text(o.resource); add(o.resume ?? -1); break;
+      case 'build': add(o.target); break;
+      case 'attack': add(o.target); order(o.resume);
+    }
+  };
+  add(w.tick); add(w.truceUntil); add(w.maxEra); add(w.rng); add(w.nextId); add(w.winner ?? -1);
+  for (const p of w.players) {
+    for (const r of RESOURCES) add(p.stock[r]);
+    add(p.level); for (const t of p.techs) text(t); for (const t of p.auto.units) text(t); add(p.auto.villagers); add(p.auto.saving ? 1 : 0);
+    if (p.ai) { add(p.ai.difficulty); add(p.ai.nextWave); add(p.ai.waves); add(p.ai.alarm?.x ?? -1); add(p.ai.alarm?.y ?? -1); add(p.ai.alarm?.tick ?? -1); }
+    for (let i = 0; i < p.vis.length; i++) add(p.vis[i]!);
+  }
+  for (const e of w.entities.values()) {
+    add(e.id); text(e.type);
+    if (e.kind === 'unit') {
+      add(e.owner); add(e.x); add(e.y); add(e.hp); add(e.cooldown); add(e.think); add(e.work); text(e.state); order(e.order);
+      if (e.carry) { text(e.carry.resource); add(e.carry.amount); }
+      if (e.goal) { add(e.goal.x); add(e.goal.y); add(e.goal.size); }
+      add(e.path.length); for (const t of e.path) add(t);
+    } else if (e.kind === 'building') {
+      add(e.owner); add(e.tx); add(e.ty); add(e.hp); add(e.built); add(e.cooldown); add(e.seenBy);
+      for (const q of e.queue) { text(q.type); add(q.progress); }
+      if (e.rally) { add(e.rally.x); add(e.rally.y); add(e.rally.target ?? -1); }
+    } else { add(e.tx); add(e.ty); add(e.amount); }
+  }
+  for (const p of w.projectiles) { add(p.target); add(p.source); add(p.damage); add(p.age); add(p.life); }
+  return h >>> 0;
+}

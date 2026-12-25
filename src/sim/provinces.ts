@@ -92,7 +92,7 @@ function samnium(): Scenario {
     if (!open && fits(w, x, y, 1, true)) addNode(w, 'tree', x, y);
   });
   put(w, 'townCenter', 0, 8, 22); people(w, 'villager', 0, 8, 26, 5); put(w, 'townCenter', 1, 51, 37); people(w, 'villager', 1, 51, 41, 6);
-  put(w, 'house', 0, 5, 17); put(w, 'house', 0, 9, 16); put(w, 'house', 1, 56, 45); put(w, 'house', 1, 52, 46); put(w, 'house', 1, 47, 44); put(w, 'house', 1, 59, 36); for (const [x, y] of [[44, 34], [50, 27], [46, 50]] as const) put(w, 'tower', 1, x, y);
+  put(w, 'house', 0, 5, 17); put(w, 'house', 0, 9, 16); put(w, 'tower', 0, 14, 27); put(w, 'house', 1, 56, 45); put(w, 'house', 1, 52, 46); put(w, 'house', 1, 47, 44); put(w, 'house', 1, 59, 36); for (const [x, y] of [[44, 34], [50, 27], [46, 50]] as const) put(w, 'tower', 1, x, y);
   fence(w, 1, [[45, 24], [51, 24]], [[48, 24]]); fence(w, 1, [[41, 26], [41, 36]], [[41, 32]]); fence(w, 1, [[43, 47], [43, 54]], [[43, 51]]);
   people(w, 'hillman', 1, 48, 41, 6); people(w, 'militia', 0, 13, 28, 4);
   for (const at of [[[13, 18], [3, 29], [16, 23]], [[58, 40], [46, 42], [56, 33]]] as const) { cluster(w, 'berries', at[0][0], at[0][1], 7); cluster(w, 'goldVein', at[1][0], at[1][1], 5); cluster(w, 'stoneOutcrop', at[2][0], at[2][1], 5); }

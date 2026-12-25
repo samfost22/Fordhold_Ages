@@ -1,6 +1,6 @@
 # Fordhold
 
-Original RTS vertical slice. TypeScript, 2D canvas, no runtime dependencies.
+Original RTS about the growth of Rome. Only the Italy chapter is built. TypeScript, 2D canvas, no runtime dependencies.
 
 ## Layers (imports point downward only)
 - `src/main.ts` composition root
@@ -14,6 +14,7 @@ Original RTS vertical slice. TypeScript, 2D canvas, no runtime dependencies.
 - Iterate entities in id order. Every sort that feeds a decision needs a tiebreak by id.
 - New state read by a later tick must be added to `hashWorld`.
 - The world changes only through `Command` objects passed to `Sim.tick`. The AI uses the same type.
+- Add and remove entities only with `addUnit`, `addBuilding`, `addNode` and `removeEntity`. They keep `World.actors` and the occupancy grids in step.
 - Viewer state (selection, camera, debug, speed) must never reach the sim. `World.events` flows outward only.
 
 ## Scenarios
@@ -21,9 +22,17 @@ Original RTS vertical slice. TypeScript, 2D canvas, no runtime dependencies.
 - `client/editor.ts` edits its own World directly because no match is running. A match only ever sees the exported `Scenario`, which is part of `SimConfig` and so of every replay.
 - Prep time is `World.truceUntil`. Damage, targeting and AI raids all respect it.
 
+## Campaign
+- `sim/provinces.ts` lists the provinces as a graph. Any province next to land you hold can be attacked. A new chapter adds entries, a map and a region in `render/campaignMap.ts`. Functions in `client/campaign.ts` take the list as an argument, so tests can try a longer one.
+- `client/campaign.ts` holds the rules and the save, without any page code. Progress stores province ids. Rewards and lessons are derived from them, never stored. Treat a loaded save as stranger input: everything goes through `readProgress`.
+- What Rome brings along is `SimConfig.campaign`, so replays and saved matches contain it. `sim/veterans.ts` places it in the world.
+- Player 0 is Rome and player 1 the rival, everywhere. `SIDES`, `SIDE_OF` and `UnitDef.side` decide who trains what.
+
 ## Eras and saves
-- Seven eras. `ERA_NAMES` renames soldiers, `UnitDef.level` and `until` bound when a unit can be trained, `World.maxEra` caps the climb.
-- `sim/snapshot.ts` saves a match between ticks. New World fields that are typed arrays or Maps need handling there.
+- `ERAS` names seven eras, `LAST_ERA` marks the last one with units, art and balance. `UnitDef.level` says when a unit appears, `World.maxEra` caps the climb.
+- Research that was carried over waits in `Player.known` until the town reaches its era. `Player.lessons` lists the research that provinces taught.
+- `sim/snapshot.ts` saves a match between ticks. New World fields that are typed arrays or Maps need handling there. Raise its version when old matches can no longer continue.
+- History: nothing appears before Rome had it. Every new item gets a source and a date in `docs/history.md`, or an honest note that it is an assumption.
 
 ## Checks
 - `npm test` rules, pathfinding, determinism, replay round trip
@@ -32,5 +41,6 @@ Original RTS vertical slice. TypeScript, 2D canvas, no runtime dependencies.
 
 ## Adding things
 - Unit or building: extend the union in `sim/types.ts`, the table in `sim/data.ts`, and the painter in `render/sprites.ts`. The compiler flags what is missing.
+- Province: add to `ITALY` (or a later chapter's list) with a map, a `BoonId` and a lesson. Play 20 seeded AI games and compare with the others.
 - Upgrade: add to `TechId` and `TECHS`, then apply its effect in `sim/upgrades.ts`. Systems never read techs directly.
 - Player action: add a `Command` variant and its case in `sim/commands.ts`. Validate ownership there.

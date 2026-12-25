@@ -2,7 +2,7 @@
 
 What each Roman item in the game rests on, how sure we can be, and where the game bends the truth.
 
-**How this was checked.** The ancient texts and most journals were not reachable in full while this was written, so claims were checked against search excerpts of the pages linked below, not by reading every page end to end. Livy and Dionysius wrote centuries after the events here, and early Roman dates are traditional, not certain.
+**How this was checked.** The ancient texts and most journals were not reachable in full while this was written, so claims were checked against search excerpts of the pages linked below, not by reading every page end to end. Some links are encyclopedia articles, which are starting points, not proof. Livy and Dionysius wrote centuries after the events here, and early Roman dates are traditional, not certain.
 
 ## Eras
 | Era in the game | Period | Basis |
@@ -37,6 +37,43 @@ What each Roman item in the game rests on, how sure we can be, and where the gam
 | Heart-guards | Early Republic | Polybius 6.23: common soldiers wore a bronze plate a span square, the "heart-protector". Breast discs in central Italy are older | Good |
 | Soldiers' pay | Early Republic | Livy 4.59 dates it to 406 BC, and 8.8 links it to the change of shield | Date disputed |
 | Aqueduct | Early Republic | Aqua Appia, 312 BC | Good |
+
+## Lessons from the provinces
+The idea that Rome learned from those it defeated is ancient. In a Greek text, the *Ineditum Vaticanum*, a Roman says they took hoplite arms from the Etruscans, and oval shields and javelins from the Samnites. The article that cites it calls the first claim basically correct and the second quite false ([ProQuest](https://www.proquest.com/docview/2444277983)).
+
+| Lesson | From | Basis | Sure? |
+|---|---|---|---|
+| Latin allies | Latium | Settlement after the Latin War, 338 BC ([account](https://www.historyofwar.org/articles/wars_latin_war_340-38.html)). Latin colonies supplied units, and allies later gave about three quarters of the cavalry ([Socii](https://www.wikiwand.com/en/Socii)) | The settlement is certain, the cavalry share is from later centuries |
+| Grotta Oscura tufa | Etruria | Quarries in the land of Veii, taken in 396 BC. The great city wall used this stone ([Livius](https://livius.org/articles/place/rome/rome-photos/rome-servian-wall)) | Good |
+| Heavy javelins | Samnium | Samnite origin is the ancient claim. Modern views differ, and one recent paper argues for Celtic influence ([Cambridge](https://www.cambridge.org/core/product/86039DD53481F5ADDD19FE28ECEBF941)) | Disputed |
+
+The rewards (food, building speed, cheaper soldiers) are game rules without a source.
+
+## The peoples of Italy
+| Item | Basis | Sure? |
+|---|---|---|
+| Hill Fighter: bronze belt, triple-disc breastplate, feathered helmet | At least 13 triple-disc breastplates come from graves at Paestum ([article](https://en.wikipedia.org/wiki/Triple-disc_cuirass)). Belts and warriors' gear appear in 4th-century tomb paintings, and a double-feathered helmet in a fresco at Capua ([PIA](https://student-journals.ucl.ac.uk/pia/article/422/galley/541/view), [Burns](https://discovery.ucl.ac.uk/id/eprint/1445381/2/Burns_1445381_thesis.pdf)) | Good for southern Italy. It was not certainly a mark of the Samnites |
+| Javelin Thrower | Javelins are common in the same paintings and in ancient descriptions | Fair |
+| Stronger in forest | Samnite ambushes return again and again in Livy, which may be a literary habit as much as a fact ([Saticula](https://en.wikipedia.org/wiki/Battle_of_Saticula)). The Caudine Forks, 321 BC, were a mountain trap. Romans feared the Ciminian Forest in Etruria ([Livy 9.38](https://fgh.perseids.org/read/latinLit/phi0914/phi001/perseus-eng3/9.38.3-9.38.8)) | The bonus itself is a game rule |
+
+## Roads, supply and the shield wall
+| Rule | Basis | Sure? |
+|---|---|---|
+| Dirt roads from the Kingdom | Tracks and unpaved roads are older than the paved ones | General |
+| Paved roads | Early Republic. Livy has a path of squared stone from the gate to the temple of Mars in 296 BC ([10.23](https://cts.perseids.org/read/latinLit/phi0914/phi001/perseus-eng3/10.23.11-10.23.12), [Platner](https://digi.ub.uni-heidelberg.de/diglit/platner1929/0637)) and paving on to Bovillae in 293 BC ([10.47](https://fgh.perseids.org/read/latinLit/phi0914/phi001/perseus-eng3/10.47.4)). The Via Appia of 312 BC began as gravel | Whether Livy means a footpath or the whole road is unclear |
+| Supply | Livy has soldiers winter in the field for the first time at Veii in 403 BC, and complain about it ([5.1 to 5.2](https://fgh.perseids.org/read/latinLit/phi0914/phi001/perseus-eng3/5.1.7-5.2.5), [thesis](https://getd.libs.uga.edu/pdfs/ayers_karl_w_200805_ma)) | A simplification. The main study of Roman army supply starts only in 264 BC ([review](https://bmcr.brynmawr.edu/?p=21462)) |
+| Shield wall | Large body shields. The date of the long oval or oblong shield at Rome is debated ([Scutum](https://en.wikipedia.org/wiki/Scutum)) | A simplification. No source was found for a drill with locked shields this early |
+
+## Simplifications, all in one place
+- **Centuries in minutes.** One match runs from huts to the Republic. Rome never went through its eras during a single war.
+- **"The peoples of Italy" are one side.** Latins, Etruscans and Samnites had different languages, towns and ways of war, and often fought each other. Here they share one army and one color.
+- **The order of conquest is tidied up.** Real wars with all three overlapped for more than two centuries.
+- **The maps are invented.** They follow the character of each region, not its actual ground.
+- **Rams come early.** There is little direct evidence for them in Roman hands before the 3rd century BC.
+- **The three lines are placed in the Early Republic as a whole**, although they probably appeared near its end.
+- **Rewards, numbers and prices are game rules.**
+- **Watchtowers and halls throw javelins**, and wattle huts already come with a central hall called a Forum.
+- **No slavery, plunder or politics.** The real expansion of Rome involved all three. The game leaves them out, which makes conquest look cleaner than it was.
 
 ## Names
 Forum, Domus, Granary, Castra and Watchtower are used loosely. A village of huts had no forum in the later sense, and *castra* is strictly a camp in the field.

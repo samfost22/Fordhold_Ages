@@ -1,10 +1,16 @@
 import type { Sim } from '../sim/sim';
 import type { BuildingType, PlayerId, ResourceKind, World } from '../sim/types';
-import { buildings, units } from '../sim/world';
+import { buildings, centerX, centerY, units } from '../sim/world';
 
-interface Step { title: string; text: string; done(w: World, me: PlayerId): boolean }
+type Text = string | ((w: World, me: PlayerId) => string);
+interface Step { title: string; text: Text; done(w: World, me: PlayerId): boolean }
 const working = (r: ResourceKind) => (w: World, me: PlayerId): boolean => [...units(w, me)].some(u => (u.order?.kind === 'gather' || u.order?.kind === 'return') && u.order.resource === r);
 const has = (t: BuildingType, complete = true) => (w: World, me: PlayerId): boolean => [...buildings(w, me)].some(b => b.type === t && (b.complete || !complete));
+/** Where the enemy Forum lies on the minimap, which shows the map turned by 45 degrees. */
+function enemySide(w: World, me: PlayerId): string {
+  const at = (p: PlayerId) => [...buildings(w, p)].find(b => b.type === 'townCenter'), a = at(me), b = at(me === 0 ? 1 : 0); if (!a || !b) return 'far side';
+  const dx = centerX(b) - centerX(a), dy = centerY(b) - centerY(a), x = dx - dy, y = dx + dy; return Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'bottom' : 'top';
+}
 const STEPS: readonly Step[] = [
   { title: 'Gather food', text: 'Drag a box around 2 villagers, then right-click a berry bush. They carry it home on their own.', done: working('food') },
   { title: 'Gather wood', text: 'Select the other 2 villagers and right-click a tree. Wood pays for every building.', done: working('wood') },
@@ -18,16 +24,19 @@ const STEPS: readonly Step[] = [
   { title: 'Raise an army', text: 'Click the Castra. Press Y and switch on the soldiers you want. Every Castra follows. Have 5 before the first raid.', done: (w, me) => [...units(w, me)].filter(u => u.type !== 'villager').length >= 5 },
   { title: 'Enter the Kingdom era', text: 'Click the Forum and choose Kingdom, 200 food and 100 wood. Your whole town upgrades, and Light Riders and Watchtowers unlock.', done: (w, me) => w.players[me].level >= 2 },
   { title: 'Fortify', text: 'Select a villager. B places a Watchtower. The Forum can turn every fence to stone.', done: has('tower') },
+  { title: 'Lay a road', text: 'Select a villager, press Z and drag from your Forum toward the enemy. Everyone walks 40% faster on it. Needs the Kingdom era, 1 wood and 1 stone per piece.', done: (w, me) => w.roads.includes(me + 1) },
+  { title: 'Feed your army', text: 'Far from home, each soldier eats 1 food every 15 seconds. Near a road that starts at your Forum, or near a Granary or Castra, they eat nothing. Click a soldier to see the land you can feed.', done: (w, me) => [...units(w, me)].filter(u => u.type !== 'villager').length >= 8 && w.roads.filter(r => r === me + 1).length >= 8 },
   { title: 'Upgrade your sites', text: 'Click a Granary, Lumber Camp, Mining Camp or Castra to research its upgrades.', done: (w, me) => w.players[me].techs.length >= 4 },
   { title: 'Enter the Early Republic', text: 'Costs 400 food and 150 gold. It unlocks the three battle lines, Rams and the best gear.', done: (w, me) => w.players[me].level >= w.maxEra },
-  { title: 'Raze the enemy Forum', text: 'It stands across the river to the east. Press F, then click there to march and fight on the way. Bring Rams for walls and towers.', done: () => false },
+  { title: 'Raise the shield wall', text: 'Select Hastati, Principes or Triarii and press X. Missiles from the front do 30% of their damage, but from behind 150%, and they walk at half speed. Press X again to lower shields.', done: (w, me) => [...units(w, me)].some(u => u.shield) },
+  { title: 'Raze the enemy Forum', text: (w, me) => `It stands toward the ${enemySide(w, me)} of the minimap. Press F, then click there to march and fight on the way. Bring Rams for walls and towers, and keep out of the trees, where hill fighters hit harder.`, done: () => false },
 ];
 /** Walks a new player through the opening. Steps only move forward within one match. */
 export class Guide {
   private sim: Sim | null = null; private step = 0;
-  current(sim: Sim, me: PlayerId): Step | null {
+  current(sim: Sim, me: PlayerId): { title: string; text: string } | null {
     if (sim !== this.sim) { this.sim = sim; this.step = 0; }
     while (STEPS[this.step]?.done(sim.world, me)) this.step++;
-    return STEPS[this.step] ?? null;
+    const s = STEPS[this.step]; return s ? { title: s.title, text: typeof s.text === 'string' ? s.text : s.text(sim.world, me) } : null;
   }
 }

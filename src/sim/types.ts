@@ -7,14 +7,18 @@ export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export type Cost = Partial<Record<ResourceKind, number>>;
 
-export type UnitType = 'villager' | 'footman' | 'bowman' | 'ram' | 'lancer' | 'cannon' | 'glider' | 'strider';
-export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower';
+export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram';
+export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
-  | 'era2' | 'era3' | 'era4' | 'era5' | 'era6' | 'era7' | 'stoneWalls' | 'strongWalls' | 'strongTowers'
-  | 'ploughs1' | 'ploughs2' | 'ploughs3' | 'saws1' | 'saws2' | 'saws3' | 'shafts1' | 'shafts2' | 'shafts3'
-  | 'weapons1' | 'weapons2' | 'weapons3' | 'armor1' | 'armor2' | 'armor3';
+  | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
+  | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads'
+  | 'latinAllies' | 'grottaOscura' | 'heavyJavelins';
+/** A lasting reward for winning a province. */
+export type BoonId = 'stores' | 'builders' | 'levy';
 export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
 export type PlayerId = 0 | 1;
+/** Who a player leads. A key into SIDES, so later chapters can add rivals. */
+export type SideId = 'rome' | 'italic';
 export type Difficulty = 0 | 1 | 2;
 export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -33,10 +37,18 @@ export type Order =
 export interface Unit {
   kind: 'unit'; id: number; owner: PlayerId; type: UnitType;
   x: number; y: number; hp: number; facing: 1 | -1;
+  /** Direction of travel or of the target, 0 to 7, an index into HEADINGS. */
+  heading: number;
+  /** Shield wall raised. */
+  shield: boolean;
   state: UnitState; order: Order | null;
   /** Remaining waypoints as tile indices, and the goal they were computed for. */
   path: number[]; goal: PathGoal | null;
   cooldown: number; think: number; work: number;
+  /** Ticks until this unit has javelins to throw again. Only matters for units with a volley. */
+  volley: number;
+  /** Missed a meal outside supply. Weaker and slower until fed. */
+  hungry: boolean;
   carry: { resource: ResourceKind; amount: number } | null;
 }
 export interface Building {
@@ -58,17 +70,28 @@ export type Entity = Unit | Building | ResourceNode;
 /** size 0: stand on the tile. size > 0: stand next to that square footprint. */
 export interface PathGoal { x: number; y: number; size: number }
 
-export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'arrow' | 'shot' | 'shell' | 'beam'; age: number; life: number; tx: number; ty: number }
+export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'javelin' | 'stone'; age: number; life: number; tx: number; ty: number }
 
 export interface Player {
+  side: SideId;
   stock: Record<ResourceKind, number>;
   vis: Uint8Array;
-  /** Era, 1 to 7, advanced at the Town Center. Gates buildings, units and upgrades. */
+  /** 1 where this side's soldiers are fed for free. Worked out once a second. */
+  supply: Uint8Array;
+  /** Era, 1 to `maxEra`, advanced at the Forum. Gates buildings, units and upgrades. */
   level: number;
   techs: TechId[];
+  /** Rewards from provinces won before this match. */
+  boons: BoonId[];
+  /** Research from earlier matches that waits for its era. */
+  known: TechId[];
+  /** Lessons this player may research. Nobody else is offered them. */
+  lessons: TechId[];
   /** Standing orders for the whole town: units to keep training, how many villagers to stop at, and whether soldiers wait for the next era's cost. */
   auto: { units: UnitType[]; villagers: number; saving: boolean };
-  ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null } | null;
+  ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null;
+    /** Wood where a raid gathers before it strikes, and when it stops waiting for stragglers. */
+    staging: { x: number; y: number; until: number } | null } | null;
   stats: { trained: number; lost: number; killed: number };
 }
 
@@ -93,9 +116,13 @@ export interface World {
   maxEra: number;
   /** Entity id blocking each tile, or 0. */
   occupancy: Int32Array;
-  /** Id of the farm covering each tile, or 0. Farms are walkable, so they stay out of occupancy. */
+  /** Id of the farm or road site covering each tile, or 0. Both are walkable, so they stay out of occupancy. */
   fields: Int32Array;
+  /** Finished roads: 0 for none, otherwise 1 + the player who laid it. Part of the ground, open to both sides. */
+  roads: Uint8Array;
   entities: Map<number, Entity>;
+  /** Units and buildings again, without the thousands of trees, so that searches stay quick. Derived from entities, like occupancy. */
+  actors: Map<number, Unit | Building>;
   projectiles: Projectile[];
   players: [Player, Player];
   winner: PlayerId | null;

@@ -1,8 +1,8 @@
 import type { Camera } from '../render/camera';
 import { icon } from '../render/icons';
 import type { Renderer } from '../render/renderer';
-import { BUILDINGS, NODES, UNITS } from '../sim/data';
-import { DEFAULT_RULES, exportScenario, fits, MAX_UNITS, problems, type Scenario, type ScenarioRules } from '../sim/scenario';
+import { BUILDINGS, NODES, SIDE_OF, unitFor, UNITS } from '../sim/data';
+import { canPave, DEFAULT_RULES, exportScenario, fits, MAX_UNITS, problems, type Scenario, type ScenarioRules } from '../sim/scenario';
 import { Sim } from '../sim/sim';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type UnitType, type World } from '../sim/types';
 import { addBuilding, addNode, addUnit, buildings, lineTiles, nodes, removeEntity, tileOf, units } from '../sim/world';
@@ -12,15 +12,15 @@ import { say, type ClientState } from './state';
 
 type Tool = 'pan' | 'erase' | 'grass' | 'water' | 'ford' | NodeType | BuildingType | UnitType;
 const GROUND: Partial<Record<Tool, Terrain>> = { grass: Terrain.Grass, water: Terrain.Water, ford: Terrain.Ford };
-const SWATCH: Partial<Record<Tool, string>> = { pan: '#46548a', erase: '#8d3322', grass: '#86ae5f', water: '#3f7fae', ford: '#a9c4b4' };
+const SWATCH: Partial<Record<Tool, string>> = { pan: '#46548a', erase: '#8d3322', grass: '#86ae5f', water: '#3f7fae', ford: '#a9c4b4', road: '#c0a477' };
 const GROUPS: [string, [Tool, string][]][] = [
-  ['Map', [['pan', 'Move map'], ['erase', 'Erase'], ['grass', 'Grass'], ['water', 'Water'], ['ford', 'Ford']]],
+  ['Map', [['pan', 'Move map'], ['erase', 'Erase'], ['grass', 'Grass'], ['water', 'Water'], ['ford', 'Ford'], ['road', 'Road']]],
   ['Resources', [['tree', 'Trees'], ['berries', 'Berries'], ['goldVein', 'Gold'], ['stoneOutcrop', 'Stone']]],
   ['Buildings', (['townCenter', 'house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower'] as const).map(t => [t, BUILDINGS[t].name])],
-  ['People', (['villager', 'footman', 'bowman', 'ram', 'lancer', 'cannon', 'glider', 'strider'] as const).map(t => [t, UNITS[t].name])],
+  ['People', (Object.keys(UNITS) as UnitType[]).map(t => [t, UNITS[t].name])],
 ];
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const isBuilding = (t: Tool): t is BuildingType => t in BUILDINGS, isUnit = (t: Tool): t is UnitType => t in UNITS, isNode = (t: Tool): t is NodeType => t in NODES;
+const isBuilding = (t: Tool): t is Exclude<BuildingType, 'road'> => t in BUILDINGS && t !== 'road', isUnit = (t: Tool): t is UnitType => t in UNITS, isNode = (t: Tool): t is NodeType => t in NODES;
 
 /**
  * Scenario builder. No match is running, so it edits its own World directly instead of going
@@ -36,7 +36,7 @@ export class Editor {
   current(): Scenario { return exportScenario(this.w, this.rules); }
 
   open(s: Scenario, keepHistory = false): void {
-    const { version: _v, terrain: _t, nodes: _n, buildings: _b, units: _u, ...rules } = s; this.rules = { ...rules, stock: { ...rules.stock } };
+    const { version: _v, terrain: _t, nodes: _n, roads: _r, buildings: _b, units: _u, ...rules } = s; this.rules = { ...rules, stock: { ...rules.stock } };
     this.loop.sim = new Sim({ seed: 1, ai: [false, false], scenario: s }); this.loop.previous.clear(); this.c.stroke.clear(); this.c.stamp = null; this.view.reset(); if (!keepHistory) this.undoStack = []; this.fill(); this.check();
   }
   undo(): void { const s = this.undoStack.pop(); if (!s) return say(this.c, 'Nothing to undo'); this.open(s, true); }
@@ -78,10 +78,11 @@ export class Editor {
       if (t === 'townCenter') for (const b of [...buildings(w, owner)]) if (b.type === t) removeEntity(w, b);
       this.clear(x, y, BUILDINGS[t].size); addBuilding(w, t, owner, x, y, true); return;
     }
-    if (isUnit(t)) { const [x, y] = turn(at); if (this.unitAt(x, y)) return; if ([...units(w)].length >= MAX_UNITS) return say(this.c, `A scenario holds at most ${MAX_UNITS} people`); if (fits(w, x, y, 1, false) || (w.occupancy[y * N + x] === 0 && w.fields[y * N + x])) addUnit(w, t, owner, x * ONE + ONE / 2, y * ONE + ONE / 2); return; }
+    if (isUnit(t)) { const [x, y] = turn(at); if (this.unitAt(x, y)) return; if ([...units(w)].length >= MAX_UNITS) return say(this.c, `A scenario holds at most ${MAX_UNITS} people`); if (fits(w, x, y, 1, false) || (w.occupancy[y * N + x] === 0 && w.fields[y * N + x])) addUnit(w, unitFor(t, SIDE_OF[owner]), owner, x * ONE + ONE / 2, y * ONE + ONE / 2); return; }
     for (const p of this.area(at)) {
       const [x, y] = turn(p), i = y * N + x;
       if (t === 'erase') this.erase(x, y);
+      else if (t === 'road') { if (canPave(w, i)) w.roads[i] = owner + 1; }
       else if (isNode(t)) { if ((this.brush === 1 || Math.random() < 0.6) && w.terrain[i] === Terrain.Grass && fits(w, x, y, 1, true) && !this.unitAt(x, y)) addNode(w, t, x, y); }
       else if (ground !== undefined && w.terrain[i] !== ground) { const on = w.entities.get(w.occupancy[i]! || w.fields[i]!); if (on?.kind === 'building') continue; if (ground !== Terrain.Grass) this.erase(x, y); w.terrain[i] = ground; this.c.stroke.set(i, ground); this.touchedGround = true; }
     }
@@ -97,7 +98,7 @@ export class Editor {
   }
   private clear(tx: number, ty: number, size: number): void { for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) this.erase(x, y); }
   private unitAt(x: number, y: number) { return [...units(this.w)].find(u => tileOf(u.x) === x && tileOf(u.y) === y); }
-  private erase(x: number, y: number): void { const w = this.w, i = y * N + x, u = this.unitAt(x, y), e = w.entities.get(w.occupancy[i]! || w.fields[i]!); if (u) removeEntity(w, u); if (e) removeEntity(w, e); }
+  private erase(x: number, y: number): void { const w = this.w, i = y * N + x, u = this.unitAt(x, y), e = w.entities.get(w.occupancy[i]! || w.fields[i]!); w.roads[i] = 0; if (u) removeEntity(w, u); if (e) removeEntity(w, e); }
 
   private check(): void {
     const bad = problems(this.w), box = el('checks'); box.textContent = ''; for (const t of bad.length ? bad : ['Ready to play']) { const li = document.createElement('li'); li.textContent = t; box.append(li); }
@@ -106,8 +107,8 @@ export class Editor {
   private pick(t: Tool): void { this.tool = t; this.c.stamp = null; document.querySelectorAll<HTMLElement>('#tools button').forEach(b => { b.classList.toggle('act', b.dataset['t'] === t); b.setAttribute('aria-pressed', String(b.dataset['t'] === t)); }); }
   private tools(): void {
     const box = el('tools'); box.textContent = '';
-    for (const [title, list] of GROUPS) { const h = document.createElement('h3'), row = document.createElement('div'); h.textContent = title; row.className = 'grid'; for (const [t, name] of list) { const b = document.createElement('button'); b.type = 'button'; b.dataset['t'] = t; if (SWATCH[t]) { const i = document.createElement('i'); i.style.background = SWATCH[t]!; b.append(i); } else b.append(icon(t as NodeType, 0, this.owner)); const s = document.createElement('span'); s.textContent = name; b.append(s); b.onclick = () => this.pick(t); row.append(b); } box.append(h, row); }
-    this.pick(this.tool);
+    for (const [title, list] of GROUPS) { const h = document.createElement('h3'), row = document.createElement('div'); h.textContent = title; row.className = 'grid'; for (const [t, name] of list) { if (isUnit(t) && unitFor(t, SIDE_OF[this.owner]) !== t) continue; const b = document.createElement('button'); b.type = 'button'; b.dataset['t'] = t; if (SWATCH[t]) { const i = document.createElement('i'); i.style.background = SWATCH[t]!; b.append(i); } else b.append(icon(t as NodeType, 0, this.owner)); const s = document.createElement('span'); s.textContent = name; b.append(s); b.onclick = () => this.pick(t); row.append(b); } box.append(h, row); }
+    this.pick(isUnit(this.tool) ? unitFor(this.tool, SIDE_OF[this.owner]) : this.tool);
   }
   private fill(): void {
     const r = this.rules; el<HTMLInputElement>('ename').value = r.name; el<HTMLSelectElement>('ediff').value = String(r.difficulty); el<HTMLSelectElement>('eera').value = String(r.era); el<HTMLSelectElement>('emax').value = String(r.maxEra);
@@ -124,6 +125,6 @@ export class Editor {
     el('etest').onclick = () => this.hooks.test(this.current()); el('eleave').onclick = () => this.hooks.leave();
     el('esave').onclick = () => say(this.c, saveScenario(this.current()) ? `Saved ${this.rules.name}` : 'This browser is blocking saves. Copy the code instead');
     el('eshare').onclick = () => { const box = el<HTMLTextAreaElement>('ecode'); box.value = toCode(this.current()); box.select(); navigator.clipboard?.writeText(box.value).then(() => say(this.c, 'Scenario code copied'), () => say(this.c, 'Copy the code from the box')); };
-    el('eload').onclick = () => { const s = fromCode(el<HTMLTextAreaElement>('ecode').value); if (!s) return say(this.c, 'That is not a Fordhold scenario code'); const was = this.current(); this.open(s, true); this.undoStack.push(was); say(this.c, `Loaded ${s.name}`); };
+    el('eload').onclick = () => { const { scenario: s, refused } = fromCode(el<HTMLTextAreaElement>('ecode').value); if (!s) return say(this.c, refused); const was = this.current(); this.open(s, true); this.undoStack.push(was); say(this.c, `Loaded ${s.name}`); };
   }
 }

@@ -1,69 +1,100 @@
-import type { BuildingType, Cost, NodeType, ResourceKind, TechId, UnitType } from './types';
+import type { BoonId, BuildingType, Cost, Era, NodeType, PlayerId, ResourceKind, SideId, TechId, UnitType } from './types';
 
-export interface UnitDef { name: string; hp: number; attack: number; vsBuilding: number; range: number; reload: number; speed: number; sight: number; cost: Cost; trainTicks: number; level: number; armor: number; /** Last era it can be trained in. */ until: number; flies: boolean; /** Splash radius in 1/1024 tiles. */ splash: number; blurb: string }
+export interface UnitDef { name: string; hp: number; attack: number; vsBuilding: number; range: number; reload: number; speed: number; sight: number; cost: Cost; trainTicks: number; level: number; armor: number;
+  /** Carries the large shield, so it can form a shield wall. */ heavy?: boolean;
+  /** Damage of the javelins thrown once just before contact. */ volley?: number;
+  /** Extra armor while not marching. */ brace?: number;
+  /** Only this side can train it. */ side?: SideId;
+  /** Percent more damage and extra armor among trees, where these fighters also feed themselves. */ forest?: { damage: number; armor: number };
+  /** Damage in percent against particular units. */ versus?: Partial<Record<UnitType, number>>;
+  blurb: string }
 export interface BuildingDef { name: string; size: number; hp: number; cost: Cost; buildTicks: number; pop: number; sight: number; accepts: readonly ResourceKind[]; trains: readonly UnitType[]; attack: number; range: number; level: number; blurb: string }
 
 /** range is in 1/1024 tiles, speed in 1/1024 tiles per tick, times in ticks (20 per second). */
 export const UNITS: Record<UnitType, UnitDef> = {
-  villager: { name: 'Villager', hp: 35, attack: 3, vsBuilding: 1, range: 0, reload: 26, speed: 112, sight: 6, cost: { food: 50 }, trainTicks: 210, level: 1, armor: 0, until: 7, flies: false, splash: 0, blurb: 'Gathers, builds and repairs.' },
-  footman: { name: 'Footman', hp: 65, attack: 5, vsBuilding: 6, range: 0, reload: 22, speed: 108, sight: 7, cost: { food: 60, gold: 20 }, trainTicks: 270, level: 1, armor: 0, until: 7, flies: false, splash: 0, blurb: 'Sturdy melee infantry. Best against buildings.' },
-  bowman: { name: 'Bowman', hp: 36, attack: 6, vsBuilding: 2, range: 5 * 1024, reload: 30, speed: 110, sight: 8, cost: { wood: 35, gold: 35 }, trainTicks: 290, level: 2, armor: 0, until: 7, flies: false, splash: 0, blurb: 'Fragile, but strikes from 5 tiles away.' },
-  ram: { name: 'Ram', hp: 200, attack: 0, vsBuilding: 45, range: 0, reload: 46, speed: 66, sight: 6, cost: { wood: 150, gold: 60 }, trainTicks: 480, level: 3, armor: 4, until: 4, flies: false, splash: 0, blurb: 'Smashes walls, towers and halls. Cannot hit units.' },
-  lancer: { name: 'Lancer', hp: 120, attack: 12, vsBuilding: 7, range: 0, reload: 24, speed: 176, sight: 9, cost: { food: 90, gold: 70 }, trainTicks: 380, level: 4, armor: 2, until: 7, flies: false, splash: 0, blurb: 'Fast and armored. Best for raids and for catching ranged troops.' },
-  cannon: { name: 'Cannon', hp: 110, attack: 16, vsBuilding: 58, range: 7 * 1024, reload: 72, speed: 62, sight: 9, cost: { wood: 120, gold: 110 }, trainTicks: 520, level: 5, armor: 1, until: 7, flies: false, splash: 1200, blurb: 'Outranges towers and hits everyone near the impact. Slow and fragile up close.' },
-  glider: { name: 'Glider', hp: 150, attack: 20, vsBuilding: 10, range: 3 * 1024, reload: 24, speed: 220, sight: 11, cost: { wood: 80, gold: 120 }, trainTicks: 420, level: 6, armor: 2, until: 7, flies: true, splash: 0, blurb: 'Flies over water, walls and forests. Raids what fences cannot protect.' },
-  strider: { name: 'Strider', hp: 330, attack: 24, vsBuilding: 32, range: 4 * 1024, reload: 26, speed: 116, sight: 9, cost: { food: 100, gold: 200, stone: 80 }, trainTicks: 640, level: 7, armor: 5, until: 7, flies: false, splash: 0, blurb: 'Two-legged war machine. Shrugs off small arms.' },
+  villager: { name: 'Villager', hp: 35, attack: 3, vsBuilding: 1, range: 0, reload: 26, speed: 112, sight: 6, cost: { food: 50 }, trainTicks: 210, level: 1, armor: 0, blurb: 'Gathers, builds and repairs.' },
+  militia: { name: 'Spear Militia', hp: 54, attack: 4, vsBuilding: 5, range: 0, reload: 22, speed: 108, sight: 7, cost: { food: 55, wood: 25 }, trainTicks: 250, level: 1, armor: 0, versus: { rider: 140 }, blurb: 'Citizens with spears. Costs no gold, so you can always raise more.' },
+  slinger: { name: 'Slinger', hp: 36, attack: 7, vsBuilding: 2, range: 5 * 1024, reload: 30, speed: 110, sight: 8, cost: { food: 35, gold: 25 }, trainTicks: 270, level: 1, armor: 0, blurb: 'Fragile, but strikes from 5 tiles away.' },
+  rider: { name: 'Light Rider', hp: 105, attack: 10, vsBuilding: 5, range: 0, reload: 24, speed: 176, sight: 9, cost: { food: 70, gold: 45 }, trainTicks: 340, level: 2, armor: 1, versus: { slinger: 160 }, blurb: 'Fast. Best for raids and for catching slingers.' },
+  hastatus: { name: 'Hastati', hp: 70, attack: 7, vsBuilding: 6, range: 0, reload: 22, speed: 106, sight: 7, cost: { food: 55, gold: 35 }, trainTicks: 270, level: 3, armor: 1, side: 'rome', heavy: true, volley: 13, blurb: 'The first line. Throws javelins just before contact, then draws swords. Opens a fight.' },
+  princeps: { name: 'Principes', hp: 100, attack: 8, vsBuilding: 7, range: 0, reload: 22, speed: 100, sight: 7, cost: { food: 65, gold: 50 }, trainTicks: 320, level: 3, armor: 3, side: 'rome', heavy: true, blurb: 'The second line. The best armor in melee, so it wins long fights.' },
+  triarius: { name: 'Triarii', hp: 100, attack: 9, vsBuilding: 5, range: 0, reload: 26, speed: 88, sight: 7, cost: { food: 80, gold: 60 }, trainTicks: 380, level: 3, armor: 2, side: 'rome', heavy: true, brace: 2, versus: { rider: 220 }, blurb: 'The last line. Long spears beat riders, and the armor counts double while holding ground.' },
+  hillman: { name: 'Hill Fighter', hp: 80, attack: 8, vsBuilding: 6, range: 0, reload: 22, speed: 112, sight: 7, cost: { food: 60, gold: 35 }, trainTicks: 290, level: 2, armor: 1, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Quick and tough. Hits 25% harder with 1 more armor among trees.' },
+  javelineer: { name: 'Javelin Thrower', hp: 46, attack: 9, vsBuilding: 3, range: 4608, reload: 36, speed: 114, sight: 8, cost: { food: 45, gold: 25 }, trainTicks: 270, level: 2, armor: 0, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Strikes from 4 tiles away. Hits 25% harder with 1 more armor among trees.' },
+  ram: { name: 'Ram', hp: 200, attack: 0, vsBuilding: 45, range: 0, reload: 46, speed: 66, sight: 6, cost: { wood: 150, gold: 60 }, trainTicks: 480, level: 3, armor: 4, blurb: 'Smashes walls, towers and halls. Cannot hit units.' },
 };
+/** `roads` and `woods` are habits of the computer: it lays a road toward its enemy, or gathers and strikes from the forest. */
+export interface SideDef { name: string; roads: boolean; woods: boolean; army: Partial<Record<UnitType, number>> }
+export const SIDES: Record<SideId, SideDef> = {
+  rome: { name: 'Rome', roads: true, woods: false, army: { militia: 4, slinger: 3, rider: 3, hastatus: 4, princeps: 3, triarius: 2 } },
+  italic: { name: 'The peoples of Italy', roads: false, woods: true, army: { militia: 3, slinger: 2, rider: 2, hillman: 5, javelineer: 4 } },
+};
+export const SIDE_OF: Record<PlayerId, SideId> = { 0: 'rome', 1: 'italic' };
+/** What a unit becomes when a map hands it to a side that cannot train it. */
+export const COUNTERPART: Partial<Record<UnitType, UnitType>> = { hastatus: 'javelineer', princeps: 'hillman', triarius: 'hillman', hillman: 'princeps', javelineer: 'hastatus' };
+export const unitFor = (t: UnitType, side: SideId): UnitType => (UNITS[t].side && UNITS[t].side !== side ? COUNTERPART[t] ?? 'militia' : t);
+/** This many trees within 2 tiles make a forest. */
+export const FOREST = 3;
 const ALL: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
-  townCenter: { name: 'Town Center', size: 4, hp: 1200, cost: { wood: 400, stone: 200 }, buildTicks: 1600, pop: 10, sight: 10, accepts: ALL, trains: ['villager'], attack: 6, range: 6 * 1024, level: 1, blurb: 'Lose it and the game is over.' },
-  house: { name: 'House', size: 2, hp: 250, cost: { wood: 40 }, buildTicks: 240, pop: 6, sight: 4, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Room for 6 more people.' },
-  mill: { name: 'Mill', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food.' },
+  townCenter: { name: 'Forum', size: 4, hp: 1200, cost: { wood: 400, stone: 200 }, buildTicks: 1600, pop: 10, sight: 10, accepts: ALL, trains: ['villager'], attack: 6, range: 6 * 1024, level: 1, blurb: 'Lose it and the game is over.' },
+  house: { name: 'Domus', size: 2, hp: 250, cost: { wood: 40 }, buildTicks: 240, pop: 6, sight: 4, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Room for 6 more people.' },
+  mill: { name: 'Granary', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food. Feeds soldiers within 12 tiles, so build one near the front.' },
   lumberCamp: { name: 'Lumber Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['wood'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for wood.' },
   miningCamp: { name: 'Mining Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['gold', 'stone'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for gold and stone.' },
-  barracks: { name: 'Barracks', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['footman', 'bowman', 'ram', 'lancer', 'cannon', 'glider', 'strider'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers and improves their gear.' },
-  farm: { name: 'Field', size: 3, hp: 120, cost: { wood: 60 }, buildTicks: 160, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Endless food for 2 villagers. Plant it beside a Mill or the Town Center.' },
-  wall: { name: 'Fence', size: 1, hp: 180, cost: { wood: 2 }, buildTicks: 36, pop: 0, sight: 2, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drag to draw a line. Later eras turn it to stone.' },
+  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'hillman', 'javelineer', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
+  farm: { name: 'Field', size: 3, hp: 120, cost: { wood: 60 }, buildTicks: 160, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Endless food for 2 villagers. Plant it beside a Granary or the Forum.' },
+  wall: { name: 'Fence', size: 1, hp: 180, cost: { wood: 2 }, buildTicks: 36, pop: 0, sight: 2, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drag to draw a line. Tufa walls turn it to stone.' },
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },
-  tower: { name: 'Guard Tower', size: 2, hp: 500, cost: { wood: 60, stone: 90 }, buildTicks: 420, pop: 0, sight: 9, accepts: [], trains: [], attack: 8, range: 7 * 1024, level: 3, blurb: 'Shoots enemies within 7 tiles.' },
+  road: { name: 'Road', size: 1, hp: 40, cost: { wood: 1, stone: 1 }, buildTicks: 30, pop: 0, sight: 1, accepts: [], trains: [], attack: 0, range: 0, level: 2, blurb: 'Drag to draw a line. Everyone moves 40% faster on it, the enemy too. Carries food to soldiers along it.' },
+  tower: { name: 'Watchtower', size: 2, hp: 500, cost: { wood: 60, stone: 90 }, buildTicks: 420, pop: 0, sight: 9, accepts: [], trains: [], attack: 8, range: 7 * 1024, level: 2, blurb: 'Throws javelins at enemies within 7 tiles.' },
 };
-export const ERAS = ['Ember era', 'Timber era', 'Stone era', 'Iron era', 'Powder era', 'Engine era', 'Signal era'] as const;
-/** Soldiers are the same unit all match, but each era re-equips and renames them. */
-export const ERA_NAMES: Partial<Record<UnitType, readonly string[]>> = {
-  footman: ['Clubman', 'Spearman', 'Footman', 'Swordsman', 'Musketeer', 'Rifleman', 'Vanguard'],
-  bowman: ['Slinger', 'Bowman', 'Bowman', 'Longbowman', 'Sharpshooter', 'Marksman', 'Beam Marksman'],
-  lancer: ['Lancer', 'Lancer', 'Lancer', 'Lancer', 'Dragoon', 'Motor Rider', 'Hover Rider'],
-};
-/** From this era footmen fight at range, with a slower reload so that numbers alone do not beat every other soldier. */
-export const FIREARMS_ERA = 5, FIREARMS_RANGE = 3 * 1024 + 512, FIREARMS_RELOAD = 34;
-export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number; blurb: string }
+/** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
+export const ERAS = ['Village', 'Kingdom', 'Early Republic', 'Punic Wars', 'Late Republic', 'Empire', 'Late Empire'] as const;
+export const LAST_ERA: Era = 3;
+export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number;
+  /** When Rome had it, for the timeline. Sources are in docs/history.md. */ date: string;
+  /** Learned from a defeated people. Offered only to players who beat them. */ lesson?: true;
+  blurb: string }
 export const TECHS: Record<TechId, TechDef> = {
-  era2: { name: 'Timber era', at: 'townCenter', level: 1, needs: null, cost: { food: 200, wood: 100 }, ticks: 600, blurb: 'Unlocks Bowmen. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
-  era3: { name: 'Stone era', at: 'townCenter', level: 2, needs: 'era2', cost: { food: 300, wood: 150 }, ticks: 800, blurb: 'Unlocks Guard Towers, Rams, stone walls and better gear.' },
-  era4: { name: 'Iron era', at: 'townCenter', level: 3, needs: 'era3', cost: { food: 450, gold: 200 }, ticks: 1000, blurb: 'Unlocks Lancers and fortified towers.' },
-  era5: { name: 'Powder era', at: 'townCenter', level: 4, needs: 'era4', cost: { food: 600, gold: 300 }, ticks: 1100, blurb: 'Footmen take up muskets. Cannons replace Rams.' },
-  era6: { name: 'Engine era', at: 'townCenter', level: 5, needs: 'era5', cost: { food: 750, gold: 300, stone: 200 }, ticks: 1200, blurb: 'Unlocks Gliders, reinforced walls and machine farming.' },
-  era7: { name: 'Signal era', at: 'townCenter', level: 6, needs: 'era6', cost: { food: 900, gold: 500, stone: 200 }, ticks: 1300, blurb: 'Unlocks Striders and beam weapons.' },
-  stoneWalls: { name: 'Stone walls', at: 'townCenter', level: 3, needs: null, cost: { wood: 100, stone: 120 }, ticks: 600, blurb: 'Every fence and gate becomes stone with 3 times the health.' },
-  strongWalls: { name: 'Reinforced walls', at: 'townCenter', level: 6, needs: 'stoneWalls', cost: { stone: 250, gold: 100 }, ticks: 700, blurb: 'Walls and gates double in health again.' },
-  strongTowers: { name: 'Fortified towers', at: 'tower', level: 4, needs: null, cost: { wood: 150, stone: 200 }, ticks: 700, blurb: 'All Guard Towers gain 60% health and 5 attack.' },
-  ploughs1: { name: 'Digging sticks', at: 'mill', level: 1, needs: null, cost: { wood: 100 }, ticks: 400, blurb: 'Food comes in 25% faster.' },
-  ploughs2: { name: 'Iron ploughs', at: 'mill', level: 3, needs: 'ploughs1', cost: { food: 150, wood: 150 }, ticks: 600, blurb: 'Food comes in faster again.' },
-  ploughs3: { name: 'Steam tractors', at: 'mill', level: 6, needs: 'ploughs2', cost: { wood: 200, gold: 150 }, ticks: 700, blurb: 'Food comes in faster again.' },
-  saws1: { name: 'Flint axes', at: 'lumberCamp', level: 1, needs: null, cost: { food: 100 }, ticks: 400, blurb: 'Wood comes in 25% faster.' },
-  saws2: { name: 'Two-man saws', at: 'lumberCamp', level: 3, needs: 'saws1', cost: { food: 150, gold: 80 }, ticks: 600, blurb: 'Wood comes in faster again.' },
-  saws3: { name: 'Steam saws', at: 'lumberCamp', level: 6, needs: 'saws2', cost: { food: 200, gold: 150 }, ticks: 700, blurb: 'Wood comes in faster again.' },
-  shafts1: { name: 'Pit props', at: 'miningCamp', level: 1, needs: null, cost: { food: 80, wood: 80 }, ticks: 400, blurb: 'Gold and stone come in 25% faster.' },
-  shafts2: { name: 'Deep shafts', at: 'miningCamp', level: 3, needs: 'shafts1', cost: { food: 150, wood: 150 }, ticks: 600, blurb: 'Gold and stone come in faster again.' },
-  shafts3: { name: 'Power drills', at: 'miningCamp', level: 6, needs: 'shafts2', cost: { food: 200, wood: 200 }, ticks: 700, blurb: 'Gold and stone come in faster again.' },
-  weapons1: { name: 'Forged blades', at: 'barracks', level: 3, needs: null, cost: { food: 120, gold: 80 }, ticks: 600, blurb: 'Soldiers deal 2 more damage.' },
-  weapons2: { name: 'Tempered steel', at: 'barracks', level: 4, needs: 'weapons1', cost: { food: 200, gold: 180 }, ticks: 800, blurb: 'Soldiers deal another 2 damage.' },
-  weapons3: { name: 'Rifled barrels', at: 'barracks', level: 5, needs: 'weapons2', cost: { food: 250, gold: 250 }, ticks: 900, blurb: 'Soldiers deal another 2 damage.' },
-  armor1: { name: 'Padded coats', at: 'barracks', level: 3, needs: null, cost: { food: 100, gold: 60 }, ticks: 600, blurb: 'Soldiers take 1 less damage per hit.' },
-  armor2: { name: 'Chain mail', at: 'barracks', level: 4, needs: 'armor1', cost: { food: 200, gold: 150 }, ticks: 800, blurb: 'Soldiers take another 1 less damage per hit.' },
-  armor3: { name: 'Plated vests', at: 'barracks', level: 6, needs: 'armor2', cost: { food: 250, gold: 200 }, ticks: 900, blurb: 'Soldiers take another 1 less damage per hit.' },
+  era2: { name: 'Kingdom', at: 'townCenter', level: 1, needs: null, cost: { food: 200, wood: 100 }, ticks: 600, date: 'about 625 BC', blurb: 'Unlocks Light Riders and Watchtowers. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
+  era3: { name: 'Early Republic', at: 'townCenter', level: 2, needs: 'era2', cost: { food: 400, gold: 150 }, ticks: 900, date: '509 BC', blurb: 'Unlocks the three battle lines, Rams and the best gear.' },
+  stoneWalls: { name: 'Tufa walls', at: 'townCenter', level: 2, needs: null, cost: { wood: 100, stone: 120 }, ticks: 600, date: '6th century BC, disputed', blurb: 'Every fence and gate becomes tufa stone with 3 times the health.' },
+  strongTowers: { name: 'Tufa watchtowers', at: 'tower', level: 3, needs: null, cost: { wood: 150, stone: 200 }, ticks: 700, date: 'after 378 BC', blurb: 'All Watchtowers gain 60% health and 5 attack.' },
+  ploughs1: { name: 'Ard ploughs', at: 'mill', level: 1, needs: null, cost: { wood: 100 }, ticks: 400, date: 'Iron Age', blurb: 'Food comes in 25% faster.' },
+  ploughs2: { name: 'Drained fields', at: 'mill', level: 2, needs: 'ploughs1', cost: { food: 150, wood: 150 }, ticks: 600, date: 'about 600 BC', blurb: 'Food comes in faster again.' },
+  saws1: { name: 'Felling axes', at: 'lumberCamp', level: 1, needs: null, cost: { food: 100 }, ticks: 400, date: 'Iron Age', blurb: 'Wood comes in 25% faster.' },
+  saws2: { name: 'Ox teams', at: 'lumberCamp', level: 3, needs: 'saws1', cost: { food: 150, gold: 80 }, ticks: 600, date: 'by the 4th century BC', blurb: 'Wood comes in faster again.' },
+  shafts1: { name: 'Etruscan miners', at: 'miningCamp', level: 2, needs: null, cost: { food: 80, wood: 80 }, ticks: 400, date: '7th century BC', blurb: 'Gold and stone come in 25% faster.' },
+  shafts2: { name: 'Block quarrying', at: 'miningCamp', level: 3, needs: 'shafts1', cost: { food: 150, wood: 150 }, ticks: 600, date: 'after 378 BC', blurb: 'Gold and stone come in faster again.' },
+  weapons1: { name: 'Citizen classes', at: 'barracks', level: 2, needs: null, cost: { food: 120, gold: 80 }, ticks: 600, date: '6th century BC', blurb: 'Every citizen arms himself as well as he can afford. Soldiers deal 2 more damage.' },
+  weapons2: { name: 'Iron swords', at: 'barracks', level: 3, needs: 'weapons1', cost: { food: 200, gold: 180 }, ticks: 800, date: 'early 5th century BC', blurb: 'Soldiers deal another 2 damage.' },
+  armor1: { name: 'Bronze armor', at: 'barracks', level: 2, needs: null, cost: { food: 100, gold: 60 }, ticks: 600, date: '6th century BC', blurb: 'Soldiers take 1 less damage per hit.' },
+  armor2: { name: 'Heart-guards', at: 'barracks', level: 3, needs: 'armor1', cost: { food: 200, gold: 150 }, ticks: 800, date: 'by the 4th century BC', blurb: 'A bronze plate over the chest. Soldiers take another 1 less damage per hit.' },
+  pay: { name: 'Soldiers\u2019 pay', at: 'barracks', level: 3, needs: null, cost: { food: 100, gold: 150 }, ticks: 600, date: '406 BC, disputed', blurb: 'Soldiers train 25% faster.' },
+  aqueduct: { name: 'Aqueduct', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 180 }, ticks: 800, date: '312 BC', blurb: 'Every Domus has room for 2 more people.' },
+  pavedRoads: { name: 'Paved roads', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 120 }, ticks: 600, date: 'from 296 BC', blurb: 'Roads you lay are paved with stone. Everyone moves 60% faster on them instead of 40%.' },
+  latinAllies: { name: 'Latin allies', at: 'barracks', level: 2, needs: null, cost: { food: 150, gold: 60 }, ticks: 600, date: '338 BC', lesson: true, blurb: 'Allied towns send horsemen. Light Riders cost 25% less and train 25% faster.' },
+  grottaOscura: { name: 'Grotta Oscura tufa', at: 'townCenter', level: 2, needs: 'stoneWalls', cost: { wood: 100, stone: 150 }, ticks: 700, date: '396 BC', lesson: true, blurb: 'Harder stone from the quarries of Veii. Walls, gates and Watchtowers gain 50% health.' },
+  heavyJavelins: { name: 'Heavy javelins', at: 'barracks', level: 3, needs: null, cost: { food: 150, gold: 120 }, ticks: 700, date: 'about 300 BC, disputed', lesson: true, blurb: 'The Hastati volley hits 8 harder.' },
 };
-export const MAX_WALL_RUN = 40;
+export interface BoonDef { name: string; blurb: string }
+export const BOONS: Record<BoonId, BoonDef> = {
+  stores: { name: 'Farmland of Latium', blurb: 'Start every later match with 200 more food.' },
+  builders: { name: 'Etruscan builders', blurb: 'Your buildings go up 25% faster.' },
+  levy: { name: 'Levies from Samnium', blurb: 'Your soldiers cost 15% less.' },
+};
+/** Most soldiers who can follow you from one province to the next. */
+export const MAX_VETERANS = 10;
+export const MAX_RUN = 40;
+/** Soldiers are fed for free within `depot` tiles of these buildings, and within `road` tiles of a road leading there. */
+export const SUPPLY: { from: readonly BuildingType[]; depot: number; road: number } = { from: ['townCenter', 'mill', 'barracks'], depot: 12, road: 3 };
+/** Shield wall, in percent: missile damage by the side it comes from, speed, and time between blows. */
+export const SHIELD_WALL = { front: 30, behind: 150, speed: 50, reload: 150 };
+/** Everywhere else each soldier eats 1 food this often. */
+export const MEAL_TICKS = 15 * 20;
+/** What is left of a hungry soldier's damage and speed, in percent. */
+export const HUNGRY_PERCENT = 80;
 
 /** Fields never run out, but feed fewer hands and yield slower than berries. */
 export const FARM = { workers: 2, ticksPerUnit: 23 };

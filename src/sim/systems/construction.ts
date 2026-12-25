@@ -1,7 +1,7 @@
 import { BUILDINGS, NODES } from '../data';
 import { ONE, type Building, type Unit, type World } from '../types';
-import { buildings, centerX, centerY, distanceTo, getBuilding } from '../world';
-import { maxHp } from '../upgrades';
+import { buildings, centerX, centerY, distanceTo, getBuilding, layRoad } from '../world';
+import { buildTicks, maxHp } from '../upgrades';
 import { farmFor, nearestNode, nearestSource } from './gathering';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
@@ -9,7 +9,7 @@ import { setOrder } from './orders';
 export function construct(w: World, u: Unit, o: { target: number }): void {
   const b = getBuilding(w, o.target);
   if (!b) return setOrder(u, null);
-  const d = BUILDINGS[b.type], full = maxHp(w, b);
+  const full = maxHp(w, b), work = buildTicks(w, b.owner, b.type);
   if (b.complete && b.hp >= full) return nextJob(w, u, b);
   u.state = 'moving';
   if (!travel(w, u, { x: b.tx, y: b.ty, size: b.size })) return;
@@ -17,9 +17,9 @@ export function construct(w: World, u: Unit, o: { target: number }): void {
   u.state = 'building'; face(u, centerX(b), centerY(b));
   if (b.complete) { if (w.tick % 4 === 0) b.hp = Math.min(full, b.hp + 3); return; }
   // Health grows with progress; the first tenth was granted when the site was placed.
-  const gain = Math.floor((full * 9 * (b.built + 1)) / (10 * d.buildTicks)) - Math.floor((full * 9 * b.built) / (10 * d.buildTicks));
+  const gain = Math.floor((full * 9 * (b.built + 1)) / (10 * work)) - Math.floor((full * 9 * b.built) / (10 * work));
   b.built++; b.hp = Math.min(full, b.hp + gain);
-  if (b.built >= d.buildTicks) { b.complete = true; w.events.push({ type: 'built', owner: b.owner, building: b.type }); nextJob(w, u, b); }
+  if (b.built >= work) { b.complete = true; if (b.type === 'road') layRoad(w, b); w.events.push({ type: 'built', owner: b.owner, building: b.type }); nextJob(w, u, b); }
 }
 /** Finish other nearby sites, then start gathering whatever the new building is for. */
 function nextJob(w: World, u: Unit, done: Building): void {

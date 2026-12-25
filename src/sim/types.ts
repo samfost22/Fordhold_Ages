@@ -8,10 +8,10 @@ export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'ston
 export type Cost = Partial<Record<ResourceKind, number>>;
 
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'ram';
-export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower';
+export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
-  | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct';
+  | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads';
 export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
 export type PlayerId = 0 | 1;
 export type Difficulty = 0 | 1 | 2;
@@ -94,8 +94,10 @@ export interface World {
   maxEra: number;
   /** Entity id blocking each tile, or 0. */
   occupancy: Int32Array;
-  /** Id of the farm covering each tile, or 0. Farms are walkable, so they stay out of occupancy. */
+  /** Id of the farm or road site covering each tile, or 0. Both are walkable, so they stay out of occupancy. */
   fields: Int32Array;
+  /** Finished roads: 0 for none, otherwise 1 + the player who laid it. Part of the ground, open to both sides. */
+  roads: Uint8Array;
   entities: Map<number, Entity>;
   projectiles: Projectile[];
   players: [Player, Player];

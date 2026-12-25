@@ -9,6 +9,8 @@ export interface ScenarioRules { name: string; difficulty: Difficulty; prepSecon
 /** Plain JSON. Terrain is run-length text, resources are base-36 gaps between tile indices. */
 export interface Scenario extends ScenarioRules {
   version: 3; terrain: string; nodes: Record<NodeType, string>;
+  /** Finished roads laid by each side, packed like the resources. */
+  roads: [string, string];
   buildings: [BuildingType, PlayerId, number, number][]; units: [UnitType, PlayerId, number, number][];
 }
 /** Only one building fits on a tile, so the map itself is the limit. People could be stacked up without end, so the builder stops at this many. */
@@ -19,9 +21,10 @@ export const DEFAULT_RULES: ScenarioRules = { name: 'My scenario', difficulty: 1
 export function exportScenario(w: World, rules: ScenarioRules): Scenario {
   let terrain = '';
   for (let i = 0; i < N * N; ) { let n = 1; while (i + n < N * N && w.terrain[i + n] === w.terrain[i]) n++; terrain += n.toString(36) + CODE[w.terrain[i]!]; i += n; }
-  const packed = {} as Record<NodeType, string>;
-  for (const t of NODE_TYPES) { let last = 0; packed[t] = [...nodes(w)].filter(n => n.type === t).map(n => n.ty * N + n.tx).sort((a, b) => a - b).map(i => { const d = (i - last).toString(36); last = i; return d; }).join('.'); }
-  return { version: 3, ...rules, stock: { ...rules.stock }, terrain, nodes: packed, buildings: [...buildings(w)].map(b => [b.type, b.owner, b.tx, b.ty]), units: [...units(w)].map(u => [u.type, u.owner, tileOf(u.x), tileOf(u.y)]) };
+  const packed = {} as Record<NodeType, string>, pack = (tiles: number[]): string => { let last = 0; return tiles.sort((a, b) => a - b).map(i => { const d = (i - last).toString(36); last = i; return d; }).join('.'); };
+  for (const t of NODE_TYPES) packed[t] = pack([...nodes(w)].filter(n => n.type === t).map(n => n.ty * N + n.tx));
+  const roads = (p: PlayerId): string => pack([...w.roads.keys()].filter(i => w.roads[i] === p + 1));
+  return { version: 3, ...rules, stock: { ...rules.stock }, terrain, nodes: packed, roads: [roads(0), roads(1)], buildings: [...buildings(w)].filter(b => b.type !== 'road').map(b => [b.type, b.owner, b.tx, b.ty]), units: [...units(w)].map(u => [u.type, u.owner, tileOf(u.x), tileOf(u.y)]) };
 }
 export function worldFromScenario(s: Scenario, o: WorldOptions): World {
   const w = emptyWorld({ ...o, difficulty: s.difficulty, prepSeconds: s.prepSeconds, startEra: s.era, maxEra: s.maxEra }, Math.imul(o.seed + 1, 2654435761) | 0);
@@ -29,9 +32,16 @@ export function worldFromScenario(s: Scenario, o: WorldOptions): World {
   for (const m of s.terrain.matchAll(/([0-9a-z]+)([GWF])/g)) { const n = Math.min(N * N - at, parseInt(m[1]!, 36)); w.terrain.fill(CODE.indexOf(m[2]!), at, at + n); at += n; }
   for (const p of [0, 1] as const) { w.players[p].stock = { ...s.stock }; startInEra(w, p, s.era); }
   for (const [t, p, x, y] of s.buildings) if (fits(w, x, y, BUILDINGS[t].size, true)) addBuilding(w, t, p, x, y, true);
-  for (const t of NODE_TYPES) { let i = 0; if (s.nodes[t]) for (const d of s.nodes[t].split('.')) { i += parseInt(d, 36); if (fits(w, i % N, Math.floor(i / N), 1, false)) addNode(w, t, i % N, Math.floor(i / N)); } }
+  const each = (gaps: string, f: (i: number) => void): void => { let i = 0; if (gaps) for (const d of gaps.split('.')) f((i += parseInt(d, 36))); };
+  for (const t of NODE_TYPES) each(s.nodes[t], i => { if (fits(w, i % N, Math.floor(i / N), 1, false)) addNode(w, t, i % N, Math.floor(i / N)); });
+  for (const p of [0, 1] as const) each(s.roads[p], i => { if (canPave(w, i)) w.roads[i] = p + 1; });
   for (const [t, p, x, y] of s.units) if (!blockedAt(w, x, y)) addUnit(w, t, p, x * ONE + ONE / 2, y * ONE + ONE / 2);
   return w;
+}
+/** Where a finished road can lie: dry or shallow ground with nothing on it but a wall or gate. */
+export function canPave(w: World, i: number): boolean {
+  const x = i % N, y = Math.floor(i / N), on = w.entities.get(w.occupancy[i]!);
+  return x > 0 && y > 0 && x < N - 1 && y < N - 1 && w.terrain[i] !== Terrain.Water && w.fields[i] === 0 && (!on || (on.kind === 'building' && (on.type === 'wall' || on.type === 'gate')));
 }
 /** Dry, inside the border and not already taken. */
 export function fits(w: World, tx: number, ty: number, size: number, grassOnly: boolean): boolean {
@@ -72,13 +82,14 @@ export function readScenario(raw: unknown): Parsed {
   const int = (v: unknown, lo: number, hi: number, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : or);
   const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
   const list = <T extends string>(v: unknown[], known: Record<T, unknown>, max: number): [T, PlayerId, number, number][] => v.filter((e): e is [T, PlayerId, number, number] => Array.isArray(e) && typeof e[0] === 'string' && Object.hasOwn(known, e[0]) && (e[1] === 0 || e[1] === 1) && Number.isInteger(e[2]) && Number.isInteger(e[3]) && inMap(e[2] as number, e[3] as number)).slice(0, max).map(e => [e[0], e[1], e[2], e[3]]);
+  const gaps = (v: unknown): string => (typeof v === 'string' ? cleanGaps(v.slice(0, 20000)) : ''), { road: _site, ...placeable } = BUILDINGS, laid = Array.isArray(r['roads']) ? (r['roads'] as unknown[]) : [];
   const stock = obj(r['stock']), n = obj(r['nodes']), packed = {} as Record<NodeType, string>;
-  for (const t of NODE_TYPES) { const v = n[t]; packed[t] = typeof v === 'string' ? cleanGaps(v.slice(0, 20000)) : ''; }
+  for (const t of NODE_TYPES) packed[t] = gaps(n[t]);
   // Version 1 had three eras that version 2 counted from 2. Anything past the last playable era becomes that era.
   const era = Math.min(LAST_ERA, version === 1 ? int(r['era'], 1, 3, 1) + 1 : int(r['era'], 1, 7, 1)) as Era;
   return { refused: null, scenario: {
     version: 3, name: typeof r['name'] === 'string' ? r['name'].slice(0, 40) : 'Scenario', difficulty: int(r['difficulty'], 0, 2, 1) as Difficulty, prepSeconds: int(r['prepSeconds'], 0, 1800, 0), era, maxEra: Math.max(era, int(r['maxEra'], 1, LAST_ERA, LAST_ERA)) as Era,
-    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, buildings: list(r['buildings'], BUILDINGS, MAX_BUILDINGS), units: list(people, UNITS, MAX_UNITS),
+    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, roads: [gaps(laid[0]), gaps(laid[1])], buildings: list(r['buildings'], placeable, MAX_BUILDINGS), units: list(people, UNITS, MAX_UNITS),
   } };
 }
 /** `problems` for a scenario that has not been opened yet. */

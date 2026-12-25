@@ -107,6 +107,10 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     if (e) for (const [x, y, z] of [[0.3, 1.72, 0], [0.62, 1.72, 0], [0.46, 1.72, 9]] as const) p.box(x - 0.14, y - 0.14, 0.28, 0.26, z, 9, TUFA);
     p.box(0.95, 1.4, 0.7, 0.4, 5, 10, TIMBER); const [a, b] = iso(1.3, 1.6, 15); for (const [x, y, c] of [[-10, 2, '#a9adb8'], [0, -3, '#f0b92e'], [9, 1, '#c8ccd5'], [2, 5, '#f7d15f']] as const) p.poly([[a + x - 6, b + y + 3], [a + x - 2, b + y - 6], [a + x + 5, b + y - 3], [a + x + 6, b + y + 3]], c); for (const x of [1.05, 1.55]) { const [q, r] = iso(x, 1.8, 3); p.dot(q, r, 5, '#4a3626'); p.dot(q, r, 1.8, '#c6a172'); }
   },
+  road(p, _t, e) { // the site and the icon; finished roads are drawn as ground
+    p.tile(0.04, 0.04, 0.92, 0.92, e > 1 ? '#8c8475' : '#8f7650'); p.tile(0.1, 0.1, 0.8, 0.8, e > 1 ? '#c3bbaa' : '#c0a477');
+    for (const [x, y] of [[0.3, 0.32], [0.62, 0.28], [0.45, 0.6], [0.72, 0.66]] as const) { const [a, b] = iso(x, y); if (e > 1) p.dot(a, b, 5.5, '#a79f8e', 2.8); else p.dot(a, b, 2.6, '#a08860', 1.5); }
+  },
   farm(p, t, e) {
     p.tile(0.05, 0.05, 2.9, 2.9, '#8a6643'); if (e) p.line([iso(0.05, 1.5), iso(2.95, 1.5)], '#5b8fa8', 4);
     for (let i = 0; i < 8; i++) { const y = 0.32 + i * 0.34; p.line([iso(0.2, y), iso(2.8, y)], '#694b30', 4); for (let k = 0; k < 13; k++) { const [a, b] = iso(0.3 + k * 0.2, y - 0.05); p.line([[a, b], [a - 1, b - 8]], i % 4 === 3 ? '#5f9a55' : '#d6b545', 2); p.dot(a - 1, b - 9, 1.9, i % 4 === 3 ? '#a6cf6a' : '#f6de7c', 2.6); } }

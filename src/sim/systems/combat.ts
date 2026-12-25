@@ -1,7 +1,7 @@
 import { BUILDINGS, UNITS } from '../data';
 import { len } from '../math';
 import { ONE, type Building, type Order, type Unit, type World } from '../types';
-import { buildings, centerX, centerY, distanceTo, inTruce, removeEntity, tileOf, units } from '../world';
+import { buildings, canAttack, centerX, centerY, distanceTo, inTruce, removeEntity, tileOf, units } from '../world';
 import { buildingDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
@@ -16,7 +16,7 @@ export function acquire(w: World, u: Unit, tiles: number, includeBuildings: bool
   let best: Target | null = null, bd = tiles * ONE;
   if (u.type !== 'ram') for (const e of units(w)) if (e.owner !== u.owner) { const d = len(e.x - u.x, e.y - u.y); if (d < bd) { bd = d; best = e; } }
   // Walls come last: a real target is better if there is a way round to it.
-  for (const walls of [false, true]) if (!best && includeBuildings) for (const b of buildings(w)) if (b.owner !== u.owner && isWall(b) === walls) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
+  for (const walls of [false, true]) if (!best && includeBuildings) for (const b of buildings(w)) if (b.owner !== u.owner && isWall(b) === walls && canAttack(b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 const isWall = (b: Building): boolean => b.type === 'wall' || b.type === 'gate';
@@ -55,7 +55,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (!travel(w, u, goal)) return;
   // No way through: break whatever stands closest, then carry on to the original target.
   let wall: Building | null = null, bd = Math.floor(ONE * 2.5);
-  for (const b of buildings(w)) if (b.owner !== u.owner && b.id !== t.id) { const q = distanceTo(u.x, u.y, b); if (q < bd) { bd = q; wall = b; } }
+  for (const b of buildings(w)) if (b.owner !== u.owner && b.id !== t.id && canAttack(b)) { const q = distanceTo(u.x, u.y, b); if (q < bd) { bd = q; wall = b; } }
   if (wall) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
   else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) setOrder(u, o.resume);
 }

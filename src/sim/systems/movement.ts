@@ -1,7 +1,7 @@
-import { UNITS } from '../data';
 import { len } from '../math';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type PathGoal, type Unit, type World } from '../types';
+import { unitSpeed } from '../upgrades';
 import { blockedAt, isBlocked, pathGrid, tileOf, units } from '../world';
 
 const HALF = ONE / 2;
@@ -13,7 +13,7 @@ export function travel(w: World, u: Unit, goal: PathGoal): boolean {
   const next = u.path[0];
   if (next === undefined) return true;
   if (isBlocked(w, next, u.owner)) { u.goal = null; return false; }
-  const tx = (next % N) * ONE + HALF, ty = Math.floor(next / N) * ONE + HALF, dx = tx - u.x, dy = ty - u.y, d = len(dx, dy), v = UNITS[u.type].speed;
+  const tx = (next % N) * ONE + HALF, ty = Math.floor(next / N) * ONE + HALF, dx = tx - u.x, dy = ty - u.y, d = len(dx, dy), v = unitSpeed(w, u);
   if (d <= v) { u.x = tx; u.y = ty; u.path.shift(); }
   else { u.x += Math.trunc((dx * v) / d); u.y += Math.trunc((dy * v) / d); }
   if (dx - dy !== 0) u.facing = dx > dy ? 1 : -1;

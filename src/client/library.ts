@@ -37,7 +37,7 @@ export function fromCode(text: string): Parsed {
   try { return readScenario(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.slice(PREFIX.length)), c => c.charCodeAt(0))))); } catch { return junk; }
 }
 export const randomMap = (): Scenario => exportScenario(new Sim({ seed: Math.floor(Math.random() * 1e6), ai: [false, false] }).world, DEFAULT_RULES);
-export const blankMap = (): Scenario => ({ version: 3, ...DEFAULT_RULES, terrain: `${(N * N).toString(36)}G`, nodes: { berries: '', tree: '', goldVein: '', stoneOutcrop: '' }, buildings: [], units: [] });
+export const blankMap = (): Scenario => ({ version: 3, ...DEFAULT_RULES, terrain: `${(N * N).toString(36)}G`, nodes: { berries: '', tree: '', goldVein: '', stoneOutcrop: '' }, roads: ['', ''], buildings: [], units: [] });
 
 let cached: Scenario[] | null = null;
 export function samples(): Scenario[] {

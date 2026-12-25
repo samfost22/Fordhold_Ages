@@ -1,10 +1,10 @@
-import { AI_LEVELS, BUILDINGS, ERAS, MAX_QUEUE, MAX_WALL_RUN, NODES, POP_LIMIT, RAID_AFTER_TRUCE, TECHS, UNITS } from './data';
+import { AI_LEVELS, BUILDINGS, ERAS, MAX_QUEUE, MAX_RUN, NODES, POP_LIMIT, RAID_AFTER_TRUCE, TECHS, UNITS } from './data';
 import { clamp } from './math';
 import { farmFor, nearestSource } from './systems/gathering';
 import { setOrder } from './systems/orders';
 import { MAP_SIZE as N, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, queueCost, techsAt } from './upgrades';
-import { addBuilding, blockedAt, canAfford, canPlace, clearFootprint, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
+import { addBuilding, blockedAt, canAfford, canAttack, canPlace, clearFootprint, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
 
 /** The only way anything outside the simulation may change it. Plain JSON, so a log of these is a replay. */
 export type Command = { player: PlayerId } & (
@@ -15,7 +15,7 @@ export type Command = { player: PlayerId } & (
   | { type: 'dropOff'; units: number[] }
   | { type: 'stop'; units: number[] }
   | { type: 'build'; units: number[]; building: BuildingType; tx: number; ty: number }
-  | { type: 'wall'; units: number[]; tiles: [number, number][] }
+  | { type: 'wall' | 'road'; units: number[]; tiles: [number, number][] }
   | { type: 'auto'; unit: UnitType; on: boolean }
   | { type: 'autoRules'; villagers: number; saving: boolean }
   | { type: 'research'; building: number; tech: TechId }
@@ -57,7 +57,7 @@ export function applyCommand(w: World, c: Command): void {
       break;
     }
     case 'attack': {
-      const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player) return;
+      const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player || !canAttack(t)) return;
       if (inTruce(w)) return reject('No fighting during prep time');
       for (const u of own(c.units)) if (u.type !== 'ram' || t.kind === 'building') setOrder(u, { kind: 'attack', target: t.id, resume: null });
       break;
@@ -78,13 +78,14 @@ export function applyCommand(w: World, c: Command): void {
       for (const u of us) setOrder(u, { kind: 'build', target: b.id });
       break;
     }
-    case 'wall': {
+    case 'wall': case 'road': {
       const us = own(c.units).filter(u => u.type === 'villager'); if (!us.length) return;
-      const cost = buildCost(w, c.player, 'wall'); let first: number | null = null;
-      for (const [x, y] of c.tiles.slice(0, MAX_WALL_RUN)) {
-        if (!canPlace(w, 'wall', x, y, c.player)) continue;
+      if (BUILDINGS[c.type].level > w.players[c.player].level) return reject(`Needs the ${ERAS[BUILDINGS[c.type].level - 1]} era`);
+      const cost = buildCost(w, c.player, c.type); let first: number | null = null;
+      for (const [x, y] of c.tiles.slice(0, MAX_RUN)) {
+        if (!canPlace(w, c.type, x, y, c.player)) continue;
         const lack = missing(w, c.player, cost); if (lack) { reject(`Not enough ${lack}`); break; }
-        pay(w, c.player, cost); const id = addBuilding(w, 'wall', c.player, x, y, false).id; first ??= id;
+        pay(w, c.player, cost); const id = addBuilding(w, c.type, c.player, x, y, false).id; first ??= id;
       }
       if (first !== null) for (const u of us) setOrder(u, { kind: 'build', target: first });
       break;

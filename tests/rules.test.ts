@@ -71,7 +71,7 @@ describe('rules', () => {
   });
   it('a match cannot pass its last era', () => {
     const s = new Sim({ seed: 7, ai: [false, false], startEra: 2, maxEra: 2 }); expect(techsAt(s.world, 0, 'townCenter')).not.toContain('era3');
-    expect(techsAt(new Sim({ seed: 7, ai: [false, false], startEra: 3 }).world, 0, 'townCenter')).toEqual(['stoneWalls', 'aqueduct']);
+    expect(techsAt(new Sim({ seed: 7, ai: [false, false], startEra: 3 }).world, 0, 'townCenter')).toEqual(['stoneWalls', 'aqueduct', 'pavedRoads']);
   });
   it('auto-train fills every building, stops at the villager goal and gives new hands work', () => {
     const s = human(); s.world.players[0].stock.food = 2000; s.tick([{ player: 0, type: 'auto', unit: 'villager', on: true }, { player: 0, type: 'autoRules', villagers: 7, saving: true }]); run(s, 1500);

@@ -1,5 +1,5 @@
 import { BUILDINGS, TECHS, UNITS } from './data';
-import { type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
+import { MAP_SIZE as N, ONE, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
 export const hasTech = (w: World, p: PlayerId, t: TechId): boolean => w.players[p].techs.includes(t);
@@ -58,6 +58,12 @@ export const volleyDamage = (w: World, u: Unit): number => { const v = UNITS[u.t
 export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u.path.length ? 0 : UNITS[u.type].brace ?? 0) + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2') : 0);
 /** People a finished building has room for. */
 export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): number => BUILDINGS[b.type].pop + (b.type === 'house' && hasTech(w, b.owner, 'aqueduct') ? 2 : 0);
+/** Travel on a road compared with open ground, in percent. It depends on who laid the road, not on who walks it. */
+export const roadPercent = (w: World, builder: PlayerId): number => (hasTech(w, builder, 'pavedRoads') ? 160 : 140);
+export function unitSpeed(w: World, u: Unit): number {
+  const road = w.roads[Math.floor(u.y / ONE) * N + Math.floor(u.x / ONE)]!;
+  return road ? Math.floor((UNITS[u.type].speed * roadPercent(w, (road - 1) as PlayerId)) / 100) : UNITS[u.type].speed;
+}
 export const unitRange = (_w: World, u: Unit): number => UNITS[u.type].range;
 export const unitReload = (_w: World, u: Unit): number => UNITS[u.type].reload;
 export const buildingDamage = (w: World, b: Building): number => BUILDINGS[b.type].attack + (b.type === 'tower' ? (hasTech(w, b.owner, 'strongTowers') ? 5 : 0) + 2 * Math.max(0, eraStep(w, b.owner) - 1) : b.type === 'townCenter' ? 2 * eraStep(w, b.owner) : 0);

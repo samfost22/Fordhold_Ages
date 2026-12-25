@@ -5,7 +5,7 @@ import { buildings, canAfford, inTruce, missing, population, units } from '../si
 import { icon } from '../render/icons';
 import type { Loop } from './loop';
 import { Guide } from './guide';
-import { myUnits, say, selected, type ClientState } from './state';
+import { isRun, myUnits, say, selected, type ClientState } from './state';
 
 export const GLYPH: Record<ResourceKind, string> = {
   food: '<svg viewBox="0 0 20 20"><path d="M10 6q3-5 7-4-1 4-7 4" fill="#69ae5c"/><circle cx="7" cy="12" r="5" fill="#ef5a80"/><circle cx="14" cy="13" r="4.4" fill="#c42f55"/></svg>',
@@ -13,7 +13,7 @@ export const GLYPH: Record<ResourceKind, string> = {
   gold: '<svg viewBox="0 0 20 20"><path d="M3 14l3-6h8l3 6z" fill="#f0b92e"/><path d="M6 8h8l-2-3H8z" fill="#ffe39a"/></svg>',
   stone: '<svg viewBox="0 0 20 20"><path d="M2 15l3-9 6-3 6 5 1 8-8 2z" fill="#a9adb8"/><path d="M5 6l6-3 1 7-5 2z" fill="#d5d8df"/></svg>' };
 const PEOPLE = '<svg viewBox="0 0 20 20"><circle cx="10" cy="6" r="4" fill="#eab98f"/><path d="M3 19q0-9 7-9t7 9z" fill="#d8474f"/></svg>';
-const BUILD: readonly BuildingType[] = ['house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower', 'townCenter'], KEYS = ['Q', 'E', 'R', 'T', 'G', 'X', 'C', 'V', 'B', 'F'];
+const BUILD: readonly BuildingType[] = ['house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower', 'townCenter', 'road'], KEYS = ['Q', 'E', 'R', 'T', 'G', 'X', 'C', 'V', 'B', 'F', 'Z'];
 interface Action { key: string; name: string; hint: string; cost: Cost | null; level: number; icon: HTMLCanvasElement | null; active: () => boolean; run: () => void; unit?: UnitType }
 /** Ending prep takes two clicks, because it cannot be taken back. */
 let armed = -Infinity;
@@ -88,7 +88,7 @@ export class Hud {
       run: () => {
         if (BUILDINGS[t].level > w.players[c.me].level) return say(c, BUILDINGS[t].level > w.maxEra ? 'Not available in this match' : `Advance to the ${ERAS[BUILDINGS[t].level - 1]} era at the Forum first`);
         const lack = missing(w, c.me, buildCost(w, c.me, t)); if (lack) return say(c, `Not enough ${lack}`);
-        c.placing = c.placing === t ? null : t; c.wallFrom = null; c.attackMove = false; if (c.placing === 'wall') say(c, 'Drag to draw a line. Right-click when done.'); if (c.placing === 'gate') say(c, 'Click a fence piece or open ground');
+        c.placing = c.placing === t ? null : t; c.wallFrom = null; c.attackMove = false; if (isRun(c.placing)) say(c, 'Drag to draw a line. Right-click when done.'); if (c.placing === 'gate') say(c, 'Click a fence piece or open ground');
       },
     }));
     if (us.length) return [{ key: 'F', name: 'Attack-move', hint: 'Then click a destination', cost: null, level: 1, icon: null, active: () => c.attackMove, run: () => { c.attackMove = !c.attackMove; } }, { key: 'G', name: 'Stop', hint: 'Drop current orders', cost: null, level: 1, icon: null, active: none, run: () => c.send({ type: 'stop', units: myUnits(c, w).map(u => u.id) }) }];

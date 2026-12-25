@@ -30,6 +30,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   farm: { name: 'Field', size: 3, hp: 120, cost: { wood: 60 }, buildTicks: 160, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Endless food for 2 villagers. Plant it beside a Granary or the Forum.' },
   wall: { name: 'Fence', size: 1, hp: 180, cost: { wood: 2 }, buildTicks: 36, pop: 0, sight: 2, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drag to draw a line. Tufa walls turn it to stone.' },
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },
+  road: { name: 'Road', size: 1, hp: 40, cost: { wood: 1, stone: 1 }, buildTicks: 30, pop: 0, sight: 1, accepts: [], trains: [], attack: 0, range: 0, level: 2, blurb: 'Drag to draw a line. Everyone moves 40% faster on it, the enemy too.' },
   tower: { name: 'Watchtower', size: 2, hp: 500, cost: { wood: 60, stone: 90 }, buildTicks: 420, pop: 0, sight: 9, accepts: [], trains: [], attack: 8, range: 7 * 1024, level: 2, blurb: 'Throws javelins at enemies within 7 tiles.' },
 };
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
@@ -53,8 +54,9 @@ export const TECHS: Record<TechId, TechDef> = {
   armor2: { name: 'Heart-guards', at: 'barracks', level: 3, needs: 'armor1', cost: { food: 200, gold: 150 }, ticks: 800, blurb: 'A bronze plate over the chest. Soldiers take another 1 less damage per hit.' },
   pay: { name: 'Soldiers\u2019 pay', at: 'barracks', level: 3, needs: null, cost: { food: 100, gold: 150 }, ticks: 600, blurb: 'Soldiers train 25% faster.' },
   aqueduct: { name: 'Aqueduct', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 180 }, ticks: 800, blurb: 'Every Domus has room for 2 more people.' },
+  pavedRoads: { name: 'Paved roads', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 120 }, ticks: 600, blurb: 'Roads you lay are paved with stone. Everyone moves 60% faster on them instead of 40%.' },
 };
-export const MAX_WALL_RUN = 40;
+export const MAX_RUN = 40;
 
 /** Fields never run out, but feed fewer hands and yield slower than berries. */
 export const FARM = { workers: 2, ticksPerUnit: 23 };

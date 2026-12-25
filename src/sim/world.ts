@@ -1,7 +1,7 @@
 import { BUILDINGS, NODES, POP_LIMIT } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
-import { isTech, maxHp, maxUnitHp, roomIn } from './upgrades';
+import { isTech, maxHp, maxUnitHp, roadPercent, roomIn } from './upgrades';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, Vis, type Building, type BuildingType, type Cost, type Entity, type NodeType, type PlayerId, type ResourceKind, type ResourceNode, type Unit, type UnitType, type World } from './types';
 
 /** Queries and primitive mutations on World. All entity creation and removal goes through here. */
@@ -14,7 +14,12 @@ export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
   const e = w.entities.get(id); return !(e?.kind === 'building' && e.type === 'gate' && e.owner === mover && e.complete);
 }
 export const blockedAt = (w: World, x: number, y: number, mover?: PlayerId): boolean => !inMap(x, y) || isBlocked(w, y * N + x, mover);
-export const pathGrid = (w: World, mover?: PlayerId): PathGrid => ({ size: N, blocked: t => isBlocked(w, t, mover) });
+export function pathGrid(w: World, mover?: PlayerId): PathGrid {
+  const grid: PathGrid = { size: N, blocked: t => isBlocked(w, t, mover) }, steps = [1000];
+  for (const p of [0, 1] as const) steps.push(w.roads.includes(p + 1) ? Math.floor(100000 / roadPercent(w, p)) : 1000);
+  const least = Math.min(...steps);
+  return least < 1000 ? { ...grid, least, cost: t => steps[w.roads[t]!]! } : grid;
+}
 /** Straight 8-connected run of tiles. Diagonal steps still seal, because units never cut corners. */
 export function lineTiles(x0: number, y0: number, x1: number, y1: number): [number, number][] {
   const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)), out: [number, number][] = [];
@@ -39,8 +44,12 @@ export function* units(w: World, owner?: PlayerId): Generator<Unit> { for (const
 export function* buildings(w: World, owner?: PlayerId): Generator<Building> { for (const e of w.entities.values()) if (e.kind === 'building' && (owner === undefined || e.owner === owner)) yield e; }
 export function* nodes(w: World): Generator<ResourceNode> { for (const e of w.entities.values()) if (e.kind === 'node') yield e; }
 
-function occupy(w: World, e: Building | ResourceNode, value: number): void {
-  const grid = e.type === 'farm' ? w.fields : w.occupancy;
+/** People walk over these, so they live in `fields` instead of `occupancy`. */
+export const isFlat = (t: BuildingType | NodeType): boolean => t === 'farm' || t === 'road';
+/** Nothing to break: a road becomes part of the ground. */
+export const canAttack = (e: Entity): boolean => e.kind === 'unit' || (e.kind === 'building' && e.type !== 'road');
+export function occupy(w: World, e: Building | ResourceNode, value: number): void {
+  const grid = isFlat(e.type) ? w.fields : w.occupancy;
   for (let j = 0; j < e.size; j++) for (let i = 0; i < e.size; i++) grid[(e.ty + j) * N + e.tx + i] = value;
 }
 export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y: number): Unit {
@@ -50,7 +59,10 @@ export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y:
 export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {
   const d = BUILDINGS[type];
   const b: Building = { kind: 'building', id: w.nextId++, owner, type, tx, ty, size: d.size, hp: Math.floor(maxHp(w, { type, owner }) / (complete ? 1 : 10)), built: complete ? d.buildTicks : 0, complete, queue: [], rally: null, cooldown: 0, seenBy: 1 << owner };
-  w.entities.set(b.id, b); occupy(w, b, b.id); return b;
+  w.entities.set(b.id, b); occupy(w, b, b.id);
+  // Walls and gates stand across a road. Anything else is built over it.
+  if (type !== 'wall' && type !== 'gate' && type !== 'road') for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) w.roads[(ty + j) * N + tx + i] = 0;
+  return b;
 }
 /**
  * Moves units standing where `b` was just placed to the closest free tile beside it, since
@@ -58,7 +70,7 @@ export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: n
  * mean slipping between two diagonal wall pieces.
  */
 export function clearFootprint(w: World, b: Building): void {
-  if (b.type === 'farm' || b.size < 2) return;
+  if (isFlat(b.type) || b.size < 2) return;
   const lo = -1, hi = b.size;
   for (const u of units(w)) {
     if (w.occupancy[tileOf(u.y) * N + tileOf(u.x)] !== b.id) continue;
@@ -90,15 +102,21 @@ export function population(w: World, p: PlayerId): { used: number; queued: numbe
   }
   return { used, queued, cap: Math.min(cap, POP_LIMIT) };
 }
-/** Water, fords and banks stay clear so nobody can wall off a crossing. */
+/** A finished road site turns into ground. */
+export function layRoad(w: World, b: Building): void { removeEntity(w, b); w.roads[b.ty * N + b.tx] = b.owner + 1; }
+/** Water, fords and banks stay clear so nobody can wall off a crossing. Roads may use fords and run under your own gates. */
 export function canPlace(w: World, type: BuildingType, tx: number, ty: number, p: PlayerId, margin = 0): boolean {
   const s = BUILDINGS[type].size;
   if (type === 'gate' && inMap(tx, ty)) { const on = w.entities.get(w.occupancy[ty * N + tx]!); if (on?.kind === 'building' && on.type === 'wall' && on.owner === p) return true; }
+  if (type === 'road') {
+    const t = ty * N + tx; if (tx < 1 || ty < 1 || tx >= N - 1 || ty >= N - 1) return false;
+    return !isBlocked(w, t, p) && w.fields[t] === 0 && w.roads[t] === 0 && (w.players[p].ai !== null || w.players[p].vis[t] !== Vis.Hidden);
+  }
   for (let y = ty - margin; y < ty + s + margin; y++) for (let x = tx - margin; x < tx + s + margin; x++) {
     if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return false;
     const t = y * N + x;
     if (w.terrain[t] !== Terrain.Grass || w.occupancy[t] !== 0 || w.fields[t] !== 0) return false;
-    if (!w.players[p].ai && w.players[p].vis[t] === Vis.Hidden) return false;
+    if (w.players[p].ai ? w.roads[t] !== 0 : w.players[p].vis[t] === Vis.Hidden) return false;
   }
   return true;
 }

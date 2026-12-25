@@ -50,7 +50,7 @@ export function hashWorld(w: World): number {
       case 'attack': add(o.target); order(o.resume);
     }
   };
-  for (let i = 0; i < w.terrain.length; i++) add(w.terrain[i]!);
+  for (let i = 0; i < w.terrain.length; i++) add(w.terrain[i]! + w.roads[i]! * 4);
   add(w.tick); add(w.truceUntil); add(w.maxEra); add(w.rng); add(w.nextId); add(w.winner ?? -1);
   for (const p of w.players) {
     for (const r of RESOURCES) add(p.stock[r]);

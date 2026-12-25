@@ -1,6 +1,6 @@
 import { BUILDINGS, NODES } from '../data';
 import { ONE, type Building, type Unit, type World } from '../types';
-import { buildings, centerX, centerY, distanceTo, getBuilding } from '../world';
+import { buildings, centerX, centerY, distanceTo, getBuilding, layRoad } from '../world';
 import { maxHp } from '../upgrades';
 import { farmFor, nearestNode, nearestSource } from './gathering';
 import { face, travel } from './movement';
@@ -19,7 +19,7 @@ export function construct(w: World, u: Unit, o: { target: number }): void {
   // Health grows with progress; the first tenth was granted when the site was placed.
   const gain = Math.floor((full * 9 * (b.built + 1)) / (10 * d.buildTicks)) - Math.floor((full * 9 * b.built) / (10 * d.buildTicks));
   b.built++; b.hp = Math.min(full, b.hp + gain);
-  if (b.built >= d.buildTicks) { b.complete = true; w.events.push({ type: 'built', owner: b.owner, building: b.type }); nextJob(w, u, b); }
+  if (b.built >= d.buildTicks) { b.complete = true; if (b.type === 'road') layRoad(w, b); w.events.push({ type: 'built', owner: b.owner, building: b.type }); nextJob(w, u, b); }
 }
 /** Finish other nearby sites, then start gathering whatever the new building is for. */
 function nextJob(w: World, u: Unit, done: Building): void {

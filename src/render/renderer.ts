@@ -1,14 +1,15 @@
 import type { Loop } from '../client/loop';
-import type { ClientState } from '../client/state';
+import { isRun, type ClientState } from '../client/state';
 import { BUILDINGS, UNITS } from '../sim/data';
 import { MAP_SIZE as N, ONE, Vis, type Building, type BuildingType, type Entity, type SimEvent, type Unit, type UnitType } from '../sim/types';
-import { badgesOf, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
-import { canPlace, centerX, centerY, lineTiles } from '../sim/world';
+import { badgesOf, hasTech, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
+import { canPlace, centerX, centerY, isFlat, lineTiles } from '../sim/world';
 import { HX, HY, iso, type Camera, type Pt } from './camera';
 import { drawDebugWorld } from './debug';
 import { Fog } from './fog';
 import { Pen, type Ctx } from './pen';
 import { drawUnit } from './people';
+import { drawRoads } from './roads';
 import { buildingSprite, nodeSprite, TEAMS, type Sprite } from './sprites';
 import { paintGround, type Ground } from './terrain';
 
@@ -29,9 +30,10 @@ export class Renderer {
   reset(): void { this.effects = []; this.hurt.clear(); this.ground = paintGround(this.loop.sim.world); }
   mark(x: number, y: number, color: string): void { this.effects.push({ kind: 'order', x, y, size: 0, color, age: 0, life: 0.6 }); }
   position = (u: Unit): Pt => { const q = this.loop.previous.get(u.id), a = this.loop.alpha; return q ? [(q.x + (u.x - q.x) * a) / ONE, (q.y + (u.y - q.y) * a) / ONE] : [u.x / ONE, u.y / ONE]; };
+  /** What the viewer has seen of the map, or null when nothing is hidden. */
+  sight(): Uint8Array | null { return this.client.debug || this.client.mode === 'edit' ? null : this.loop.sim.world.players[this.client.me].vis; }
   visible(e: Entity): boolean {
-    const w = this.loop.sim.world, me = this.client.me; if (this.client.debug || this.client.mode === 'edit') return true;
-    const vis = w.players[me].vis;
+    const me = this.client.me, vis = this.sight(); if (!vis) return true;
     if (e.kind === 'unit') return e.owner === me || vis[Math.floor(e.y / ONE) * N + Math.floor(e.x / ONE)] === Vis.Visible;
     return e.kind === 'building' ? (e.seenBy & (1 << me)) !== 0 : vis[e.ty * N + e.tx] !== Vis.Hidden;
   }
@@ -46,8 +48,9 @@ export class Renderer {
     this.ground.water.forEach((t, i) => { const k = Math.sin(now / 700 + i * 1.7); if (k <= 0 || i % 2) return; const q = iso((t % N) + 0.5 + ((i * 7) % 5) / 10 - 0.2, Math.floor(t / N) + 0.5); if (on(q)) p.line([[q[0] - 6 * k, q[1]], [q[0] + 7 * k, q[1]]], `rgba(235,250,255,${k * 0.6})`, 1.6); });
     for (const [t, kind] of c.stroke) p.tile(t % N, Math.floor(t / N), 1, 1, ['#86ae5f', '#3f7fae', '#a9c4b4'][kind]!);
 
+    drawRoads(p, w.roads, [hasTech(w, 0, 'pavedRoads'), hasTech(w, 1, 'pavedRoads')], this.sight(), on);
     const drawn: [number, Entity][] = [], sel = new Set(c.selection);
-    for (const e of w.entities.values()) if (on(iso(centerX(e) / ONE, centerY(e) / ONE)) && this.visible(e)) { if (e.kind === 'unit') { const [x, y] = this.position(e); drawn.push([x + y, e]); } else drawn.push([e.type === 'farm' ? -1 : e.tx + e.ty + e.size, e]); }
+    for (const e of w.entities.values()) if (on(iso(centerX(e) / ONE, centerY(e) / ONE)) && this.visible(e)) { if (e.kind === 'unit') { const [x, y] = this.position(e); drawn.push([x + y, e]); } else drawn.push([isFlat(e.type) ? -1 : e.tx + e.ty + e.size, e]); }
     for (const f of this.effects) if (f.kind === 'rubble') { g.globalAlpha = Math.min(1, (f.life - f.age) / 3); for (let i = 0; i < f.size * 6; i++) { const d = f.size * 0.42 * ((i % 5) / 5), q = iso(f.x + Math.cos(i * 2.4) * d, f.y + Math.sin(i * 2.4) * d); p.dot(q[0], q[1], 5 + (i % 4) * 2, i % 3 ? '#78706a' : '#a39a90', 4 + (i % 4)); } g.globalAlpha = 1; }
     drawn.sort((a, q) => a[0] - q[0] || a[1].id - q[1].id);
     for (const [k, e] of drawn) if (k < 0 && e.kind === 'building') this.building(e, now);
@@ -71,12 +74,12 @@ export class Renderer {
     }
 
     if (!c.debug && c.mode !== 'edit') { g.save(); g.transform(HX, HY, -HX, HY, 0, 0); g.drawImage(this.fog.canvas, 0, 0); g.restore(); g.lineWidth = 5; p.poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, '#161b2d'); }
-    for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 58 : 46), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
+    for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 58 : 46), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, road: 16, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
     for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / BUILDINGS[e.type].buildTicks, '#8fb4f5'); }
     const s0 = w.entities.get(c.selection[0] ?? -1);
     if (s0?.kind === 'building' && s0.owner === c.me && s0.rally) { const q = iso(s0.rally.x + 0.5, s0.rally.y + 0.5); g.setLineDash([6, 5]); p.line([iso(centerX(s0) / ONE, centerY(s0) / ONE), q], '#ffffffb0', 1.5); g.setLineDash([]); p.banner(s0.rally.x + 0.5, s0.rally.y + 0.5, 0, 32, TEAMS[c.me].base, TEAMS[c.me].light, TEAMS[c.me].square); }
     if (c.placing && c.pointer.inside) {
-      const at = this.ghost(), type = c.placing, d = BUILDINGS[type], tiles = type === 'wall' && c.wallFrom ? lineTiles(c.wallFrom[0], c.wallFrom[1], at[0], at[1]) : [at], art = buildingSprite(type, c.me, tierOf(w, type, c.me));
+      const at = this.ghost(), type = c.placing, d = BUILDINGS[type], tiles = isRun(type) && c.wallFrom ? lineTiles(c.wallFrom[0], c.wallFrom[1], at[0], at[1]) : [at], art = buildingSprite(type, c.me, tierOf(w, type, c.me));
       g.lineWidth = 2; for (const [x, y] of tiles) { const ok = canPlace(w, type, x, y, c.me); p.tile(x, y, d.size, d.size, ok ? '#8fb4f566' : '#ff514877', ok ? '#ffffff' : '#ff9d8a'); }
       g.globalAlpha = 0.65; for (const [x, y] of [...tiles].sort((a, q) => a[0] + a[1] - q[0] - q[1])) this.blit(art, iso(x, y), 1); g.globalAlpha = 1;
     }

@@ -6,20 +6,9 @@ import { DEFAULT_RULES, exportScenario, MAX_UNITS, parseScenario, scenarioProble
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
 import { maxHp, roomIn, strike, unitArmor } from '../src/sim/upgrades';
-import { MAP_SIZE, ONE, type Building, type PlayerId, type Projectile, type World } from '../src/sim/types';
+import { MAP_SIZE, ONE, type Projectile, type World } from '../src/sim/types';
 import { addBuilding, addUnit, buildings, clearFootprint, nodes, population, removeEntity, tileOf } from '../src/sim/world';
-
-const run = (s: Sim, n: number): void => { for (let i = 0; i < n; i++) s.tick(); };
-const townCenter = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b => b.type === 'townCenter')!;
-
-/** All grass, two Town Centers, nothing else, and the whole map explored. */
-function field(startEra: 1 | 2 | 3 = 1): Sim {
-  const s = new Sim({ seed: 7, ai: [false, false], startEra }), w = s.world;
-  for (const e of [...w.entities.values()]) if (e.kind !== 'building') removeEntity(w, e);
-  w.terrain.fill(0);
-  for (const p of w.players) { p.vis.fill(1); p.stock = { food: 1000, wood: 1000, gold: 1000, stone: 1000 }; }
-  return s;
-}
+import { field, run, townCenter } from './helpers';
 
 describe('combat', () => {
   it('nothing loses health during prep time, whatever deals the damage', () => {

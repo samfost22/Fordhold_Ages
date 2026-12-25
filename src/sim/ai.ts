@@ -1,11 +1,11 @@
 import type { Command } from './commands';
-import { AI_LEVELS, BUILDINGS, TECHS, UNITS } from './data';
+import { AI_LEVELS, BUILDINGS, SIDES, TECHS, UNITS } from './data';
 import { randInt } from './math';
 import { findPath } from './pathfind';
 import { nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
 import { canTrain, techsAt } from './upgrades';
 import { MAP_SIZE as N, ONE, RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
-import { buildings, canAfford, canAttack, canPlace, centerX, centerY, distanceTo, pathGrid, population, tileOf, units } from './world';
+import { buildings, canAfford, canAttack, canPlace, centerX, centerY, distanceTo, inForest, isBlocked, pathGrid, population, tileOf, units } from './world';
 
 /**
  * Scripted opponent. It plays through the same Command type as a person and gets no bonus income.
@@ -13,7 +13,7 @@ import { buildings, canAfford, canAttack, canPlace, centerX, centerY, distanceTo
  */
 export function think(w: World, me: PlayerId): Command[] {
   const p = w.players[me], ai = p.ai, out: Command[] = []; if (!ai) return out;
-  const AI = AI_LEVELS[ai.difficulty];
+  const AI = AI_LEVELS[ai.difficulty], habit = SIDES[p.side];
   const mine = [...units(w, me)], vills = mine.filter(u => u.type === 'villager'), army = mine.filter(u => u.type !== 'villager');
   const bs = [...buildings(w, me)], tc = bs.find(b => b.type === 'townCenter'); if (!tc) return out;
   const hx = tileOf(centerX(tc)), hy = tileOf(centerY(tc)), pop = population(w, me);
@@ -41,7 +41,7 @@ export function think(w: World, me: PlayerId): Command[] {
 
   const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? TECHS[next].cost : {};
   // Economy: send idle hands to whichever resource is furthest below its share.
-  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && p.stock.stone < 60) || (p.level > 1 && count('tower') < 3 && p.stock.stone < 100) || (p.level > 1 && p.stock.stone < 40) || p.stock.stone < (nextCost.stone ?? 0);
+  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && p.stock.stone < 60) || (p.level > 1 && count('tower') < 3 && p.stock.stone < 100) || (habit.roads && p.level > 1 && p.stock.stone < 40) || p.stock.stone < (nextCost.stone ?? 0);
   const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 2 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
   const load: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const u of vills) if (u.order && (u.order.kind === 'gather' || u.order.kind === 'return')) load[u.order.resource]++;
@@ -54,6 +54,7 @@ export function think(w: World, me: PlayerId): Command[] {
   if (vills.length && (!berries || berries.amount < 80 || vills.length > 13) && count('farm') < (p.stock.wood > 300 && p.stock.food < 300 ? 8 : 5)) place('farm', hx, hy, 4, 1);
   if (count('barracks') === 0 && vills.length >= 7) place('barracks', hx, hy, 6, 2);
   else if (count('barracks') === 1 && army.length > 5) place('barracks', hx, hy, 6, 2);
+  else if (count('barracks') === 2 && p.stock.food > 500 && p.stock.gold > 500) place('barracks', hx, hy, 6, 2);
   for (const [t, r] of [['lumberCamp', 'wood'], ['miningCamp', 'gold'], ['mill', 'food'], ['miningCamp', 'stone']] as const) {
     const u = vills.find(v => v.state === 'gathering' && v.order?.kind === 'gather' && v.order.resource === r); if (!u || count(t) >= 3) continue;
     const d = nearestDropOff(w, u, r); if (d && distanceTo(u.x, u.y, d) > 5 * ONE) place(t, tileOf(u.x), tileOf(u.y), 2, 1);
@@ -70,14 +71,14 @@ export function think(w: World, me: PlayerId): Command[] {
   if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower', 'townCenter'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
   if (army.length < AI.army && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
     const have = (t: UnitType): number => army.filter(u => u.type === t).length;
-    const wants: [UnitType, number][] = [['militia', p.level > 2 && p.stock.gold > 60 ? 1 : 4], ['slinger', 3], ['rider', 3], ['hastatus', 4], ['princeps', 3], ['triarius', 2], ['ram', have('ram') < 2 ? 2 : 0]];
+    const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && p.stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 ? 2 : 0] as [UnitType, number]];
     const open = wants.filter(([t]) => canTrain(w, me, t)); let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
     const unit = open.find(([, k]) => (roll -= k) < 0)![0];
     if (pop.used + pop.queued < pop.cap && afford(UNITS[unit].cost)) { spend(UNITS[unit].cost); out.push({ player: me, type: 'train', building: b.id, unit }); }
   }
   // A road toward the enemy, a stretch at a time. It brings soldiers forward and keeps them fed.
   const foe = [...buildings(w, me === 0 ? 1 : 0)].find(b => b.type === 'townCenter');
-  if (foe && p.level > 1 && !saving && !roadwork.length && w.tick % 400 < 20 && spent.wood >= 60 && spent.stone >= 20) {
+  if (habit.roads && foe && p.level > 1 && !saving && !roadwork.length && w.tick % 400 < 20 && spent.wood >= 60 && spent.stone >= 20) {
     const way = findPath(pathGrid(w, me), (tc.ty + 4) * N + tc.tx + 2, { x: foe.tx, y: foe.ty, size: foe.size }).path;
     const tiles = way.slice(0, Math.min(Math.floor(way.length * 0.6), 16 + ai.waves * 8)).filter(t => !w.roads[t]).slice(0, 10).map((t): [number, number] => [t % N, Math.floor(t / N)]);
     const u = tiles.length ? builders(tiles[0]![0], tiles[0]![1], 1)[0] : undefined; if (u) { claimed.add(u.id); out.push({ player: me, type: 'road', units: [u.id], tiles }); }
@@ -90,22 +91,46 @@ export function think(w: World, me: PlayerId): Command[] {
     const want = (u: Unit): boolean => !near(u, 2, blades) && ((near(u, 7, shooters) && !near(u, 2, shooters)) || forts.some(b => distanceTo(u.x, u.y, b) < BUILDINGS[b.type].range));
     for (const shield of [true, false]) { const ids = line.filter(u => u.shield !== shield && want(u) === shield).map(u => u.id); if (ids.length) out.push({ player: me, type: 'stance', units: ids, shield }); }
   }
+  // Hill people fall back to the nearest trees when caught in the open by a larger force.
+  if (habit.woods) {
+    const foes = [...units(w, me === 0 ? 1 : 0)].filter(u => u.type !== 'villager');
+    const caught = army.filter(u => u.type !== 'ram' && u.order?.kind === 'attack' && dist2(u, hx, hy) > 196 && !inForest(w, tileOf(u.x), tileOf(u.y)) && 2 * foes.filter(f => dist2(f, tileOf(u.x), tileOf(u.y)) < 49).length > 3 * army.filter(f => dist2(f, tileOf(u.x), tileOf(u.y)) < 49).length);
+    const trees = caught[0] ? wood(tileOf(caught[0].x), tileOf(caught[0].y), 0, 8) : null; if (trees) { out.push({ player: me, type: 'move', units: caught.map(u => u.id), x: trees[0], y: trees[1], aggressive: false }); return out; }
+  }
   const free = army.filter(u => !u.order), ids = free.map(u => u.id);
   if (ai.alarm && w.tick - ai.alarm.tick < 100) { if (ids.length) out.push({ player: me, type: 'move', units: ids, x: tileOf(ai.alarm.x), y: tileOf(ai.alarm.y), aggressive: true }); return out; }
   // Raids stop growing short of the army cap. A size the army can never reach would end the raids for good.
   const raidSize = Math.min(AI.army - 6, AI.waveSize + ai.waves * AI.waveGrowth);
   // An army marches on its stores: wait for two minutes of food, but never more than a minute late.
   const stores = p.stock.food >= free.length * 8 || w.tick > ai.nextWave + 60 * 20;
+  const target = [...buildings(w, me === 0 ? 1 : 0)].filter(canAttack).sort((a, b) => value(a) - value(b) || a.id - b.id)[0];
+  const strike = (us: number[]): void => { if (target && us.length) out.push({ player: me, type: 'move', units: us, x: target.tx, y: target.ty, aggressive: true }); };
+  if (ai.staging) {
+    const { x, y, until } = ai.staging, there = free.filter(u => dist2(u, x, y) < 64);
+    const coming = army.filter(u => u.order && (u.order.kind === 'move' ? near2(u.order.x - x, u.order.y - y) : u.order.kind === 'attack' && u.order.resume?.kind === 'move' && near2(u.order.resume.x - x, u.order.resume.y - y)));
+    if (coming.length && there.length < 4 * coming.length && w.tick < until) return out;
+    ai.staging = null; strike(there.map(u => u.id)); return out;
+  }
   if (w.tick >= ai.nextWave && free.length >= raidSize && stores) {
-    const foes = [...buildings(w, me === 0 ? 1 : 0)].filter(canAttack).sort((a, b) => value(a) - value(b) || a.id - b.id), t = foes[0];
-    if (t) { out.push({ player: me, type: 'move', units: ids, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
+    const t = target, trees = t && habit.woods ? wood(t.tx, t.ty, 12, 20) : null;
+    if (t && trees) { ai.staging = { x: trees[0], y: trees[1], until: w.tick + 60 * 20 }; out.push({ player: me, type: 'move', units: ids, x: trees[0], y: trees[1], aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
+    else if (t) { out.push({ player: me, type: 'move', units: ids, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
     return out;
   }
-  const gx = hx + Math.trunc((32 - hx) * 0.4), gy = hy + Math.trunc((32 - hy) * 0.4);
+  const mx = hx + Math.trunc((32 - hx) * 0.4), my = hy + Math.trunc((32 - hy) * 0.4), sweep = w.tick % 120 < 20, [gx, gy] = (sweep && habit.woods ? wood(mx, my, 0, 9) : null) ?? [mx, my];
   const strays = free.filter(u => dist2(u, gx, gy) > 36).map(u => u.id);
-  if (strays.length && w.tick % 120 < 20) out.push({ player: me, type: 'move', units: strays, x: gx, y: gy, aggressive: true });
+  if (strays.length && sweep) out.push({ player: me, type: 'move', units: strays, x: gx, y: gy, aggressive: true });
   return out;
 
+  /** Open tile among trees closest to (x, y), at most `hi` tiles away. With `lo` it is also that far off, and on the near side. */
+  function wood(x: number, y: number, lo: number, hi: number): [number, number] | null {
+    const far = (x - hx) * (x - hx) + (y - hy) * (y - hy); let best: [number, number] | null = null, bd = hi * hi + 1;
+    for (let j = Math.max(1, y - hi); j < Math.min(N - 1, y + hi + 1); j++) for (let i = Math.max(1, x - hi); i < Math.min(N - 1, x + hi + 1); i++) {
+      const d = (i - x) * (i - x) + (j - y) * (j - y); if (d < bd && d >= lo * lo && (!lo || (i - hx) * (i - hx) + (j - hy) * (j - hy) < far) && !isBlocked(w, j * N + i, me) && inForest(w, i, j)) { bd = d; best = [i, j]; }
+    }
+    return best;
+  }
   function value(b: { type: BuildingType; tx: number; ty: number }): number { return (b.tx - hx) * (b.tx - hx) + (b.ty - hy) * (b.ty - hy) - (b.type === 'townCenter' ? 300 : 0); }
 }
+const near2 = (dx: number, dy: number): boolean => dx * dx + dy * dy < 64;
 const dist2 = (u: Unit, x: number, y: number): number => { const dx = tileOf(u.x) - x, dy = tileOf(u.y) - y; return dx * dx + dy * dy; };

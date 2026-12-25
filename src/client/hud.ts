@@ -1,8 +1,8 @@
 import { BUILDINGS, ERAS, FARM, MEAL_TICKS, NODES, TECHS, UNITS } from '../sim/data';
 import { RESOURCES, TICK_RATE, type BuildingType, type Cost, type ResourceKind, type UnitType } from '../sim/types';
-import { buildCost, buildingDamage, canTrain, isTech, maxHp, maxUnitHp, queueTicks, techsAt, tierOf, unitArmor, unitDamage } from '../sim/upgrades';
+import { buildCost, buildingDamage, canTrain, isTech, knows, maxHp, maxUnitHp, queueTicks, techsAt, tierOf, unitArmor, unitDamage } from '../sim/upgrades';
 import { inSupply } from '../sim/systems/supply';
-import { buildings, canAfford, inTruce, missing, population, units } from '../sim/world';
+import { buildings, canAfford, inCover, inTruce, missing, population, units } from '../sim/world';
 import { icon } from '../render/icons';
 import type { Loop } from './loop';
 import { Guide } from './guide';
@@ -69,7 +69,7 @@ export class Hud {
     if (f) {
       const hp = el('hp'), t = el('hpText');
       if (f.kind === 'node') { hp.style.width = `${(f.amount / NODES[f.type].amount) * 100}%`; t.textContent = `${f.amount} ${NODES[f.type].resource} left`; }
-      else { const max = f.kind === 'unit' ? maxUnitHp(w, f) : maxHp(w, f); hp.style.width = `${(f.hp / max) * 100}%`; t.textContent = f.kind === 'unit' ? `${Math.max(0, f.hp)} of ${max} health${f.type === 'villager' ? '' : `, ${f.type === 'ram' ? unitDamage(w, f, true) : unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor`}, ${f.shield ? 'shield wall, ' : ''}${f.state}${f.carry ? `, carrying ${f.carry.amount} ${f.carry.resource}` : ''}${f.owner !== c.me || inSupply(w, f) ? '' : f.hungry ? '. Hungry: 20% weaker and slower' : '. Out of supply: eats 1 food every 15 seconds'}` : f.complete ? `${f.hp} of ${max} health${buildingDamage(w, f) ? `, ${buildingDamage(w, f)} attack` : ''}${f.type === 'farm' && f.owner === c.me ? `, ${[...units(w, c.me)].filter(u => (u.order?.kind === 'gather' && u.order.target === f.id) || (u.order?.kind === 'return' && u.order.resume === f.id)).length} of ${FARM.workers} villagers farming` : ''}` : `Under construction, ${Math.floor((f.built / BUILDINGS[f.type].buildTicks) * 100)}%`; }
+      else { const max = f.kind === 'unit' ? maxUnitHp(w, f) : maxHp(w, f); hp.style.width = `${(f.hp / max) * 100}%`; t.textContent = f.kind === 'unit' ? `${Math.max(0, f.hp)} of ${max} health${f.type === 'villager' ? '' : `, ${f.type === 'ram' ? unitDamage(w, f, true) : unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor`}, ${f.shield ? 'shield wall, ' : ''}${inCover(w, f) ? 'stronger among trees, ' : ''}${f.state}${f.carry ? `, carrying ${f.carry.amount} ${f.carry.resource}` : ''}${f.owner !== c.me || inSupply(w, f) ? '' : f.hungry ? '. Hungry: 20% weaker and slower' : '. Out of supply: eats 1 food every 15 seconds'}` : f.complete ? `${f.hp} of ${max} health${buildingDamage(w, f) ? `, ${buildingDamage(w, f)} attack` : ''}${f.type === 'farm' && f.owner === c.me ? `, ${[...units(w, c.me)].filter(u => (u.order?.kind === 'gather' && u.order.target === f.id) || (u.order?.kind === 'return' && u.order.resume === f.id)).length} of ${FARM.workers} villagers farming` : ''}` : `Under construction, ${Math.floor((f.built / BUILDINGS[f.type].buildTicks) * 100)}%`; }
       const q = document.getElementById('qp'); if (q && f.kind === 'building' && f.queue[0]) q.textContent = !isTech(f.queue[0].type) && pop.used >= pop.cap && f.queue[0].progress >= queueTicks(w, c.me, f.queue[0].type) ? 'No room' : `${Math.floor((f.queue[0].progress / queueTicks(w, c.me, f.queue[0].type)) * 100)}%`;
     }
     el('card').childNodes.forEach((n, i) => { const a = this.actions[i], b = n as HTMLElement; if (!a) return; b.classList.toggle('dis', a.level > p.level || (!!a.cost && !canAfford(w, c.me, a.cost))); b.classList.toggle('act', a.active()); if (a.unit) b.classList.toggle('auto', a.active()); b.querySelectorAll<HTMLElement>('[data-r]').forEach(s => s.classList.toggle('no', p.stock[s.dataset['r'] as ResourceKind] < Number(s.dataset['v']))); });
@@ -98,7 +98,7 @@ export class Hud {
     if (f?.kind !== 'building' || f.owner !== c.me) return [];
     const out: Action[] = [];
     if (f.complete) {
-      for (const t of BUILDINGS[f.type].trains) if (UNITS[t].level <= Math.min(w.maxEra, era + 2)) out.push({ key: KEYS[out.length]!, name: UNITS[t].name, hint: `${UNITS[t].blurb} Right-click to auto-train.`, cost: UNITS[t].cost, level: UNITS[t].level, icon: icon(t, era), active: () => w.players[c.me].auto.units.includes(t), unit: t, run: () => c.send({ type: 'train', building: f.id, unit: t }) });
+      for (const t of BUILDINGS[f.type].trains) if (knows(w, c.me, t) && UNITS[t].level <= Math.min(w.maxEra, era + 2)) out.push({ key: KEYS[out.length]!, name: UNITS[t].name, hint: `${UNITS[t].blurb} Right-click to auto-train.`, cost: UNITS[t].cost, level: UNITS[t].level, icon: icon(t, era), active: () => w.players[c.me].auto.units.includes(t), unit: t, run: () => c.send({ type: 'train', building: f.id, unit: t }) });
       const busy = new Set([...buildings(w, c.me)].flatMap(b => b.queue.map(q => q.type)));
       for (const t of techsAt(w, c.me, f.type)) if (!busy.has(t)) out.push({ key: KEYS[out.length]!, name: TECHS[t].name, hint: TECHS[t].blurb, cost: TECHS[t].cost, level: TECHS[t].level, icon: icon(t, era), active: none, run: () => c.send({ type: 'research', building: f.id, tech: t }) });
     }

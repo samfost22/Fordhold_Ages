@@ -22,7 +22,7 @@ export function icon(t: UnitType | BuildingType | TechId | NodeType | 'shieldWal
     return c;
   }
   const c = document.createElement('canvas'); c.width = 80; c.height = 72; const g = c.getContext('2d')!;
-  if (t in UNITS) { const k = ({ ram: 1.35, rider: 1.35, triarius: 1.5, hastatus: 1.75, princeps: 1.75 } as Partial<Record<string, number>>)[t] ?? 2; g.translate(k < 1.4 ? 38 : k < 1.6 ? 30 : 36, 66); g.scale(k, k); drawUnit(new Pen(g), t as UnitType, TEAMS[owner], 0, 0, null, era); }
+  if (t in UNITS) { const k = ({ ram: 1.35, rider: 1.35, triarius: 1.5, hastatus: 1.75, princeps: 1.75, hillman: 1.7, javelineer: 1.8 } as Partial<Record<string, number>>)[t] ?? 2; g.translate(k < 1.4 ? 38 : k < 1.6 ? 30 : 36, 66); g.scale(k, k); drawUnit(new Pen(g), t as UnitType, TEAMS[owner], 0, 0, null, era); }
   else { const s = t in NODES ? nodeSprite(t as NodeType, 0) : buildingSprite(t as BuildingType, owner, era), [x, y, w, h] = s.bounds, k = Math.min(80 / w, 72 / h); g.drawImage(s.canvas, x, y, w, h, 40 - (w * k) / 2, 36 - (h * k) / 2, w * k, h * k); }
   return c;
 }

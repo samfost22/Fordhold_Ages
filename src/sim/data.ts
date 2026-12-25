@@ -1,9 +1,11 @@
-import type { BuildingType, Cost, Era, NodeType, ResourceKind, TechId, UnitType } from './types';
+import type { BuildingType, Cost, Era, NodeType, PlayerId, ResourceKind, SideId, TechId, UnitType } from './types';
 
 export interface UnitDef { name: string; hp: number; attack: number; vsBuilding: number; range: number; reload: number; speed: number; sight: number; cost: Cost; trainTicks: number; level: number; armor: number;
   /** Carries the large shield, so it can form a shield wall. */ heavy?: boolean;
   /** Damage of the javelins thrown once just before contact. */ volley?: number;
   /** Extra armor while not marching. */ brace?: number;
+  /** Only this side can train it. */ side?: SideId;
+  /** Percent more damage and extra armor among trees, where these fighters also feed themselves. */ forest?: { damage: number; armor: number };
   /** Damage in percent against particular units. */ versus?: Partial<Record<UnitType, number>>;
   blurb: string }
 export interface BuildingDef { name: string; size: number; hp: number; cost: Cost; buildTicks: number; pop: number; sight: number; accepts: readonly ResourceKind[]; trains: readonly UnitType[]; attack: number; range: number; level: number; blurb: string }
@@ -14,11 +16,25 @@ export const UNITS: Record<UnitType, UnitDef> = {
   militia: { name: 'Spear Militia', hp: 54, attack: 4, vsBuilding: 5, range: 0, reload: 22, speed: 108, sight: 7, cost: { food: 55, wood: 25 }, trainTicks: 250, level: 1, armor: 0, versus: { rider: 140 }, blurb: 'Citizens with spears. Costs no gold, so you can always raise more.' },
   slinger: { name: 'Slinger', hp: 36, attack: 7, vsBuilding: 2, range: 5 * 1024, reload: 30, speed: 110, sight: 8, cost: { food: 35, gold: 25 }, trainTicks: 270, level: 1, armor: 0, blurb: 'Fragile, but strikes from 5 tiles away.' },
   rider: { name: 'Light Rider', hp: 105, attack: 10, vsBuilding: 5, range: 0, reload: 24, speed: 176, sight: 9, cost: { food: 70, gold: 45 }, trainTicks: 340, level: 2, armor: 1, versus: { slinger: 160 }, blurb: 'Fast. Best for raids and for catching slingers.' },
-  hastatus: { name: 'Hastati', hp: 70, attack: 7, vsBuilding: 6, range: 0, reload: 22, speed: 106, sight: 7, cost: { food: 55, gold: 35 }, trainTicks: 270, level: 3, armor: 1, heavy: true, volley: 13, blurb: 'The first line. Throws javelins just before contact, then draws swords. Opens a fight.' },
-  princeps: { name: 'Principes', hp: 100, attack: 8, vsBuilding: 7, range: 0, reload: 22, speed: 100, sight: 7, cost: { food: 65, gold: 50 }, trainTicks: 320, level: 3, armor: 3, heavy: true, blurb: 'The second line. The best armor in melee, so it wins long fights.' },
-  triarius: { name: 'Triarii', hp: 100, attack: 9, vsBuilding: 5, range: 0, reload: 26, speed: 88, sight: 7, cost: { food: 80, gold: 60 }, trainTicks: 380, level: 3, armor: 2, heavy: true, brace: 2, versus: { rider: 220 }, blurb: 'The last line. Long spears beat riders, and the armor counts double while holding ground.' },
+  hastatus: { name: 'Hastati', hp: 70, attack: 7, vsBuilding: 6, range: 0, reload: 22, speed: 106, sight: 7, cost: { food: 55, gold: 35 }, trainTicks: 270, level: 3, armor: 1, side: 'rome', heavy: true, volley: 13, blurb: 'The first line. Throws javelins just before contact, then draws swords. Opens a fight.' },
+  princeps: { name: 'Principes', hp: 100, attack: 8, vsBuilding: 7, range: 0, reload: 22, speed: 100, sight: 7, cost: { food: 65, gold: 50 }, trainTicks: 320, level: 3, armor: 3, side: 'rome', heavy: true, blurb: 'The second line. The best armor in melee, so it wins long fights.' },
+  triarius: { name: 'Triarii', hp: 100, attack: 9, vsBuilding: 5, range: 0, reload: 26, speed: 88, sight: 7, cost: { food: 80, gold: 60 }, trainTicks: 380, level: 3, armor: 2, side: 'rome', heavy: true, brace: 2, versus: { rider: 220 }, blurb: 'The last line. Long spears beat riders, and the armor counts double while holding ground.' },
+  hillman: { name: 'Hill Fighter', hp: 80, attack: 8, vsBuilding: 6, range: 0, reload: 22, speed: 112, sight: 7, cost: { food: 60, gold: 35 }, trainTicks: 290, level: 2, armor: 1, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Quick and tough. Hits 25% harder with 1 more armor among trees.' },
+  javelineer: { name: 'Javelin Thrower', hp: 46, attack: 9, vsBuilding: 3, range: 4608, reload: 36, speed: 114, sight: 8, cost: { food: 45, gold: 25 }, trainTicks: 270, level: 2, armor: 0, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Strikes from 4 tiles away. Hits 25% harder with 1 more armor among trees.' },
   ram: { name: 'Ram', hp: 200, attack: 0, vsBuilding: 45, range: 0, reload: 46, speed: 66, sight: 6, cost: { wood: 150, gold: 60 }, trainTicks: 480, level: 3, armor: 4, blurb: 'Smashes walls, towers and halls. Cannot hit units.' },
 };
+/** `roads` and `woods` are habits of the computer: it lays a road toward its enemy, or gathers and strikes from the forest. */
+export interface SideDef { name: string; roads: boolean; woods: boolean; army: Partial<Record<UnitType, number>> }
+export const SIDES: Record<SideId, SideDef> = {
+  rome: { name: 'Rome', roads: true, woods: false, army: { militia: 4, slinger: 3, rider: 3, hastatus: 4, princeps: 3, triarius: 2 } },
+  italic: { name: 'The peoples of Italy', roads: false, woods: true, army: { militia: 3, slinger: 2, rider: 2, hillman: 5, javelineer: 4 } },
+};
+export const SIDE_OF: Record<PlayerId, SideId> = { 0: 'rome', 1: 'italic' };
+/** What a unit becomes when a map hands it to a side that cannot train it. */
+export const COUNTERPART: Partial<Record<UnitType, UnitType>> = { hastatus: 'javelineer', princeps: 'hillman', triarius: 'hillman', hillman: 'princeps', javelineer: 'hastatus' };
+export const unitFor = (t: UnitType, side: SideId): UnitType => (UNITS[t].side && UNITS[t].side !== side ? COUNTERPART[t] ?? 'militia' : t);
+/** This many trees within 2 tiles make a forest. */
+export const FOREST = 3;
 const ALL: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   townCenter: { name: 'Forum', size: 4, hp: 1200, cost: { wood: 400, stone: 200 }, buildTicks: 1600, pop: 10, sight: 10, accepts: ALL, trains: ['villager'], attack: 6, range: 6 * 1024, level: 1, blurb: 'Lose it and the game is over.' },
@@ -26,7 +42,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   mill: { name: 'Granary', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food. Feeds soldiers within 12 tiles, so build one near the front.' },
   lumberCamp: { name: 'Lumber Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['wood'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for wood.' },
   miningCamp: { name: 'Mining Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['gold', 'stone'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for gold and stone.' },
-  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
+  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'hillman', 'javelineer', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
   farm: { name: 'Field', size: 3, hp: 120, cost: { wood: 60 }, buildTicks: 160, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Endless food for 2 villagers. Plant it beside a Granary or the Forum.' },
   wall: { name: 'Fence', size: 1, hp: 180, cost: { wood: 2 }, buildTicks: 36, pop: 0, sight: 2, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drag to draw a line. Tufa walls turn it to stone.' },
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },

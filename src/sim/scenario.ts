@@ -1,4 +1,4 @@
-import { BUILDINGS, LAST_ERA, NODES, UNITS } from './data';
+import { BUILDINGS, LAST_ERA, NODES, SIDE_OF, unitFor, UNITS } from './data';
 import { emptyWorld, type WorldOptions } from './mapgen';
 import { findPath } from './pathfind';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
@@ -89,7 +89,7 @@ export function readScenario(raw: unknown): Parsed {
   const era = Math.min(LAST_ERA, version === 1 ? int(r['era'], 1, 3, 1) + 1 : int(r['era'], 1, 7, 1)) as Era;
   return { refused: null, scenario: {
     version: 3, name: typeof r['name'] === 'string' ? r['name'].slice(0, 40) : 'Scenario', difficulty: int(r['difficulty'], 0, 2, 1) as Difficulty, prepSeconds: int(r['prepSeconds'], 0, 1800, 0), era, maxEra: Math.max(era, int(r['maxEra'], 1, LAST_ERA, LAST_ERA)) as Era,
-    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, roads: [gaps(laid[0]), gaps(laid[1])], buildings: list(r['buildings'], placeable, MAX_BUILDINGS), units: list(people, UNITS, MAX_UNITS),
+    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, roads: [gaps(laid[0]), gaps(laid[1])], buildings: list(r['buildings'], placeable, MAX_BUILDINGS), units: list(people, UNITS, MAX_UNITS).map(([t, p, x, y]) => [unitFor(t, SIDE_OF[p]), p, x, y]),
   } };
 }
 /** `problems` for a scenario that has not been opened yet. */

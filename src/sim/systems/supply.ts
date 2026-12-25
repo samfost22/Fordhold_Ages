@@ -1,9 +1,10 @@
 import { MEAL_TICKS, SUPPLY } from '../data';
 import { MAP_SIZE as N, ONE, type PlayerId, type Unit, type World } from '../types';
-import { buildings, inMap, isBlocked } from '../world';
+import { buildings, inCover, inMap, isBlocked } from '../world';
 
 const tile = (u: Unit): number => Math.floor(u.y / ONE) * N + Math.floor(u.x / ONE);
-export const inSupply = (w: World, u: Unit): boolean => u.type === 'villager' || w.players[u.owner].supply[tile(u)] === 1;
+/** Fed for free: villagers anywhere, soldiers on supplied land, and hill people among trees. */
+export const inSupply = (w: World, u: Unit): boolean => u.type === 'villager' || w.players[u.owner].supply[tile(u)] === 1 || inCover(w, u);
 
 /**
  * Marks the land each side can feed soldiers on: around its depots, and along any road that starts there.

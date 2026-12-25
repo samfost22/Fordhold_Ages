@@ -1,5 +1,6 @@
 import { BUILDINGS, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
 import { HEADINGS } from './math';
+import { inCover } from './world';
 import { MAP_SIZE as N, ONE, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
@@ -11,7 +12,9 @@ export const isTech = (t: UnitType | TechId): t is TechId => t in TECHS;
 export const eraOf = (t: TechId): number => (/^era\d$/.test(t) ? Number(t[3]) : 0);
 export const queueCost = (t: UnitType | TechId): Cost => (isTech(t) ? TECHS[t].cost : UNITS[t].cost);
 export const queueTicks = (w: World, p: PlayerId, t: UnitType | TechId): number => (isTech(t) ? TECHS[t].ticks : t !== 'villager' && hasTech(w, p, 'pay') ? Math.floor((UNITS[t].trainTicks * 75) / 100) : UNITS[t].trainTicks);
-export const canTrain = (w: World, p: PlayerId, t: UnitType): boolean => w.players[p].level >= UNITS[t].level;
+/** Units a side has at all, whatever its era. */
+export const knows = (w: World, p: PlayerId, t: UnitType): boolean => UNITS[t].side === undefined || UNITS[t].side === w.players[p].side;
+export const canTrain = (w: World, p: PlayerId, t: UnitType): boolean => knows(w, p, t) && w.players[p].level >= UNITS[t].level;
 
 export function maxHp(w: World, b: { type: BuildingType; owner: PlayerId }): number {
   const base = BUILDINGS[b.type].hp, era = eraStep(w, b.owner);
@@ -49,7 +52,8 @@ export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): num
 const fed = (u: Unit, n: number): number => (u.hungry ? Math.max(1, Math.floor((n * HUNGRY_PERCENT) / 100)) : n);
 export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {
   const d = UNITS[u.type], base = vsBuilding ? d.vsBuilding : d.attack; if (base === 0) return 0;
-  return fed(u, base + (isSoldier(u) ? eraStep(w, u.owner) + 2 * count(w, u.owner, 'weapons1', 'weapons2') : 0));
+  const full = base + (isSoldier(u) ? eraStep(w, u.owner) + 2 * count(w, u.owner, 'weapons1', 'weapons2') : 0);
+  return fed(u, d.forest && inCover(w, u) ? Math.floor((full * (100 + d.forest.damage)) / 100) : full);
 }
 /** What one blow does to this target before its armor. */
 export function strike(w: World, u: Unit, t: Unit | Building): number {
@@ -57,7 +61,7 @@ export function strike(w: World, u: Unit, t: Unit | Building): number {
   return percent ? Math.floor((base * percent) / 100) : base;
 }
 export const volleyDamage = (w: World, u: Unit): number => { const v = UNITS[u.type].volley; return v ? v + 2 * count(w, u.owner, 'weapons1', 'weapons2') : 0; };
-export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u.path.length ? 0 : UNITS[u.type].brace ?? 0) + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2') : 0);
+export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u.path.length ? 0 : UNITS[u.type].brace ?? 0) + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2') : 0) + (UNITS[u.type].forest && inCover(w, u) ? UNITS[u.type].forest!.armor : 0);
 /** People a finished building has room for. */
 export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): number => BUILDINGS[b.type].pop + (b.type === 'house' && hasTech(w, b.owner, 'aqueduct') ? 2 : 0);
 /** Travel on a road compared with open ground, in percent. It depends on who laid the road, not on who walks it. */

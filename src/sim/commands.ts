@@ -3,7 +3,7 @@ import { clamp } from './math';
 import { farmFor, nearestSource } from './systems/gathering';
 import { setOrder } from './systems/orders';
 import { MAP_SIZE as N, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
-import { buildCost, queueCost, techsAt } from './upgrades';
+import { buildCost, knows, queueCost, techsAt } from './upgrades';
 import { addBuilding, blockedAt, canAfford, canAttack, canPlace, clearFootprint, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
 
 /** The only way anything outside the simulation may change it. Plain JSON, so a log of these is a replay. */
@@ -92,7 +92,7 @@ export function applyCommand(w: World, c: Command): void {
       if (first !== null) for (const u of us) setOrder(u, { kind: 'build', target: first });
       break;
     }
-    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit]) a.units.push(c.unit); break; }
+    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit] && knows(w, c.player, c.unit)) a.units.push(c.unit); break; }
     case 'autoRules': { const a = w.players[c.player].auto; a.villagers = clamp(Math.floor(c.villagers), 0, POP_LIMIT); a.saving = c.saving; break; }
     case 'research': {
       const b = site(c.building), d = TECHS[c.tech];
@@ -106,7 +106,7 @@ export function applyCommand(w: World, c: Command): void {
     }
     case 'train': {
       const b = site(c.building), d = UNITS[c.unit];
-      if (!b || !b.complete || !BUILDINGS[b.type].trains.includes(c.unit)) return;
+      if (!b || !b.complete || !BUILDINGS[b.type].trains.includes(c.unit) || !knows(w, c.player, c.unit)) return;
       if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
       if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);

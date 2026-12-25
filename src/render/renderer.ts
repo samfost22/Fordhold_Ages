@@ -5,7 +5,7 @@ import { MAP_SIZE as N, ONE, Vis, type Building, type BuildingType, type Entity,
 import { badgesOf, hasTech, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
 import { HEADINGS } from '../sim/math';
 import { inSupply } from '../sim/systems/supply';
-import { canPlace, centerX, centerY, isFlat, lineTiles } from '../sim/world';
+import { canPlace, centerX, centerY, inCover, isFlat, lineTiles } from '../sim/world';
 import { HX, HY, iso, type Camera, type Pt } from './camera';
 import { drawDebugWorld } from './debug';
 import { Fog } from './fog';
@@ -79,6 +79,7 @@ export class Renderer {
     if (!c.debug && c.mode !== 'edit') { g.save(); g.transform(HX, HY, -HX, HY, 0, 0); g.drawImage(this.fog.canvas, 0, 0); g.restore(); g.lineWidth = 5; p.poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, '#161b2d'); }
     for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 58 : 46), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, road: 16, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
     for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / BUILDINGS[e.type].buildTicks, '#8fb4f5'); }
+    for (const [, e] of drawn) if (e.kind === 'unit' && inCover(w, e)) { const q = iso(...this.position(e)); this.leaf(q[0] - 15, q[1] - 40); }
     if (c.mode === 'play') for (const [, e] of drawn) if (e.kind === 'unit' && e.owner === c.me && (e.hungry || !inSupply(w, e))) { const q = iso(...this.position(e)); this.loaf(q[0] + 15, q[1] - (BIG.has(e.type) ? 56 : 40), e.hungry); }
     const s0 = w.entities.get(c.selection[0] ?? -1);
     if (s0?.kind === 'building' && s0.owner === c.me && s0.rally) { const q = iso(s0.rally.x + 0.5, s0.rally.y + 0.5); g.setLineDash([6, 5]); p.line([iso(centerX(s0) / ONE, centerY(s0) / ONE), q], '#ffffffb0', 1.5); g.setLineDash([]); p.banner(s0.rally.x + 0.5, s0.rally.y + 0.5, 0, 32, TEAMS[c.me].base, TEAMS[c.me].light, TEAMS[c.me].square); }
@@ -120,6 +121,8 @@ export class Renderer {
     const [hx, hy] = HEADINGS[u.heading]!, [a, b] = iso(hx, hy), g = this.g, mid = Math.atan2(2 * b, a); g.strokeStyle = '#f0c14b'; g.lineWidth = 4;
     g.beginPath(); g.ellipse(q[0], q[1], 16, 8.5, 0, mid - 1.2, mid + 1.2); g.stroke(); g.lineWidth = 2;
   }
+  /** Leaf over a hill fighter who is stronger where he stands. */
+  private leaf(x: number, y: number): void { const p = this.pen; p.dot(x, y, 7.5, '#161b2dcc'); p.poly([[x - 4.6, y + 4], [x - 3.6, y - 2.4], [x + 1.4, y - 5], [x + 4.8, y - 4.8], [x + 4.4, y], [x + 1, y + 3.4]], '#8fdc5a'); p.line([[x - 5, y + 4.6], [x + 2.6, y - 2.8]], '#2c5e22', 1.3); }
   /** Bread over a soldier who eats from the stores. A red, bitten one means there is none left. */
   private loaf(x: number, y: number, hungry: boolean): void {
     const p = this.pen; p.dot(x, y, 8, hungry ? '#c8322b' : '#161b2dcc'); p.dot(x, y, 5.6, '#8a5a2b', 4.6); p.dot(x, y - 0.7, 5, '#d9a05b', 3.8);

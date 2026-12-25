@@ -7,13 +7,15 @@ export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export type Cost = Partial<Record<ResourceKind, number>>;
 
-export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'ram';
+export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
   | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads';
 export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
 export type PlayerId = 0 | 1;
+/** Who a player leads. A key into SIDES, so later chapters can add rivals. */
+export type SideId = 'rome' | 'italic';
 export type Difficulty = 0 | 1 | 2;
 export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -68,6 +70,7 @@ export interface PathGoal { x: number; y: number; size: number }
 export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'javelin' | 'stone'; age: number; life: number; tx: number; ty: number }
 
 export interface Player {
+  side: SideId;
   stock: Record<ResourceKind, number>;
   vis: Uint8Array;
   /** 1 where this side's soldiers are fed for free. Worked out once a second. */
@@ -77,7 +80,9 @@ export interface Player {
   techs: TechId[];
   /** Standing orders for the whole town: units to keep training, how many villagers to stop at, and whether soldiers wait for the next era's cost. */
   auto: { units: UnitType[]; villagers: number; saving: boolean };
-  ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null } | null;
+  ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null;
+    /** Wood where a raid gathers before it strikes, and when it stops waiting for stragglers. */
+    staging: { x: number; y: number; until: number } | null } | null;
   stats: { trained: number; lost: number; killed: number };
 }
 

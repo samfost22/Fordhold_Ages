@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { think } from '../src/sim/ai';
-import { AI_LEVELS, MEAL_TICKS, SUPPLY } from '../src/sim/data';
+import { MEAL_TICKS, SUPPLY } from '../src/sim/data';
 import { Sim } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { inSupply, updateSupply } from '../src/sim/systems/supply';
@@ -47,8 +47,8 @@ describe('the computer and supply', () => {
     return { s, raids: () => think(w, 1).some(c => c.type === 'move' && c.units.length === 20) };
   };
   it('waits for food before a raid, but not forever', () => { expect(ready(400).raids()).toBe(true); const { s, raids } = ready(10); expect(raids()).toBe(false); s.world.tick = 61 * 20; expect(raids()).toBe(true); });
-  it('lays a road toward the enemy that keeps its soldiers fed further out', () => {
-    const s = new Sim({ seed: 3, ai: [true, true], startEra: 2 }), w = s.world; let laid = false; for (let i = 0; i < 20 * 60 * 9 && !laid; i++) { s.tick(); laid = w.roads.filter(r => r === 1).length > 12 && w.roads.filter(r => r === 2).length > 12; }
-    expect(laid).toBe(true); expect(w.players.every(p => p.supply.reduce((a, b) => a + b, 0) > 500)).toBe(true); expect(AI_LEVELS.length).toBe(3);
+  it('as Rome, lays a road toward the enemy that keeps its soldiers fed further out', () => {
+    const s = new Sim({ seed: 3, ai: [true, true], startEra: 2 }), w = s.world; let laid = false; for (let i = 0; i < 20 * 60 * 9 && !laid; i++) { s.tick(); laid = w.roads.filter(r => r === 1).length > 12; }
+    expect(laid).toBe(true); updateSupply(w); const land = (): number => w.players[0].supply.reduce((a, b) => a + b, 0), wide = land(); expect(w.roads.includes(2)).toBe(false); w.roads.fill(0); updateSupply(w); expect(wide).toBeGreaterThan(land());
   }, 60000);
 });

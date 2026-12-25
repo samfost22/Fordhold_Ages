@@ -3,15 +3,17 @@ import type { Pen } from './pen';
 import { RESOURCE_COLOR, type Team } from './sprites';
 
 const BRONZE = '#c9923f', BRONZE_LIGHT = '#ecc675', IRON = '#d6dce2', WOOD = '#7b5a3c', SKIN = '#e3ae86', LEATHER = '#6d4f36';
-type Helmet = 'bare' | 'cap' | 'pot' | 'feathers' | 'crest';
-type Weapon = 'spear' | 'long' | 'sword' | 'sling' | 'lance';
-interface Look { helmet: Helmet; weapon: Weapon; shield: 'none' | 'small' | 'large'; plate?: boolean; javelins?: boolean }
+type Helmet = 'bare' | 'cap' | 'pot' | 'feathers' | 'plumes' | 'crest';
+type Weapon = 'spear' | 'long' | 'sword' | 'sling' | 'lance' | 'javelin';
+interface Look { helmet: Helmet; weapon: Weapon; shield: 'none' | 'small' | 'large'; plate?: boolean; discs?: boolean; javelins?: boolean }
 const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram'>, (era: number) => Look> = {
   militia: era => ({ helmet: era ? 'pot' : 'cap', weapon: 'spear', shield: 'small' }),
   slinger: () => ({ helmet: 'bare', weapon: 'sling', shield: 'none' }),
   rider: () => ({ helmet: 'pot', weapon: 'lance', shield: 'small' }),
   hastatus: () => ({ helmet: 'feathers', weapon: 'sword', shield: 'large', javelins: true }),
   princeps: () => ({ helmet: 'feathers', weapon: 'sword', shield: 'large', plate: true }),
+  hillman: () => ({ helmet: 'plumes', weapon: 'spear', shield: 'large', discs: true }),
+  javelineer: () => ({ helmet: 'bare', weapon: 'javelin', shield: 'none', javelins: true }),
   triarius: () => ({ helmet: 'crest', weapon: 'long', shield: 'large', plate: true }),
 };
 
@@ -26,6 +28,8 @@ export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: n
   const cloth = look ? t.base : '#e9dcc0', shade = look ? t.dark : '#b9a884';
   p.poly([[-5.6, -5.5], [5.6, -5.5], [4.6, -18], [-4.6, -18]], cloth); p.poly([[1, -5.5], [5.6, -5.5], [4.6, -18], [1, -18]], shade); p.line([[-5, -10], [5, -10]], look ? '#36271f' : t.base, look ? 1.8 : 2.8);
   if (look?.plate) { p.poly([[-3.2, -17], [3.4, -17], [3.4, -11], [-3.2, -11]], BRONZE); p.poly([[-3.2, -17], [0, -17], [0, -11], [-3.2, -11]], BRONZE_LIGHT); }
+  if (look?.discs || look?.weapon === 'javelin') p.line([[-5, -9.6], [5, -9.6]], BRONZE_LIGHT, 3.2);
+  if (look?.discs) for (const [x, y] of [[-1.6, -16], [2.2, -16], [0.3, -12.8]] as const) { p.dot(x, y, 2.1, '#8a5f12'); p.dot(x, y, 1.6, BRONZE_LIGHT); }
   p.dot(0, -22, 4.6, SKIN); p.dot(2.2, -22.4, 0.9, '#2a1c16');
   if (!look) {
     p.poly([[-4.8, -21], [-4.4, -26.6], [0, -28], [4, -26], [3, -24.4], [-2, -24]], '#4a3122');
@@ -38,6 +42,7 @@ export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: n
   if (look.weapon === 'spear') { p.line([[-9 + k * 8, -11], [17 + k * 8, -18]], WOOD, 2); p.poly([[17 + k * 8, -20.5], [24 + k * 8, -19.6], [17 + k * 8, -15.6]], era ? IRON : BRONZE); }
   if (look.weapon === 'long') { if (swing || walk) { p.line([[-14 + k * 8, -10], [25 + k * 8, -19]], WOOD, 2.4); p.poly([[25 + k * 8, -22], [34 + k * 8, -21], [25 + k * 8, -16.6]], IRON); } else { p.line([[8, 0], [10, -38]], WOOD, 2.4); p.poly([[7.4, -37], [10.4, -47], [12.8, -37]], IRON); } }
   if (look.weapon === 'sword') { const a = -1.1 + k * 1.7, x = 5 + Math.cos(a) * 13, y = -14 + Math.sin(a) * 13; p.line([[4, -14], [x, y]], '#eef2f6', 3); p.line([[4, -14], [5.5, -15]], LEATHER, 4); }
+  if (look.weapon === 'javelin') { const a = swing ? -9 + k * 22 : -6, y = swing ? -24 + k * 5 : -20; p.line([[3, -14], [a + 9, y + 1]], SKIN, 2.6); p.line([[a - 6, y + 2], [a + 18, y - 2]], WOOD, 1.8); p.poly([[a + 18, y - 4], [a + 24, y - 3], [a + 18, y]], IRON); }
   if (look.weapon === 'sling') {
     p.dot(-5, -9, 3.4, LEATHER, 4); const a = swing ? swing * 9 : 1.9, x = 5 + Math.cos(a) * (swing ? 11 : 9), y = -25 + Math.sin(a) * (swing ? 5 : 11) + (swing ? 0 : 6);
     p.line([[3, -14], [6, swing ? -25 : -17]], SKIN, 2.4); g.strokeStyle = '#efe0bd'; g.lineWidth = 1.3; g.beginPath(); g.moveTo(6, swing ? -25 : -17); g.lineTo(x, y); g.stroke(); p.dot(x, y, 2, '#d8d2c4');
@@ -56,6 +61,7 @@ function helmet(p: Pen, t: Team, kind: Helmet): void {
   const metal = kind === 'cap' ? '#8a6544' : BRONZE, light = kind === 'cap' ? '#a98058' : BRONZE_LIGHT;
   p.poly([[-5.4, -21], [5.4, -22.6], [4.6, -27], [0, -30], [-4.6, -27.4]], metal); p.poly([[-4.6, -23], [-0.5, -23.6], [-0.5, -29.6], [-4, -27]], light);
   if (kind === 'feathers') for (const [x, c] of [[-3, t.base], [0, '#2c2422'], [3, t.base]] as const) p.line([[x * 0.5, -29], [x, -38]], c, 2.2);
+  if (kind === 'plumes') for (const s of [-1, 1]) p.line([[s * 4.4, -25], [s * 6.4, -34], [s * 5.4, -39]], t.light, 2.4);
   if (kind === 'crest') { p.poly([[-9, -23], [-7, -31], [-1, -35], [5, -33], [1, -30], [-5, -27]], t.square ? '#f4ead2' : t.light); p.line([[-7, -31], [-1, -35], [5, -33]], t.base, 1.6); }
 }
 function horse(p: Pen, t: Team, walk: number): void {

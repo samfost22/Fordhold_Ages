@@ -1,7 +1,7 @@
 import type { Camera } from '../render/camera';
 import { icon } from '../render/icons';
 import type { Renderer } from '../render/renderer';
-import { BUILDINGS, NODES, UNITS } from '../sim/data';
+import { BUILDINGS, NODES, SIDE_OF, unitFor, UNITS } from '../sim/data';
 import { canPave, DEFAULT_RULES, exportScenario, fits, MAX_UNITS, problems, type Scenario, type ScenarioRules } from '../sim/scenario';
 import { Sim } from '../sim/sim';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type UnitType, type World } from '../sim/types';
@@ -78,7 +78,7 @@ export class Editor {
       if (t === 'townCenter') for (const b of [...buildings(w, owner)]) if (b.type === t) removeEntity(w, b);
       this.clear(x, y, BUILDINGS[t].size); addBuilding(w, t, owner, x, y, true); return;
     }
-    if (isUnit(t)) { const [x, y] = turn(at); if (this.unitAt(x, y)) return; if ([...units(w)].length >= MAX_UNITS) return say(this.c, `A scenario holds at most ${MAX_UNITS} people`); if (fits(w, x, y, 1, false) || (w.occupancy[y * N + x] === 0 && w.fields[y * N + x])) addUnit(w, t, owner, x * ONE + ONE / 2, y * ONE + ONE / 2); return; }
+    if (isUnit(t)) { const [x, y] = turn(at); if (this.unitAt(x, y)) return; if ([...units(w)].length >= MAX_UNITS) return say(this.c, `A scenario holds at most ${MAX_UNITS} people`); if (fits(w, x, y, 1, false) || (w.occupancy[y * N + x] === 0 && w.fields[y * N + x])) addUnit(w, unitFor(t, SIDE_OF[owner]), owner, x * ONE + ONE / 2, y * ONE + ONE / 2); return; }
     for (const p of this.area(at)) {
       const [x, y] = turn(p), i = y * N + x;
       if (t === 'erase') this.erase(x, y);
@@ -107,8 +107,8 @@ export class Editor {
   private pick(t: Tool): void { this.tool = t; this.c.stamp = null; document.querySelectorAll<HTMLElement>('#tools button').forEach(b => { b.classList.toggle('act', b.dataset['t'] === t); b.setAttribute('aria-pressed', String(b.dataset['t'] === t)); }); }
   private tools(): void {
     const box = el('tools'); box.textContent = '';
-    for (const [title, list] of GROUPS) { const h = document.createElement('h3'), row = document.createElement('div'); h.textContent = title; row.className = 'grid'; for (const [t, name] of list) { const b = document.createElement('button'); b.type = 'button'; b.dataset['t'] = t; if (SWATCH[t]) { const i = document.createElement('i'); i.style.background = SWATCH[t]!; b.append(i); } else b.append(icon(t as NodeType, 0, this.owner)); const s = document.createElement('span'); s.textContent = name; b.append(s); b.onclick = () => this.pick(t); row.append(b); } box.append(h, row); }
-    this.pick(this.tool);
+    for (const [title, list] of GROUPS) { const h = document.createElement('h3'), row = document.createElement('div'); h.textContent = title; row.className = 'grid'; for (const [t, name] of list) { if (isUnit(t) && unitFor(t, SIDE_OF[this.owner]) !== t) continue; const b = document.createElement('button'); b.type = 'button'; b.dataset['t'] = t; if (SWATCH[t]) { const i = document.createElement('i'); i.style.background = SWATCH[t]!; b.append(i); } else b.append(icon(t as NodeType, 0, this.owner)); const s = document.createElement('span'); s.textContent = name; b.append(s); b.onclick = () => this.pick(t); row.append(b); } box.append(h, row); }
+    this.pick(isUnit(this.tool) ? unitFor(this.tool, SIDE_OF[this.owner]) : this.tool);
   }
   private fill(): void {
     const r = this.rules; el<HTMLInputElement>('ename').value = r.name; el<HTMLSelectElement>('ediff').value = String(r.difficulty); el<HTMLSelectElement>('eera').value = String(r.era); el<HTMLSelectElement>('emax').value = String(r.maxEra);

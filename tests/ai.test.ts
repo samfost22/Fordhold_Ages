@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { think } from '../src/sim/ai';
 import { Sim } from '../src/sim/sim';
-import { ONE } from '../src/sim/types';
-import { addBuilding, addUnit, buildings } from '../src/sim/world';
+import { ONE, type Unit, type World } from '../src/sim/types';
+import { addBuilding, addNode, addUnit, buildings, inForest, removeEntity, tileOf, units } from '../src/sim/world';
+import { mid } from './helpers';
 
 describe('computer opponent', { timeout: 60000 }, () => {
   it('a long truce holds the first raid back', () => {
@@ -15,9 +16,28 @@ describe('computer opponent', { timeout: 60000 }, () => {
     for (let i = 0; i < 20 * 60 * 14 && !hit; i++) { s.tick(); hit = s.world.events.some(e => e.type === 'hit' && e.owner === 0); }
     expect([...buildings(s.world, 1)].some(b => b.type === 'barracks')).toBe(true); expect(hit).toBe(true);
   });
+  const armed = (seed: number, me: 0 | 1): { s: Sim; w: World } => {
+    const s = new Sim({ seed, ai: [me === 0, me === 1] }), w = s.world, tc = [...buildings(w, me)][0]!; w.truceUntil = 0; w.players[me].stock.food = 1000; w.players[me].ai!.nextWave = 0;
+    for (let i = 0; i < 20; i++) addUnit(w, 'militia', me, (tc.tx + (me ? -3 : 6)) * ONE, (tc.ty + (me ? 6 : -3)) * ONE); return { s, w };
+  };
   it('raids go for something that can be broken, not for an unfinished road', () => {
-    const s = new Sim({ seed: 7, ai: [false, true] }), w = s.world, tc = [...buildings(w, 1)][0]!, home = [...buildings(w, 0)][0]!; addBuilding(w, 'road', 0, 34, 28, false);
-    for (let i = 0; i < 20; i++) addUnit(w, 'militia', 1, (tc.tx - 3) * ONE, (tc.ty + 6) * ONE); w.players[1].stock.food = 1000; w.players[1].ai!.nextWave = 0;
-    expect(think(w, 1)).toContainEqual(expect.objectContaining({ type: 'move', x: home.tx, y: home.ty, aggressive: true }));
+    const { w } = armed(7, 0), foe = [...buildings(w, 1)][0]!; addBuilding(w, 'road', 1, 34, 28, false);
+    expect(think(w, 0)).toContainEqual(expect.objectContaining({ type: 'move', x: foe.tx, y: foe.ty, aggressive: true }));
+  });
+  it('the peoples of Italy gather in a wood on their side, then strike together', () => {
+    const { s, w } = armed(7, 1), foe = [...buildings(w, 0)][0]!, near = (u: Unit): boolean => (tileOf(u.x) - 26) ** 2 + (tileOf(u.y) - 38) ** 2 < 64; w.terrain.fill(0); for (const e of [...w.entities.values()]) if (e.kind === 'node') removeEntity(w, e);
+    for (const [x, y] of [[25, 37], [27, 37], [25, 39], [27, 39]] as const) addNode(w, 'tree', x, y);
+    s.tick(); while (!w.players[1].ai!.staging && w.tick < 40) s.tick(); const at = w.players[1].ai!.staging!; expect(inForest(w, at.x, at.y)).toBe(true); while (w.players[1].ai!.staging) s.tick();
+    const raid = [...units(w, 1)].filter(u => u.type === 'militia'); expect(raid.filter(near).length).toBeGreaterThanOrEqual(16); s.tick(); expect(raid.filter(u => u.order?.kind === 'move' && Math.abs(u.order.x - foe.tx) < 6).length).toBeGreaterThanOrEqual(16);
+  });
+  it('a raid breaks an undefended town on any map', () => {
+    for (const seed of [2, 7, 21]) { const { s, w } = armed(seed, 1); for (const u of [...units(w, 0)]) removeEntity(w, u); while (w.winner === null && w.tick < 20 * 60 * 6) s.tick(); expect(w.winner, `seed ${seed}`).toBe(1); }
+  }, 60000);
+  it('the peoples of Italy fall back to the trees when outnumbered in the open', () => {
+    const s = new Sim({ seed: 7, ai: [false, true] }), w = s.world; w.truceUntil = 0; for (const e of [...w.entities.values()]) if (e.kind === 'node' && Math.abs(e.tx - 24) < 12 && Math.abs(e.ty - 40) < 12) removeEntity(w, e);
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) addNode(w, 'tree', 29 + dx, 36 + dy);
+    const few = [0, 1].map(i => addUnit(w, 'hillman', 1, mid(24 + i), mid(40))), foes = [0, 1, 2, 3, 4].map(i => addUnit(w, 'militia', 0, mid(20), mid(38 + i))); few.forEach(u => (u.order = { kind: 'attack', target: foes[0]!.id, resume: null }));
+    const back = think(w, 1).find(c => c.type === 'move' && !c.aggressive)!; expect(back).toMatchObject({ units: few.map(u => u.id) }); expect(back.type === 'move' && inForest(w, back.x, back.y)).toBe(true);
+    for (let i = 0; i < 6; i++) addUnit(w, 'hillman', 1, mid(24), mid(41)); expect(think(w, 1).some(c => c.type === 'move' && !c.aggressive)).toBe(false);
   });
 });

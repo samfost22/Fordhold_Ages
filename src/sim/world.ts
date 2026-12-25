@@ -1,4 +1,4 @@
-import { BUILDINGS, NODES, POP_LIMIT } from './data';
+import { BUILDINGS, FOREST, NODES, POP_LIMIT, UNITS } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
 import { isTech, maxHp, maxUnitHp, roadPercent, roomIn } from './upgrades';
@@ -90,6 +90,14 @@ export function addNode(w: World, type: NodeType, tx: number, ty: number): Resou
 }
 export function removeEntity(w: World, e: Entity): void { w.entities.delete(e.id); if (e.kind !== 'unit') occupy(w, e, 0); }
 
+/** Worked out from the trees, so felling a wood takes the cover away. */
+export function inForest(w: World, tx: number, ty: number): boolean {
+  let n = 0;
+  for (let y = Math.max(0, ty - 2); y <= Math.min(N - 1, ty + 2); y++) for (let x = Math.max(0, tx - 2); x <= Math.min(N - 1, tx + 2); x++) { const id = w.occupancy[y * N + x]!; if (id && w.entities.get(id)?.type === 'tree' && ++n >= FOREST) return true; }
+  return false;
+}
+/** The unit stands among trees and is one that profits from it. */
+export const inCover = (w: World, u: Unit): boolean => UNITS[u.type].forest !== undefined && inForest(w, tileOf(u.x), tileOf(u.y));
 export const canAfford = (w: World, p: PlayerId, c: Cost): boolean => RESOURCES.every(r => w.players[p].stock[r] >= (c[r] ?? 0));
 export const missing = (w: World, p: PlayerId, c: Cost): ResourceKind | null => RESOURCES.find(r => w.players[p].stock[r] < (c[r] ?? 0)) ?? null;
 export function pay(w: World, p: PlayerId, c: Cost, sign: 1 | -1 = 1): void { for (const r of RESOURCES) w.players[p].stock[r] -= sign * (c[r] ?? 0); }

@@ -4,7 +4,8 @@ import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
 import { blockedAt, buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
-import { buildingDamage, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
+import { buildingDamage, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
+import { strayed } from './blocks';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
@@ -12,8 +13,8 @@ type Target = Unit | Building;
 const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
 /** Melee reach to a building: anywhere on a touching tile, because that is where travel stops. Its far corner is the square root of 2 away, rounded up. */
 const MELEE_BUILDING = Math.ceil(ONE * 1.42);
-/** Javelins are thrown from here in, and take this long to replace. */
-const VOLLEY_RANGE = 4 * ONE, VOLLEY_TICKS = 25 * 20;
+/** Javelins are thrown from here in. */
+const VOLLEY_RANGE = 4 * ONE;
 /** Soldiers sent at a building turn on people this near, and let them go this far from the building. */
 const ENGAGE = 5, LEASH = 8 * ONE;
 
@@ -37,6 +38,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (!t || t.kind === 'node' || inTruce(w) || (u.type === 'ram' && t.kind === 'unit')) { u.think = 0; return setOrder(u, o.resume); }
   if (--u.think <= 0) {
     u.think = 10; u.goal = null;
+    if (o.resume?.kind === 'rank' && strayed(w, u, distanceTo(u.x, u.y, t) <= (range || MELEE))) return setOrder(u, o.resume);
     // While marching, soldiers hitting a building turn on defenders who show up.
     if (o.resume?.kind === 'move' && o.resume.aggressive && t.kind === 'building') { const e = acquire(w, u, d.sight - 1, false); if (e) return setOrder(u, { ...o, kind: 'attack', target: e.id }); }
     // Everyone else ordered onto a building deals with the people around it, then carries on.
@@ -57,7 +59,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   }
   if (u.volley === 0 && t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE) {
     const dmg = volleyDamage(w, u);
-    if (dmg) { u.volley = VOLLEY_TICKS; u.cooldown = 8; face(u, t.x, t.y); return launch(w, u, t, dmg); }
+    if (dmg) { u.volley = volleyTicks(w); u.cooldown = 8; face(u, t.x, t.y); return launch(w, u, t, dmg); }
   }
   u.state = 'chasing';
   const goal = t.kind === 'unit' ? { x: tileOf(t.x), y: tileOf(t.y), size: 0 } : { x: t.tx, y: t.ty, size: t.size };
@@ -113,7 +115,7 @@ export function projectiles(w: World): void {
     const t = w.entities.get(p.target);
     if (t) { p.tx = centerX(t); p.ty = centerY(t); }
     if (++p.age < p.life || !t || t.kind === 'node') continue;
-    damage(w, t, missileDamage(t, p.damage, p.x, p.y), p.source);
+    damage(w, t, missileDamage(w, t, p.damage, p.x, p.y), p.source);
   }
   w.projectiles = w.projectiles.filter(p => p.age < p.life);
 }

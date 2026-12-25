@@ -20,7 +20,7 @@ export function travel(w: World, u: Unit, goal: PathGoal): boolean {
   turn(u, dx, dy);
   return false;
 }
-function turn(u: Unit, dx: number, dy: number): void { if (dx !== dy) u.facing = dx > dy ? 1 : -1; if (dx || dy) u.heading = headingOf(dx, dy); }
+export function turn(u: Unit, dx: number, dy: number): void { if (dx !== dy) u.facing = dx > dy ? 1 : -1; if (dx || dy) u.heading = headingOf(dx, dy); }
 export const face = (u: Unit, x: number, y: number): void => turn(u, x - u.x, y - u.y);
 
 /** Soft crowding: overlapping units nudge apart. Workers pass through each other so camps never jam. */

@@ -1,7 +1,10 @@
 import { BUILDINGS } from '../sim/data';
+import { ONE } from '../sim/types';
 import { maxHp } from '../sim/upgrades';
 import { buildings, lineTiles, units } from '../sim/world';
 import type { Loop } from './loop';
+import { blockAt, mine } from './battleHud';
+import { headingOf } from '../sim/math';
 import { pick, tilesOf, unitsInBox } from './picking';
 import { isRun, myUnits, say, selected, type ClientState } from './state';
 import type { Camera } from '../render/camera';
@@ -22,7 +25,7 @@ export class Input {
     canvas.addEventListener('wheel', e => { e.preventDefault(); cam.zoomAt(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0016), e.clientX, e.clientY); }, { passive: false });
     const m = map.canvas, jump = (e: PointerEvent): void => { if (e.buttons & 1) { [cam.x, cam.y] = map.toPlane(e.clientX, e.clientY); cam.clamp(); } };
     m.addEventListener('pointerdown', jump); m.addEventListener('pointermove', jump);
-    m.addEventListener('contextmenu', e => { e.preventDefault(); const [x, y] = map.toTile(e.clientX, e.clientY), us = myUnits(c, loop.sim.world); if (us.length) c.send({ type: 'move', units: us.map(u => u.id), x, y, aggressive: false }); });
+    m.addEventListener('contextmenu', e => { e.preventDefault(); const [x, y] = map.toTile(e.clientX, e.clientY), us = myUnits(c, loop.sim.world); if (loop.sim.world.battle) return this.send(x, y, null); if (us.length) c.send({ type: 'move', units: us.map(u => u.id), x, y, aggressive: false }); });
     addEventListener('keydown', e => this.key(e)); addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => this.keys.clear());
   }
   pan(dt: number): void {
@@ -37,6 +40,7 @@ export class Input {
     if (this.c.mode !== 'play') { if (this.c.mode === 'edit') this.hooks.edit('down', e); return; }
     const { c } = this, x = e.clientX, y = e.clientY, touch = e.pointerType === 'touch'; c.pointer = { x, y, inside: true }; try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events have no active pointer */ }
     if (touch) { this.touches.set(e.pointerId, [x, y]); if (this.touches.size === 2) { this.drag = null; this.pinch = this.spread(); return; } }
+    if (!touch && this.loop.sim.world.battle && (e.button === 2 || (e.button === 0 && e.ctrlKey))) { if (c.blocks.length) c.aim = { x0: x, y0: y, x1: x, y1: y }; return; }
     if (!touch && (e.button === 2 || (e.button === 0 && e.ctrlKey))) { if (c.placing || c.attackMove) { c.placing = null; c.wallFrom = null; c.attackMove = false; } else this.order(x, y, false); return; }
     if (!touch && e.button === 0 && isRun(c.placing)) { c.wallFrom = this.view.ghost(); return; }
     if (!touch && e.button === 0 && c.placing) return this.place(e.shiftKey);
@@ -47,18 +51,37 @@ export class Input {
   private move(e: PointerEvent): void {
     if (this.c.mode !== 'play') { if (this.c.mode === 'edit') this.hooks.edit('move', e); return; }
     const x = e.clientX, y = e.clientY; this.c.pointer = { x, y, inside: true };
+    if (this.c.aim) { this.c.aim.x1 = x; this.c.aim.y1 = y; return; }
     if (this.touches.has(e.pointerId)) { this.touches.set(e.pointerId, [x, y]); if (this.touches.size === 2) { const d = this.spread(), [a, b] = [...this.touches.values()]; this.cam.zoomAt(d / this.pinch, (a![0] + b![0]) / 2, (a![1] + b![1]) / 2); this.pinch = d; return; } }
     const d = this.drag; if (!d) return; if (Math.hypot(x - d.x0, y - d.y0) > (d.touch ? 10 : 5)) d.moved = true; if (!d.moved) return;
     if (d.pan) { this.cam.x = d.camX - (x - d.x0) / this.cam.zoom; this.cam.y = d.camY - (y - d.y0) / this.cam.zoom; this.cam.clamp(); } else this.c.box = { x0: d.x0, y0: d.y0, x1: x, y1: y };
   }
   private up(e: PointerEvent): void {
     if (this.c.mode !== 'play') { if (this.c.mode === 'edit') this.hooks.edit('up', e); return; }
+    if (this.c.aim) { const { x0, y0, x1, y1 } = this.c.aim, [ax, ay] = this.cam.toTile(x0, y0), [bx, by] = this.cam.toTile(x1, y1); this.c.aim = null; return this.lead(x0, y0, Math.hypot(x1 - x0, y1 - y0) > 24 ? headingOf(bx - ax, by - ay) : null); }
     if (this.c.wallFrom) { this.run(this.c.wallFrom); return; }
     this.touches.delete(e.pointerId); const { c } = this, d = this.drag, box = c.box; this.drag = null; c.box = null; if (!d) return;
-    if (box) { let us = unitsInBox(this.loop.sim, this.view, this.cam, c.me, box); if (us.some(u => u.type !== 'villager')) us = us.filter(u => u.type !== 'villager'); const ids = us.map(u => u.id); c.selection = d.add ? [...new Set([...myUnits(c, this.loop.sim.world).map(u => u.id), ...ids])] : ids; return; }
+    if (box) { let us = unitsInBox(this.loop.sim, this.view, this.cam, c.me, box); if (this.loop.sim.world.battle) { const hit = us.map(u => u.block!); c.blocks = [...new Set([...(d.add ? c.blocks : []), ...hit])].sort((a, b) => a - b); return; } if (us.some(u => u.type !== 'villager')) us = us.filter(u => u.type !== 'villager'); const ids = us.map(u => u.id); c.selection = d.add ? [...new Set([...myUnits(c, this.loop.sim.world).map(u => u.id), ...ids])] : ids; return; }
     if (d.moved || e.button === 1) return;
+    if (this.loop.sim.world.battle) return this.tap(d.x0, d.y0, d.add, d.touch);
     if (d.touch) { if (c.placing) return this.place(false); const h = pick(this.loop.sim, this.view, this.cam, d.x0, d.y0); if (c.attackMove || (myUnits(c, this.loop.sim.world).length && !(h && h.kind !== 'node' && h.owner === c.me && (h.kind === 'unit' || (h.complete && h.type !== 'farm'))))) { this.order(d.x0, d.y0, c.attackMove); c.attackMove = false; return; } }
     this.click(d.x0, d.y0, d.add);
+  }
+  /** Battles: a click chooses a block. With a finger, a tap elsewhere also gives the order. */
+  private tap(x: number, y: number, add: boolean, touch: boolean): void {
+    const { c } = this, w = this.loop.sim.world, e = pick(this.loop.sim, this.view, this.cam, x, y), i = e?.kind === 'unit' && e.owner === c.me ? blockAt(w, e) : null;
+    if (i === null) { if (touch && c.blocks.length) this.lead(x, y, null); else if (!add) c.blocks = []; return; }
+    c.blocks = add ? (c.blocks.includes(i) ? c.blocks.filter(b => b !== i) : [...c.blocks, i]) : [i];
+  }
+  /** Battles: an enemy means charge his block, open ground means march there. */
+  private lead(sx: number, sy: number, heading: number | null): void {
+    const { c } = this, w = this.loop.sim.world, t = heading === null ? pick(this.loop.sim, this.view, this.cam, sx, sy) : null, [x, y] = this.cam.toTile(sx, sy); if (!c.blocks.length) return;
+    if (t?.kind === 'unit' && t.owner !== c.me) { c.send({ type: 'charge', blocks: [...c.blocks], target: blockAt(w, t)! }); this.view.mark(x, y, '#ff6a4a'); } else this.send(x, y, heading);
+  }
+  /** One block turns the way it goes, unless it only moves a little. Several keep facing as they do, so that the line stays a line. */
+  private send(x: number, y: number, heading: number | null): void {
+    const { c } = this, b = c.blocks.length === 1 ? this.loop.sim.world.battle!.blocks[c.blocks[0]!]! : null; if (!c.blocks.length) return; const dx = x * ONE - (b?.x ?? 0), dy = y * ONE - (b?.y ?? 0);
+    c.send({ type: 'march', blocks: [...c.blocks], x, y, heading: heading ?? (b && Math.hypot(dx, dy) > 4 * ONE ? headingOf(dx, dy) : null), mode: 'attack' }); this.view.mark(x, y, '#ffffff');
   }
   private click(x: number, y: number, add: boolean): void {
     const { c } = this, w = this.loop.sim.world, e = pick(this.loop.sim, this.view, this.cam, x, y), now = performance.now(); if (!e) { if (!add) c.selection = []; return; }
@@ -92,10 +115,12 @@ export class Input {
     if (c.mode === 'menu' || (e.target instanceof HTMLElement && e.target.matches('input,textarea,select'))) return;
     if (c.mode === 'edit') { if ((e.ctrlKey || e.metaKey) || !/^(Arrow|Key[WASD]$)/.test(code)) this.hooks.editKey(e); else { e.preventDefault(); this.keys.add(code); } return; }
     if (code === 'F3' || code === 'Backquote') { e.preventDefault(); c.debug = !c.debug; return; }
+    if (w.battle && /^Digit[1-9]$/.test(code)) { const i = mine(w, c.me)[Number(code.slice(5)) - 1]; if (i !== undefined) { if (this.last.id === -1 - i && performance.now() - this.last.time < 350) { const b = w.battle.blocks[i]!; this.cam.lookAt(b.x / ONE, b.y / ONE); } this.last = { id: -1 - i, time: performance.now() }; c.blocks = e.shiftKey ? [...new Set([...c.blocks, i])] : [i]; } return; }
     if (/^Digit[1-5]$/.test(code)) { const n = code.slice(5); if (e.ctrlKey || e.metaKey || e.altKey) { e.preventDefault(); this.groups.set(n, [...c.selection]); say(c, `Group ${n} saved`); } else { const g = this.groups.get(n)?.filter(i => w.entities.has(i)); if (g) c.selection = g; } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^(Arrow|Key[WASD]$)/.test(code)) { e.preventDefault(); this.keys.add(code); return; }
-    if (code === 'KeyP') return this.hooks.togglePause(); if (code === 'KeyY') return this.hooks.autoTrain(); if (e.key === '.') return this.nextIdle();
+    if (code === 'KeyP') return this.hooks.togglePause(); if (code === 'KeyY') { if (!w.battle) this.hooks.autoTrain(); return; } if (w.battle && code === 'Escape') { c.aim = null; c.blocks = []; return; } if (e.key === '.') { if (!w.battle) this.nextIdle(); return; }
+    if (code === 'KeyH' && w.battle) { const all = mine(w, c.me).map(i => w.battle!.blocks[i]!); this.cam.lookAt(all.reduce((n, b) => n + b.x, 0) / all.length / ONE, all.reduce((n, b) => n + b.y, 0) / all.length / ONE); return; }
     if (code === 'KeyH') { const tc = [...buildings(w, c.me)].find(b => b.type === 'townCenter'); if (tc) { c.selection = [tc.id]; this.cam.lookAt(tc.tx + 2, tc.ty + 2); } return; }
     if (code === 'Escape') { if (c.placing || c.attackMove) { c.placing = null; c.wallFrom = null; c.attackMove = false; } else c.selection = []; return; }
     if (c.debug && code === 'KeyN') { c.paused = true; this.loop.step(); return; } if (c.debug && code === 'KeyV') return this.hooks.verifyReplay();

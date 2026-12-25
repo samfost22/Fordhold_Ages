@@ -23,8 +23,8 @@ describe('shield wall', () => {
   });
   it('the side a missile comes from is judged by where it was thrown', () => {
     const w = field(3).world, u = addUnit(w, 'hastatus', 0, mid(30), mid(30)); u.shield = true;
-    HEADINGS.forEach(([hx, hy], h) => { u.heading = h; expect([1, -1].map(k => missileDamage(u, 100, u.x + hx * k * 2000, u.y + hy * k * 2000))).toEqual([SHIELD_WALL.front, SHIELD_WALL.behind]); expect(missileDamage(u, 100, u.x - hy * 2000, u.y + hx * 2000)).toBe(100); });
-    u.shield = false; expect(missileDamage(u, 100, 0, 0)).toBe(100); expect(missileDamage(addBuilding(w, 'house', 0, 40, 40, true), 100, 0, 0)).toBe(100);
+    HEADINGS.forEach(([hx, hy], h) => { u.heading = h; expect([1, -1].map(k => missileDamage(w, u, 100, u.x + hx * k * 2000, u.y + hy * k * 2000))).toEqual([SHIELD_WALL.front, SHIELD_WALL.behind]); expect(missileDamage(w, u, 100, u.x - hy * 2000, u.y + hx * 2000)).toBe(100); });
+    u.shield = false; expect(missileDamage(w, u, 100, 0, 0)).toBe(100); expect(missileDamage(w, addBuilding(w, 'house', 0, 40, 40, true), 100, 0, 0)).toBe(100);
   });
   it('halves speed and slows blows', () => {
     const s = field(3), w = s.world, u = addUnit(w, 'triarius', 0, mid(20), mid(30)), before = [unitSpeed(w, u), unitReload(w, u)]; s.tick([{ player: 0, type: 'stance', units: [u.id], shield: true }]);

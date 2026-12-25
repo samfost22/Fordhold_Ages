@@ -17,8 +17,8 @@ import { scenarioProblems, type Scenario } from './sim/scenario';
 import { Sim, type Replay, type SimConfig } from './sim/sim';
 import { readSnapshot, takeSnapshot } from './sim/snapshot';
 import { eraOf } from './sim/upgrades';
-import type { Difficulty, Era, SimEvent } from './sim/types';
-import { buildings } from './sim/world';
+import { ONE, type Difficulty, type Era, type SimEvent } from './sim/types';
+import { buildings, units } from './sim/world';
 
 /** Composition root: the only file that knows about every layer. */
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -43,11 +43,11 @@ function boot(saved: Saved): void {
     if (e.type === 'truceOver') say(client, 'Prep time is over. Fighting is now allowed');
     if (e.type === 'raid' && e.owner !== client.me) say(client, 'An enemy raid is on its way');
     if (e.type === 'rejected' && e.owner === client.me) say(client, e.reason);
-    if (e.type === 'hit' && e.owner === client.me && now - lastWarn > 14000) { lastWarn = now; say(client, 'You are under attack'); }
+    if (e.type === 'hit' && e.owner === client.me && !loop.sim.world.battle && now - lastWarn > 14000) { lastWarn = now; say(client, 'You are under attack'); }
   }
-  const home = (): void => { const tc = [...buildings(loop.sim.world, client.me)].find(b => b.type === 'townCenter'); if (tc) cam.lookAt(tc.tx + 2.5, tc.ty + 4); };
+  const home = (): void => { const own = loop.sim.world.battle ? [...units(loop.sim.world, client.me)] : []; if (own.length) { cam.zoom = Math.max(0.5, Math.min(1, innerWidth / 2300)); return cam.lookAt(own.reduce((n, u) => n + u.x, 0) / own.length / ONE, own.reduce((n, u) => n + u.y, 0) / own.length / ONE); } const tc = [...buildings(loop.sim.world, client.me)].find(b => b.type === 'townCenter'); if (tc) cam.lookAt(tc.tx + 2.5, tc.ty + 4); };
   const mode = (m: 'menu' | 'play' | 'edit'): void => {
-    client.mode = m; client.selection = []; client.placing = null; client.wallFrom = null; client.attackMove = false; client.stamp = null; client.message = ''; el('toast').textContent = '';
+    client.mode = m; client.selection = []; client.placing = null; client.wallFrom = null; client.attackMove = false; client.stamp = null; client.blocks = []; client.aim = null; client.message = ''; el('toast').textContent = '';
     for (const id of ['top', 'dock']) el(id).hidden = m !== 'play'; for (const id of ['guide', 'dbg', 'truce', 'auto']) if (m !== 'play') el(id).hidden = true; el('edit').hidden = m !== 'edit'; if (m !== 'play') client.debug = false; client.paused = m !== 'play'; resize();
   };
   const keep = (): void => { if (client.mode === 'play' && !ended && from !== 'edit') saveMatch(takeSnapshot(loop.sim.world, loop.sim.config, loop.sim.log), from); };
@@ -96,7 +96,7 @@ function boot(saved: Saved): void {
   let last = performance.now(), saveClock = 0;
   const frame = (now: number): void => {
     requestAnimationFrame(frame); const dt = Math.max(0, now - last) / 1000; last = now; if (dt > 0) fps += (1 / dt - fps) * 0.05;
-    input.pan(Math.min(dt, 0.1)); loop.advance(dt, client.speed, client.paused); if (client.mode !== 'edit') view.fog.update(loop.sim.world.players[client.me].vis); view.draw(now, dt);
+    input.pan(Math.min(dt, 0.1)); loop.advance(dt, client.speed, client.paused); if (client.mode !== 'edit' && !loop.sim.world.battle) view.fog.update(loop.sim.world.players[client.me].vis); view.draw(now, dt);
     if ((saveClock += dt) > 15) { saveClock = 0; if (!client.paused) keep(); }
     if ((uiClock += dt) > 0.1) {
       uiClock = 0; if (client.mode === 'edit') el('toast').textContent = now < client.messageUntil ? client.message : '';
@@ -108,6 +108,6 @@ function boot(saved: Saved): void {
     }
   };
   requestAnimationFrame(frame);
-  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { game: { loop, client, cam, view } });
+  if (import.meta.env.DEV || location.hash === '#test') Object.assign(window, { game: { loop, client, cam, view, start } });
 }
 if (hot?.ready) hot.ready(boot); else boot(hot?.data ?? {});

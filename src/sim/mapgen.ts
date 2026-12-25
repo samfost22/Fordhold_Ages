@@ -23,7 +23,7 @@ export function emptyWorld(o: WorldOptions, rng: number): World {
   const truceUntil = o.prepSeconds * TICK_RATE;
   const nextWave = Math.max(AI_LEVELS[o.difficulty].firstWave, truceUntil ? truceUntil + RAID_AFTER_TRUCE : 0);
   const player = (id: PlayerId): Player => ({ side: SIDE_OF[id], stock: { food: 200, wood: 200, gold: 40, stone: 0 }, vis: new Uint8Array(N * N), supply: new Uint8Array(N * N), level: 1, techs: [], boons: [...(id === 0 ? o.campaign?.boons ?? [] : [])], known: [...(id === 0 ? o.campaign?.known ?? [] : [])], lessons: [...(id === 0 ? o.campaign?.lessons ?? [] : [])], auto: { units: [], villagers: 20, saving: true }, ai: o.ai[id] ? { difficulty: o.difficulty, nextWave, waves: 0, alarm: null, staging: null } : null, stats: { trained: 0, lost: 0, killed: 0 } });
-  return { seed: o.seed, rng, tick: 0, truceUntil, maxEra: Math.max(o.startEra, o.maxEra), nextId: 1, terrain: new Uint8Array(N * N), occupancy: new Int32Array(N * N), fields: new Int32Array(N * N), roads: new Uint8Array(N * N), entities: new Map(), actors: new Map(), projectiles: [], players: [player(0), player(1)], winner: null, events: [] };
+  return { seed: o.seed, rng, tick: 0, truceUntil, maxEra: Math.max(o.startEra, o.maxEra), nextId: 1, terrain: new Uint8Array(N * N), occupancy: new Int32Array(N * N), fields: new Int32Array(N * N), roads: new Uint8Array(N * N), entities: new Map(), actors: new Map(), projectiles: [], battle: null, players: [player(0), player(1)], winner: null, events: [] };
 }
 /** Mirrored across the river so both sides get the same start. Retries until the bases are connected. */
 export function createWorld(o: WorldOptions): World {

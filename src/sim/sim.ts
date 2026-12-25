@@ -2,7 +2,10 @@ import { think } from './ai';
 import { applyCommand, type Command } from './commands';
 import { hashWorld } from './math';
 import { sortUnits } from './near';
+import { worldFromBattle, type Battlefield } from './battlefield';
 import { createWorld } from './mapgen';
+import { broken, stepBlocks } from './systems/blocks';
+import { units } from './world';
 import { projectiles, towers } from './systems/combat';
 import { separate } from './systems/movement';
 import { stepUnit } from './systems/orders';
@@ -15,7 +18,8 @@ import { worldFromScenario, type Scenario } from './scenario';
 import type { Difficulty, Era, World } from './types';
 
 export interface SimConfig { seed: number; ai: [boolean, boolean]; difficulty?: Difficulty; prepSeconds?: number; startEra?: Era; maxEra?: Era; scenario?: Scenario;
-  /** What Rome brings from provinces won earlier. */ campaign?: Campaign }
+  /** What Rome brings from provinces won earlier. */ campaign?: Campaign;
+  /** A famous battle instead of a town. */ battle?: Battlefield }
 export interface LoggedCommand { tick: number; command: Command }
 export interface Replay { config: SimConfig; ticks: number; log: LoggedCommand[] }
 
@@ -26,6 +30,7 @@ export class Sim {
   constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
     if (resume) { this.world = resume.world; this.log.push(...resume.log); return; }
     const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA, ...(config.campaign && { campaign: config.campaign }) };
+    if (config.battle) { this.world = worldFromBattle(config.battle, o); return; }
     this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world);
   }
 
@@ -35,6 +40,7 @@ export class Sim {
     if (w.winner !== null) return;
     if (w.truceUntil > 0 && w.tick === w.truceUntil) w.events.push({ type: 'truceOver' });
     for (const command of commands) { this.log.push({ tick: w.tick, command }); applyCommand(w, command); }
+    if (w.battle) return this.fight();
     for (const p of [0, 1] as const) if (w.players[p].ai && w.tick % AI_LEVELS[w.players[p].ai!.difficulty].thinkEvery === p * 7) for (const c of think(w, p)) applyCommand(w, c);
     sortUnits(w);
     for (const e of [...w.actors.values()]) {
@@ -47,6 +53,12 @@ export class Sim {
     if (w.tick % 4 === 0) updateVision(w);
     if (w.tick % 20 === 0) { updateSupply(w); if (w.winner === null) w.winner = stranded(w, 0) ? 1 : stranded(w, 1) ? 0 : null; }
     w.tick++;
+  }
+  /** A tick of a famous battle: only soldiers, in blocks. */
+  private fight(): void {
+    const w = this.world; sortUnits(w); stepBlocks(w);
+    for (const u of [...units(w)]) if (w.entities.has(u.id)) stepUnit(w, u);
+    projectiles(w); separate(w); if (w.tick % 20 === 0) w.winner = broken(w); w.tick++;
   }
   hash(): number { return hashWorld(this.world); }
   replay(): Replay { return { config: this.config, ticks: this.world.tick, log: this.log.map(l => ({ ...l })) }; }

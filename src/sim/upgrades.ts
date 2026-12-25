@@ -1,4 +1,4 @@
-import { BUILDINGS, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
+import { BATTLE, BUILDINGS, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
 import { HEADINGS } from './math';
 import { inCover } from './world';
 import { MAP_SIZE as N, ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
@@ -58,7 +58,7 @@ export function gatherTicks(w: World, p: PlayerId, r: ResourceKind, base: number
 }
 /** People who carry gear. Rams do not benefit from it. */
 export const isSoldier = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'ram';
-export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): number => Math.floor((UNITS[u.type].hp * (100 + 8 * eraStep(w, u.owner))) / 100);
+export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): number => Math.floor((UNITS[u.type].hp * (100 + 8 * eraStep(w, u.owner)) * (w.battle ? BATTLE.toughness : 100)) / 10000);
 const fed = (u: Unit, n: number): number => (u.hungry ? Math.max(1, Math.floor((n * HUNGRY_PERCENT) / 100)) : n);
 export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {
   const d = UNITS[u.type], base = vsBuilding ? d.vsBuilding : d.attack; if (base === 0) return 0;
@@ -68,10 +68,18 @@ export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {
 /** What one blow does to this target before its armor. */
 export function strike(w: World, u: Unit, t: Unit | Building): number {
   const base = unitDamage(w, u, t.kind === 'building'), percent = t.kind === 'unit' ? UNITS[u.type].versus?.[t.type] : undefined;
-  return percent ? Math.floor((base * percent) / 100) : base;
+  const blow = percent ? Math.floor((base * percent) / 100) : base;
+  return w.battle && t.kind === 'unit' && fromBehind(t, u.x, u.y) ? Math.floor((blow * BATTLE.behind) / 100) : blow;
 }
-export const volleyDamage = (w: World, u: Unit): number => { const v = UNITS[u.type].volley; return v ? v + 2 * count(w, u.owner, 'weapons1', 'weapons2') + (hasTech(w, u.owner, 'heavyJavelins') ? 8 : 0) : 0; };
-export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u.path.length ? 0 : UNITS[u.type].brace ?? 0) + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2') : 0) + (UNITS[u.type].forest && inCover(w, u) ? UNITS[u.type].forest!.armor : 0);
+/** Whether (x, y) lies in the third of the circle at someone's back. */
+export function fromBehind(t: Unit, x: number, y: number): boolean {
+  const [hx, hy] = HEADINGS[t.heading]!, dx = x - t.x, dy = y - t.y, side = hx * dx + hy * dy;
+  return side < 0 && 4 * side * side > (dx * dx + dy * dy) * (hx * hx + hy * hy);
+}
+export const volleyDamage = (w: World, u: Unit): number => { const v = UNITS[u.type].volley; return v ? Math.floor(((v + 2 * count(w, u.owner, 'weapons1', 'weapons2') + (hasTech(w, u.owner, 'heavyJavelins') ? 8 : 0)) * (w.battle ? BATTLE.volley : 100)) / 100) : 0; };
+/** Ticks until the next javelins: 25 seconds, or never again in a battle. */
+export const volleyTicks = (w: World): number => (w.battle ? 1e9 : 25 * 20);
+export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u.path.length || (u.block !== undefined && u.state === 'moving') ? 0 : UNITS[u.type].brace ?? 0) + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2') : 0) + (UNITS[u.type].forest && inCover(w, u) ? UNITS[u.type].forest!.armor : 0);
 /** People a finished building has room for. */
 export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): number => BUILDINGS[b.type].pop + (b.type === 'house' && hasTech(w, b.owner, 'aqueduct') ? 2 : 0);
 /** Travel on a road compared with open ground, in percent. It depends on who laid the road, not on who walks it. */
@@ -84,8 +92,9 @@ export function unitSpeed(w: World, u: Unit): number {
 export const unitRange = (_w: World, u: Unit): number => UNITS[u.type].range;
 export const unitReload = (_w: World, u: Unit): number => (u.shield ? Math.floor((UNITS[u.type].reload * SHIELD_WALL.reload) / 100) : UNITS[u.type].reload);
 /** What is left of a missile thrown from (x, y) once a raised shield wall has met it, or missed it from behind. */
-export function missileDamage(t: Unit | Building, amount: number, x: number, y: number): number {
-  if (t.kind !== 'unit' || !t.shield) return amount;
+export function missileDamage(w: World, t: Unit | Building, amount: number, x: number, y: number): number {
+  if (t.kind !== 'unit') return amount;
+  if (!t.shield) return w.battle && fromBehind(t, x, y) ? Math.floor((amount * BATTLE.behind) / 100) : amount;
   const [hx, hy] = HEADINGS[t.heading]!, side = hx * (x - t.x) + hy * (y - t.y);
   return side === 0 ? amount : Math.floor((amount * (side > 0 ? SHIELD_WALL.front : SHIELD_WALL.behind)) / 100);
 }

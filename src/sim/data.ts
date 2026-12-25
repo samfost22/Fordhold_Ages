@@ -90,6 +90,14 @@ export const MAX_RUN = 40;
 /** Soldiers are fed for free within `depot` tiles of these buildings, and within `road` tiles of a road leading there. */
 export const SUPPLY: { from: readonly BuildingType[]; depot: number; road: number } = { from: ['townCenter', 'mill', 'barracks'], depot: 12, road: 3 };
 /** Shield wall, in percent: missile damage by the side it comes from, speed, and time between blows. */
+/**
+ * Rules that only count in famous battles. `toughness`: health in percent, so that a battle lasts minutes and orders matter.
+ * `behind`: damage in percent when struck from behind. `volley`: the same for the javelins thrown before contact, which are thrown only once. `pace` and `withdraw`: speed of a block compared with its slowest soldier.
+ * A block stops when one in `stopAt` of its people is fighting. `reach` and `leash` are tiles from the soldier and from his place.
+ */
+export const BATTLE = { toughness: 4000, behind: 150, volley: 2000, pace: 85, withdraw: 45, stopAt: 6, reach: { hold: 2, attack: 3, withdraw: 1, volley: 5 }, leash: { hold: 4, attack: 7, withdraw: 2 } };
+/** Men that one figure stands for in a famous battle. */
+export const MEN = 100;
 export const SHIELD_WALL = { front: 30, behind: 150, speed: 50, reload: 150 };
 /** Everywhere else each soldier eats 1 food this often. */
 export const MEAL_TICKS = 15 * 20;

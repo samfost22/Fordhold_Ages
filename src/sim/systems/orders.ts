@@ -1,6 +1,7 @@
 import { UNITS } from '../data';
 import type { Order, Unit, World } from '../types';
 import { acquire, attack, idle } from './combat';
+import { keepRank } from './blocks';
 import { construct } from './construction';
 import { gather, returnCargo } from './gathering';
 import { travel } from './movement';
@@ -18,6 +19,7 @@ export function stepUnit(w: World, u: Unit): void {
     case 'return': return returnCargo(w, u, o);
     case 'build': return construct(w, u, o);
     case 'attack': return attack(w, u, o);
+    case 'rank': return keepRank(w, u);
     case 'move':
       if (o.aggressive && --u.think <= 0) {
         u.think = 8;

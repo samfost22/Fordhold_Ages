@@ -37,8 +37,8 @@ describe('provinces', () => {
     const s = new Sim(configFor(later, 'beyond', 5, 1, bigger)!); run(s, 100); expect(s.world.players[0].boons).toEqual(['stores', 'builders', 'levy']); expect(units(s.world, 0).next().value).toBeDefined();
     expect(readProgress({ ...later, won: [...later.won, 'beyond'] })!.won).toEqual(['latium', 'etruria', 'samnium']);
   });
-  it('the last province to be attacked is defended by more fighters', () => {
-    expect([0, 1, 2, 9].map(callUp)).toEqual([0, 0, 10, 16]); const army = (held: string[]): number => [...units(new Sim(configFor(won(...held), 'samnium', 1, 1)!).world, 1)].length; expect(army(['latium', 'etruria']) - army(['latium'])).toBe(10);
+  it('each province you hold brings the next one more defenders', () => {
+    expect([0, 1, 2, 9].map(callUp)).toEqual([0, 10, 20, 20]); const army = (held: string[]): number => [...units(new Sim(configFor(won(...held), 'samnium', 1, 1)!).world, 1)].length; expect(army(['latium', 'etruria']) - army(['latium'])).toBe(10);
   });
 });
 

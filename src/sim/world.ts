@@ -40,8 +40,8 @@ export const inTruce = (w: World): boolean => w.tick < w.truceUntil;
 export const getUnit = (w: World, id: number): Unit | null => { const e = w.entities.get(id); return e?.kind === 'unit' ? e : null; };
 export const getBuilding = (w: World, id: number): Building | null => { const e = w.entities.get(id); return e?.kind === 'building' ? e : null; };
 export const getNode = (w: World, id: number): ResourceNode | null => { const e = w.entities.get(id); return e?.kind === 'node' ? e : null; };
-export function* units(w: World, owner?: PlayerId): Generator<Unit> { for (const e of w.entities.values()) if (e.kind === 'unit' && (owner === undefined || e.owner === owner)) yield e; }
-export function* buildings(w: World, owner?: PlayerId): Generator<Building> { for (const e of w.entities.values()) if (e.kind === 'building' && (owner === undefined || e.owner === owner)) yield e; }
+export function* units(w: World, owner?: PlayerId): Generator<Unit> { for (const e of w.actors.values()) if (e.kind === 'unit' && (owner === undefined || e.owner === owner)) yield e; }
+export function* buildings(w: World, owner?: PlayerId): Generator<Building> { for (const e of w.actors.values()) if (e.kind === 'building' && (owner === undefined || e.owner === owner)) yield e; }
 export function* nodes(w: World): Generator<ResourceNode> { for (const e of w.entities.values()) if (e.kind === 'node') yield e; }
 
 /** People walk over these, so they live in `fields` instead of `occupancy`. */
@@ -54,12 +54,12 @@ export function occupy(w: World, e: Building | ResourceNode, value: number): voi
 }
 export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y: number): Unit {
   const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, heading: owner === 0 ? 7 : 3, shield: false, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, hungry: false, carry: null };
-  w.entities.set(u.id, u); return u;
+  w.entities.set(u.id, u); w.actors.set(u.id, u); return u;
 }
 export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {
   const d = BUILDINGS[type];
   const b: Building = { kind: 'building', id: w.nextId++, owner, type, tx, ty, size: d.size, hp: Math.floor(maxHp(w, { type, owner }) / (complete ? 1 : 10)), built: complete ? d.buildTicks : 0, complete, queue: [], rally: null, cooldown: 0, seenBy: 1 << owner };
-  w.entities.set(b.id, b); occupy(w, b, b.id);
+  w.entities.set(b.id, b); w.actors.set(b.id, b); occupy(w, b, b.id);
   // Walls and gates stand across a road. Anything else is built over it.
   if (type !== 'wall' && type !== 'gate' && type !== 'road') for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) w.roads[(ty + j) * N + tx + i] = 0;
   return b;
@@ -88,7 +88,7 @@ export function addNode(w: World, type: NodeType, tx: number, ty: number): Resou
   const r: ResourceNode = { kind: 'node', id: w.nextId++, type, tx, ty, size: 1, amount: NODES[type].amount };
   w.entities.set(r.id, r); occupy(w, r, r.id); return r;
 }
-export function removeEntity(w: World, e: Entity): void { w.entities.delete(e.id); if (e.kind !== 'unit') occupy(w, e, 0); }
+export function removeEntity(w: World, e: Entity): void { w.entities.delete(e.id); w.actors.delete(e.id); if (e.kind !== 'unit') occupy(w, e, 0); }
 
 /** Worked out from the trees, so felling a wood takes the cover away. */
 export function inForest(w: World, tx: number, ty: number): boolean {
@@ -104,7 +104,7 @@ export function pay(w: World, p: PlayerId, c: Cost, sign: 1 | -1 = 1): void { fo
 
 export function population(w: World, p: PlayerId): { used: number; queued: number; cap: number } {
   let used = 0, queued = 0, cap = 0;
-  for (const e of w.entities.values()) {
+  for (const e of w.actors.values()) {
     if (e.kind === 'unit' && e.owner === p) used++;
     else if (e.kind === 'building' && e.owner === p) { queued += e.queue.filter(q => !isTech(q.type)).length; if (e.complete) cap += roomIn(w, e); }
   }

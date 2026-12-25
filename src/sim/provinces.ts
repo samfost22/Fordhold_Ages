@@ -22,8 +22,8 @@ export const ITALY: readonly ProvinceDef[] = [
   { id: 'samnium', chapter: 'italy', name: 'Samnium', people: 'The Samnite hill people', blurb: 'Dense forest with 3 narrow passes. Hill fighters are at their best here, so fight in the clearings.', at: [73, 57], borders: ['latium'], reward: 'levy', lesson: 'heavyJavelins', map: () => samnium() },
 ];
 
-/** Fighters the rival calls up on top of its garrison once you hold more than one province. Shown before the player commits. */
-export const callUp = (held: number): number => Math.min(16, Math.max(0, held - 1) * 10);
+/** Fighters the rival calls up on top of its garrison, 10 for each province you hold. Shown before the player commits. */
+export const callUp = (held: number): number => Math.min(20, held * 10);
 /** The province's map with the call-up standing around the rival Forum. */
 export function defended(p: ProvinceDef, held: number): Scenario {
   const s = p.map(), tc = s.buildings.find(b => b[0] === 'townCenter' && b[1] === 1); if (!tc) return s;
@@ -74,10 +74,10 @@ function latium(): Scenario {
 function etruria(): Scenario {
   const w = emptyWorld(NONE, 396), west: P = [13, 33], east: P = [33, 13];
   river(w, [[-1, 30], [7, 34], [18, 32], [27, 34], [33, 33]], 2, [west]); river(w, [[30, -1], [34, 7], [32, 18], [35, 26], [33, 33]], 2, [east]); river(w, [[33, 33], [41, 30], [48, 33], [56, 28], [64, 30]], 2.2, [[45, 32], [60, 29]]);
-  put(w, 'townCenter', 1, 12, 12); people(w, 'villager', 1, 12, 16, 5); put(w, 'townCenter', 0, 47, 49); people(w, 'villager', 0, 47, 53, 5);
+  put(w, 'townCenter', 1, 12, 12); people(w, 'villager', 1, 12, 16, 10); put(w, 'townCenter', 0, 47, 49); people(w, 'villager', 0, 47, 53, 4);
   fence(w, 1, [[8, 31], [8, 28], [18, 28], [18, 30]], [[13, 28]]); fence(w, 1, [[31, 8], [28, 8], [28, 18], [30, 18]], [[28, 13]]);
-  put(w, 'tower', 1, 15, 25); put(w, 'tower', 1, 25, 15); put(w, 'house', 1, 6, 12); put(w, 'house', 1, 12, 6); put(w, 'house', 1, 6, 16); put(w, 'farm', 1, 8, 19); put(w, 'farm', 1, 17, 8); put(w, 'house', 0, 42, 47); put(w, 'house', 0, 42, 51);
-  people(w, 'hillman', 1, 19, 19, 6); people(w, 'militia', 0, 44, 44, 4);
+  put(w, 'tower', 1, 15, 25); put(w, 'tower', 1, 25, 15); put(w, 'house', 1, 6, 12); put(w, 'house', 1, 12, 6); put(w, 'house', 1, 6, 16); put(w, 'house', 1, 13, 20); put(w, 'house', 1, 17, 22); put(w, 'house', 1, 8, 8); put(w, 'farm', 1, 8, 19); put(w, 'farm', 1, 17, 8); put(w, 'house', 0, 42, 47);
+  people(w, 'hillman', 1, 19, 19, 8); people(w, 'javelineer', 1, 19, 16, 5);
   for (const at of [[[20, 5], [4, 20], [22, 22]], [[55, 47], [47, 58], [40, 57]]] as const) { cluster(w, 'berries', at[0][0], at[0][1], 7); cluster(w, 'goldVein', at[1][0], at[1][1], 7); cluster(w, 'stoneOutcrop', at[2][0], at[2][1], 6); }
   for (const at of [[4, 5], [23, 27], [5, 26], [26, 3], [57, 57], [34, 50], [57, 38], [40, 40]] as const) wood(w, at, 5);
   for (const at of [[42, 8], [54, 14], [8, 44], [16, 54], [26, 42]] as const) wood(w, at, 6);
@@ -91,8 +91,8 @@ function samnium(): Scenario {
     const ragged = (nextRandom(w) % 100) / 100, open = clearings.some(([at, r]) => near(x + 0.5, y + 0.5, at, r + ragged)) || passes.some(l => lineDistance(l, x, y) < 1.7 + ragged * 0.8);
     if (!open && fits(w, x, y, 1, true)) addNode(w, 'tree', x, y);
   });
-  put(w, 'townCenter', 0, 8, 22); people(w, 'villager', 0, 8, 26, 5); put(w, 'townCenter', 1, 51, 37); people(w, 'villager', 1, 51, 41, 5);
-  put(w, 'house', 0, 5, 17); put(w, 'house', 0, 9, 16); put(w, 'house', 1, 56, 45); put(w, 'house', 1, 52, 46); for (const [x, y] of [[44, 34], [50, 27], [46, 50]] as const) put(w, 'tower', 1, x, y);
+  put(w, 'townCenter', 0, 8, 22); people(w, 'villager', 0, 8, 26, 5); put(w, 'townCenter', 1, 51, 37); people(w, 'villager', 1, 51, 41, 6);
+  put(w, 'house', 0, 5, 17); put(w, 'house', 0, 9, 16); put(w, 'house', 1, 56, 45); put(w, 'house', 1, 52, 46); put(w, 'house', 1, 47, 44); put(w, 'house', 1, 59, 36); for (const [x, y] of [[44, 34], [50, 27], [46, 50]] as const) put(w, 'tower', 1, x, y);
   fence(w, 1, [[45, 24], [51, 24]], [[48, 24]]); fence(w, 1, [[41, 26], [41, 36]], [[41, 32]]); fence(w, 1, [[43, 47], [43, 54]], [[43, 51]]);
   people(w, 'hillman', 1, 48, 41, 6); people(w, 'militia', 0, 13, 28, 4);
   for (const at of [[[13, 18], [3, 29], [16, 23]], [[58, 40], [46, 42], [56, 33]]] as const) { cluster(w, 'berries', at[0][0], at[0][1], 7); cluster(w, 'goldVein', at[1][0], at[1][1], 5); cluster(w, 'stoneOutcrop', at[2][0], at[2][1], 5); }

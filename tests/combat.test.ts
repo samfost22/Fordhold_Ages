@@ -6,9 +6,9 @@ import { DEFAULT_RULES, exportScenario, MAX_UNITS, parseScenario, scenarioProble
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
 import { maxHp, roomIn, strike, unitArmor } from '../src/sim/upgrades';
-import { MAP_SIZE, ONE, type Projectile, type World } from '../src/sim/types';
-import { addBuilding, addUnit, buildings, clearFootprint, nodes, population, removeEntity, tileOf } from '../src/sim/world';
-import { field, run, townCenter } from './helpers';
+import { MAP_SIZE, MAP_SIZE as N, ONE, type Projectile, type World } from '../src/sim/types';
+import { addBuilding, addNode, addUnit, buildings, clearFootprint, nodes, population, removeEntity, tileOf } from '../src/sim/world';
+import { field, mid, run, townCenter } from './helpers';
 
 describe('combat', () => {
   it('nothing loses health during prep time, whatever deals the damage', () => {
@@ -87,6 +87,16 @@ describe('commands', () => {
     run(s, 600); expect([...buildings(w, 0)].some(b => b.type === 'barracks' && b.complete)).toBe(true);
     s.tick([{ player: 0, type: 'move', units: us.map(u => u.id), x: 20, y: 40, aggressive: false }]); run(s, 400);
     for (const u of us) expect(tileOf(u.x)).toBeLessThan(23);
+  });
+  it('soldiers who cannot reach a building break the wall that is really in the way, however far off', () => {
+    const s = field(2), w = s.world; for (let x = 0; x < N; x++) if (x !== 20) for (const y of [30, 31]) w.terrain[y * N + x] = 1; // A stream with one crossing, and that is walled up.
+    const wall = addBuilding(w, 'wall', 1, 20, 29, true); for (const [x, y] of [[19, 29], [21, 29], [19, 28], [21, 28]] as const) addNode(w, 'stoneOutcrop', x, y);
+    const camp = addBuilding(w, 'miningCamp', 1, 40, 27, true), team = [0, 1, 2].map(i => addUnit(w, 'princeps', 0, mid(39 + i), mid(33)));
+    s.tick([{ player: 0, type: 'move', units: team.map(u => u.id), x: 40, y: 27, aggressive: true }]); run(s, 60 * 20); expect(w.entities.has(wall.id)).toBe(false); run(s, 60 * 20); expect(w.entities.has(camp.id)).toBe(false);
+  });
+  it('a target nobody can ever reach does not hold an army up', () => {
+    const s = field(2), w = s.world; for (let y = 0; y < N; y++) for (let x = 36; x < N; x++) if (x < 38 || y > 44) w.terrain[y * N + x] = 1; for (const b of [...buildings(w, 1)]) removeEntity(w, b);
+    addBuilding(w, 'house', 1, 40, 30, true); addBuilding(w, 'townCenter', 1, 50, 8, true); const u = addUnit(w, 'princeps', 0, mid(34), mid(40)); s.tick([{ player: 0, type: 'move', units: [u.id], x: 34, y: 10, aggressive: true }]); run(s, 60 * 20); expect(tileOf(u.y)).toBeLessThan(12);
   });
   it('a new building never pushes anyone through a wall', () => {
     const s = field(), w = s.world; for (let i = 20; i < 44; i++) addBuilding(w, 'wall', 1, 32, i, true);

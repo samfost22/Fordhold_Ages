@@ -1,7 +1,8 @@
 import { BUILDINGS, UNITS } from '../data';
 import { len } from '../math';
-import { ONE, type Building, type Order, type Unit, type World } from '../types';
-import { buildings, canAttack, centerX, centerY, distanceTo, inTruce, removeEntity, tileOf, units } from '../world';
+import { findPath } from '../pathfind';
+import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
+import { buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
 import { buildingDamage, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
@@ -53,11 +54,17 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   u.state = 'chasing';
   const goal = t.kind === 'unit' ? { x: tileOf(t.x), y: tileOf(t.y), size: 0 } : { x: t.tx, y: t.ty, size: t.size };
   if (!travel(w, u, goal)) return;
-  // No way through: break whatever stands closest, then carry on to the original target.
-  let wall: Building | null = null, bd = Math.floor(ONE * 2.5);
-  for (const b of buildings(w)) if (b.owner !== u.owner && b.id !== t.id && canAttack(b)) { const q = distanceTo(u.x, u.y, b); if (q < bd) { bd = q; wall = b; } }
-  if (wall) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
-  else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) setOrder(u, o.resume);
+  // No way through: break what stands in the way, then carry on to the original target. Nobody marches off to a distant wall to catch a single soldier.
+  const wall = obstacle(w, u, goal);
+  if (wall && wall.id !== t.id && (t.kind === 'building' || distanceTo(u.x, u.y, wall) < 2.5 * ONE)) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
+  else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) { setOrder(u, o.resume); u.think = 60; } // Out of reach for good, so march on a while before looking again.
+}
+/** The first enemy building on the shortest way through their walls. The way up to it is open, so it can always be reached. */
+function obstacle(w: World, u: Unit, goal: PathGoal): Building | null {
+  const grid = pathGrid(w, u.owner), foe = (t: number): Building | null => { const e = w.entities.get(w.occupancy[t]!); return e?.kind === 'building' && e.owner !== u.owner && canAttack(e) ? e : null; };
+  let at = tileOf(u.y) * N + tileOf(u.x);
+  for (const t of findPath({ ...grid, blocked: t => grid.blocked(t) && !foe(t) }, at, goal).path) { const hit = foe(t) ?? foe(at - (at % N) + (t % N)) ?? foe(t - (t % N) + (at % N)); if (hit) return hit; at = t; } // Corners count, because nobody cuts them.
+  return null;
 }
 function launch(w: World, from: Unit | Building, t: Target, dmg: number): void {
   const x = centerX(from), y = centerY(from), tx = centerX(t), ty = centerY(t);

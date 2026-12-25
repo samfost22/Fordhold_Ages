@@ -26,7 +26,7 @@ export function think(w: World, me: PlayerId): Command[] {
     if (!afford(BUILDINGS[t].cost) || bs.some(b => !b.complete && b.type === t) || out.some(c => c.type === 'build')) return;
     for (let r = rMin; r < 16; r++) for (let k = 0; k < 14; k++) {
       const tx = cx + randInt(w, 2 * r + 1) - r, ty = cy + randInt(w, 2 * r + 1) - r;
-      if (Math.max(Math.abs(tx - cx), Math.abs(ty - cy)) < rMin || !canPlace(w, t, tx, ty, me, 1)) continue;
+      if (Math.max(Math.abs(tx - cx), Math.abs(ty - cy)) < rMin || !canPlace(w, t, tx, ty, me, t === 'farm' ? 0 : 1)) continue; // Fields can be walked over, so they need no gap.
       const team = builders(tx, ty, n); if (!team.length) return;
       for (const u of team) claimed.add(u.id);
       spend(BUILDINGS[t].cost); out.push({ player: me, type: 'build', units: team.map(u => u.id), building: t, tx, ty }); return;
@@ -71,7 +71,8 @@ export function think(w: World, me: PlayerId): Command[] {
   if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower', 'townCenter'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
   if (army.length < AI.army && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
     const have = (t: UnitType): number => army.filter(u => u.type === t).length;
-    const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && p.stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 ? 2 : 0] as [UnitType, number]];
+    // The longer the war, the more rams, so that even sides wear each other's towns down.
+    const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && p.stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 + Math.min(4, Math.floor(ai.waves / 5)) ? 2 : 0] as [UnitType, number]];
     const open = wants.filter(([t]) => canTrain(w, me, t)); let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
     const unit = open.find(([, k]) => (roll -= k) < 0)![0];
     if (pop.used + pop.queued < pop.cap && afford(queueCost(w, me, unit))) { spend(queueCost(w, me, unit)); out.push({ player: me, type: 'train', building: b.id, unit }); }

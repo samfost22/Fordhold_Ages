@@ -28,7 +28,7 @@ function autoTrain(w: World, b: Building): void {
   const p = w.players[b.owner], pick = BUILDINGS[b.type].trains.filter(t => p.auto.units.includes(t) && canTrain(w, b.owner, t)); if (!pick.length) return;
   const pop = population(w, b.owner); if (pop.used + pop.queued >= pop.cap) return;
   const have = {} as Partial<Record<UnitType, number>>, add = (t: UnitType): void => { have[t] = (have[t] ?? 0) + 1; }; let rising = false;
-  for (const e of w.entities.values()) if (e.kind === 'unit' && e.owner === b.owner) add(e.type); else if (e.kind === 'building' && e.owner === b.owner) for (const q of e.queue) if (isTech(q.type)) rising ||= eraOf(q.type) > 0; else add(q.type);
+  for (const e of w.actors.values()) if (e.kind === 'unit' && e.owner === b.owner) add(e.type); else if (e.kind === 'building' && e.owner === b.owner) for (const q of e.queue) if (isTech(q.type)) rising ||= eraOf(q.type) > 0; else add(q.type);
   const next = p.auto.saving && !rising && p.level < w.maxEra ? TECHS[`era${p.level + 1}` as TechId].cost : {};
   for (const t of pick.sort((x, y) => (have[x] ?? 0) - (have[y] ?? 0))) {
     if (t === 'villager' && (have.villager ?? 0) >= p.auto.villagers) continue;

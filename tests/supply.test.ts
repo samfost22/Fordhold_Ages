@@ -6,7 +6,7 @@ import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { inSupply, updateSupply } from '../src/sim/systems/supply';
 import { unitDamage, unitSpeed } from '../src/sim/upgrades';
 import { MAP_SIZE as N, type World } from '../src/sim/types';
-import { addBuilding, addUnit, lineTiles } from '../src/sim/world';
+import { addBuilding, addUnit, lineTiles, removeEntity } from '../src/sim/world';
 import { field, mid, run, townCenter } from './helpers';
 
 const pave = (w: World, x0: number, y0: number, x1: number, y1: number): void => { for (const [x, y] of lineTiles(x0, y0, x1, y1)) w.roads[y * N + x] = 1; };
@@ -19,7 +19,7 @@ describe('supply', () => {
   });
   it('reaches as far as promised from a finished Forum, Granary or Castra', () => {
     const w = field().world, tc = townCenter(w, 0), y = tc.ty + 1, edge = tc.tx + tc.size - 1 + SUPPLY.depot; expect([fedAt(w, edge, y), fedAt(w, edge + 1, y), fedAt(w, edge, y, 1)]).toEqual([true, false, false]);
-    for (const [i, t] of (['mill', 'barracks', 'house'] as const).entries()) { const b = addBuilding(w, t, 0, 40, 30 + i * 0, false); expect(fedAt(w, 45, 30)).toBe(false); b.complete = true; expect(fedAt(w, 45, 30)).toBe(t !== 'house'); w.entities.delete(b.id); }
+    for (const t of ['mill', 'barracks', 'house'] as const) { const b = addBuilding(w, t, 0, 40, 30, false); expect(fedAt(w, 45, 30)).toBe(false); b.complete = true; expect(fedAt(w, 45, 30)).toBe(t !== 'house'); removeEntity(w, b); }
   });
   it('without food they weaken but never die, and recover as soon as food or home is in reach', () => {
     const s = field(), w = s.world, u = addUnit(w, 'militia', 0, mid(38), mid(35)), hp = u.hp, full = [unitDamage(w, u, false), unitSpeed(w, u)]; w.players[0].stock.food = 0;

@@ -46,7 +46,7 @@ export class CampaignScreen {
     const row = (head: string, title: string, text: string): void => { const d = make('div', '', 'gain'); d.append(make('small', head), make('b', title), make('span', text)); box.append(d); };
     box.append(make('h2', p.name), make('p', `${p.people}. ${p.blurb}`));
     row(s === 'held' ? 'Your reward' : 'Reward', BOONS[p.reward].name, BOONS[p.reward].blurb); row(s === 'held' ? 'You learned' : 'You learn', `${lesson.name}, ${lesson.date}`, `${lesson.blurb} Research it once in a later match and keep it.`);
-    if (s === 'open' && extra) row('Defenders', `${extra} extra fighters`, 'They called for help when you took a second province.');
+    if (s === 'open' && extra) row('Defenders', `${extra} extra fighters`, 'They gather because you already hold land in Italy.');
     if (s === 'open') { const v = many(this.progress.veterans).map(([t, n]) => `${n} ${UNITS[t].name}`).join(', '); if (v) row('Marching with you', v, ''); }
     if (s === 'locked') box.append(make('p', `Win ${p.borders.map(b => provinceOf(b)?.name).filter(Boolean).join(' or ')} first.`));
     el('cgo').hidden = s !== 'open'; el('cmarch').textContent = `March on ${p.name}`; el('cwarn').hidden = el('cresume').hidden;

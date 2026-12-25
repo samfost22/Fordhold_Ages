@@ -105,7 +105,7 @@ function recall(w: World, p: PlayerId): void {
 }
 
 export function completeTech(w: World, p: PlayerId, t: TechId): void {
-  const mine = [...w.entities.values()].filter((e): e is Unit | Building => e.kind !== 'node' && e.owner === p), me = w.players[p];
+  const mine = [...w.actors.values()].filter(e => e.owner === p), me = w.players[p];
   const cap = (e: Unit | Building): number => (e.kind === 'unit' ? maxUnitHp(w, e) : maxHp(w, e)), before = mine.map(cap);
   me.techs.push(t); if (eraOf(t)) { me.level = eraOf(t); recall(w, p); }
   mine.forEach((e, i) => { if (e.kind === 'unit' || e.complete) e.hp += cap(e) - before[i]!; });

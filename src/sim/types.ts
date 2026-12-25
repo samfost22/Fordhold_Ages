@@ -121,6 +121,8 @@ export interface World {
   /** Finished roads: 0 for none, otherwise 1 + the player who laid it. Part of the ground, open to both sides. */
   roads: Uint8Array;
   entities: Map<number, Entity>;
+  /** Units and buildings again, without the thousands of trees, so that searches stay quick. Derived from entities, like occupancy. */
+  actors: Map<number, Unit | Building>;
   projectiles: Projectile[];
   players: [Player, Player];
   winner: PlayerId | null;

@@ -55,7 +55,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
 }
 function launch(w: World, from: Unit | Building, t: Target, dmg: number): void {
   const x = centerX(from), y = centerY(from), tx = centerX(t), ty = centerY(t);
-  w.projectiles.push({ x, y, tx, ty, target: t.id, source: from.id, damage: dmg, look: projectileLook(w, from.owner, from.type), age: 0, life: Math.max(3, Math.ceil(len(tx - x, ty - y) / ARROW_SPEED)) });
+  w.projectiles.push({ x, y, tx, ty, target: t.id, source: from.id, damage: dmg, look: projectileLook(from.type), age: 0, life: Math.max(3, Math.ceil(len(tx - x, ty - y) / ARROW_SPEED)) });
 }
 export function towers(w: World, b: Building): void {
   const d = BUILDINGS[b.type]; if (b.cooldown > 0) b.cooldown--;
@@ -71,7 +71,6 @@ export function projectiles(w: World): void {
     if (t) { p.tx = centerX(t); p.ty = centerY(t); }
     if (++p.age < p.life || !t || t.kind === 'node') continue;
     damage(w, t, p.damage, p.source);
-    if (p.look === 'shell') for (const u of [...units(w, t.owner)]) if (u.id !== t.id && len(u.x - p.tx, u.y - p.ty) < UNITS.cannon.splash) damage(w, u, Math.floor(UNITS.cannon.attack / 2), p.source);
   }
   w.projectiles = w.projectiles.filter(p => p.age < p.life);
 }

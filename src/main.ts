@@ -2,7 +2,7 @@ import './style.css';
 import { Editor } from './client/editor';
 import { confirmSkip, Hud } from './client/hud';
 import { Input } from './client/input';
-import { clearMatch, deleteScenario, listSaved, loadDraft, loadMatch, randomMap, samples, saveMatch } from './client/library';
+import { clearMatch, deleteScenario, listSaved, loadDraft, loadMatch, randomMap, samples, saveMatch, staleMatch } from './client/library';
 import { Loop } from './client/loop';
 import { hear, unlock } from './client/sound';
 import { createClient, say } from './client/state';
@@ -34,7 +34,7 @@ function boot(saved: Saved): void {
   const editor = new Editor(loop, view, cam, client, { test: s => start({ seed: newSeed(), ai: [false, true], scenario: s }, 'edit'), leave: () => menu() });
 
   function announce(e: SimEvent, now: number): void {
-    if (e.type === 'researched') { const era = eraOf(e.tech) > 0, name = TECHS[e.tech].name; if (e.owner === client.me) say(client, era ? `Your people enter the ${name}` : `${name} ready`); else if (era) say(client, `The enemy enters the ${name}`); }
+    if (e.type === 'researched') { const era = eraOf(e.tech) > 0, name = TECHS[e.tech].name; if (e.owner === client.me) say(client, era ? `Your people enter the ${name} era` : `${name} ready`); else if (era) say(client, `The enemy enters the ${name} era`); }
     if (e.type === 'truceOver') say(client, 'Prep time is over. Fighting is now allowed');
     if (e.type === 'raid' && e.owner !== client.me) say(client, 'An enemy raid is on its way');
     if (e.type === 'rejected' && e.owner === client.me) say(client, e.reason);
@@ -52,7 +52,7 @@ function boot(saved: Saved): void {
   const again = (): void => start({ ...loop.sim.config, seed: newSeed() }, from);
   const leave = (): void => { keep(); if (from === 'edit') edit(loadDraft() ?? randomMap()); else menu(); };
 
-  function menu(): void { mode('menu'); show('Fordhold', 'Gather, build, fence yourself in, cross the ford and raze the enemy Town Center.', true); list(); const m = loadMatch(); el('resume').hidden = !m; if (m) { const t = Math.floor(m.world.tick / 1200); el('resume').textContent = `Continue match (${ERAS[m.world.players[0].level - 1]}, ${t} min)`; } }
+  function menu(): void { mode('menu'); show('Fordhold', 'Gather, build, fence yourself in, cross the ford and raze the enemy Town Center.', true); list(); const m = loadMatch(); el('resume').hidden = !m; el('stale').hidden = !staleMatch(); if (m) { const t = Math.floor(m.world.tick / 1200); el('resume').textContent = `Continue match (${ERAS[m.world.players[0].level - 1]}, ${t} min)`; } }
   function show(title: string, lead: string, main: boolean): void {
     el('panel').hidden = false; el('title').textContent = title; el('lead').textContent = lead; el('setup').hidden = !main; el('mid').hidden = main;
     if (!main) { el('go').hidden = ended; el('leave').textContent = from === 'edit' ? 'Back to builder' : 'Leave to menu'; el('fresh').textContent = ended ? 'Play again' : 'Restart'; }
@@ -61,11 +61,14 @@ function boot(saved: Saved): void {
   function list(): void {
     const box = el('scen'); box.textContent = '';
     const row = (s: Scenario, own: boolean): void => {
-      const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('b'), i = document.createElement('small'); b.textContent = s.name; i.textContent = `${AI_LEVELS[s.difficulty].name}, ${time(s.prepSeconds)}, ${s.era === s.maxEra ? ERAS[s.era - 1] : `${ERAS[s.era - 1]!.split(' ')[0]} to ${ERAS[s.maxEra - 1]!.split(' ')[0]}`}`; t.append(b, i); d.append(t); const bad = scenarioProblems(s)[0]; if (bad) i.textContent = `Not playable yet. ${bad}`;
+      const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('b'), i = document.createElement('small'); b.textContent = s.name; i.textContent = `${AI_LEVELS[s.difficulty].name}, ${time(s.prepSeconds)}, ${s.era === s.maxEra ? ERAS[s.era - 1] : `${ERAS[s.era - 1]} to ${ERAS[s.maxEra - 1]}`}`; t.append(b, i); d.append(t); const bad = scenarioProblems(s)[0]; if (bad) i.textContent = `Not playable yet. ${bad}`;
       const btn = (label: string, f: () => void, off = false): void => { const x = document.createElement('button'); x.textContent = label; x.setAttribute('aria-label', `${label} ${s.name}`); x.onclick = f; x.disabled = off; d.append(x); };
       btn('Play', () => { unlock(); start({ seed: newSeed(), ai: [false, true], scenario: s }, 'menu'); }, bad !== undefined); btn('Edit', () => edit(s)); if (own) btn('Delete', () => { deleteScenario(s.name); list(); }); box.append(d);
     };
-    for (const s of samples()) row(s, false); for (const s of listSaved()) row(s, true);
+    for (const s of samples()) row(s, false); for (const { name, parsed } of listSaved()) {
+      if (parsed.scenario) { row(parsed.scenario, true); continue; }
+      const d = document.createElement('div'), t = document.createElement('span'), b = document.createElement('b'), i = document.createElement('small'), x = document.createElement('button'); b.textContent = name; i.textContent = parsed.refused; x.textContent = 'Delete'; x.setAttribute('aria-label', `Delete ${name}`); x.onclick = () => { deleteScenario(name); list(); }; t.append(b, i); d.append(t, x); box.append(d);
+    }
   }
   const verify = (): void => { const live = loop.sim.hash(), t = performance.now(), copy = Sim.fromReplay(JSON.parse(JSON.stringify(loop.sim.replay())) as Replay).hash(); check = `${copy === live ? 'match' : 'MISMATCH'} at ${loop.sim.world.tick} (${Math.round(performance.now() - t)} ms)`; };
   const input = new Input(view.canvas, loop, view, map, cam, client, { hotkey: k => hud.hotkey(k), togglePause: toggle, autoTrain: () => hud.openAuto(), verifyReplay: verify, edit: (p, e) => editor.pointer(p, e), editKey: e => editor.key(e) });

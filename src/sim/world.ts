@@ -1,4 +1,4 @@
-import { BUILDINGS, NODES, POP_LIMIT, UNITS } from './data';
+import { BUILDINGS, NODES, POP_LIMIT } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
 import { isTech, maxHp, maxUnitHp } from './upgrades';
@@ -53,7 +53,7 @@ export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: n
   w.entities.set(b.id, b); occupy(w, b, b.id); return b;
 }
 /**
- * Moves ground units standing where `b` was just placed to the closest free tile beside it, since
+ * Moves units standing where `b` was just placed to the closest free tile beside it, since
  * nobody can walk out from the middle of a large footprint. Corners are skipped: reaching one could
  * mean slipping between two diagonal wall pieces.
  */
@@ -61,7 +61,7 @@ export function clearFootprint(w: World, b: Building): void {
   if (b.type === 'farm' || b.size < 2) return;
   const lo = -1, hi = b.size;
   for (const u of units(w)) {
-    if (UNITS[u.type].flies || w.occupancy[tileOf(u.y) * N + tileOf(u.x)] !== b.id) continue;
+    if (w.occupancy[tileOf(u.y) * N + tileOf(u.x)] !== b.id) continue;
     let best: [number, number] | null = null, bd = Infinity;
     for (let j = lo; j <= hi; j++) for (let i = lo; i <= hi; i++) {
       const sideX = i === lo || i === hi, sideY = j === lo || j === hi;

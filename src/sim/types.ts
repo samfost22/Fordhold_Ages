@@ -7,12 +7,11 @@ export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export type Cost = Partial<Record<ResourceKind, number>>;
 
-export type UnitType = 'villager' | 'footman' | 'bowman' | 'ram' | 'lancer' | 'cannon' | 'glider' | 'strider';
+export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'ram';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower';
 export type TechId =
-  | 'era2' | 'era3' | 'era4' | 'era5' | 'era6' | 'era7' | 'stoneWalls' | 'strongWalls' | 'strongTowers'
-  | 'ploughs1' | 'ploughs2' | 'ploughs3' | 'saws1' | 'saws2' | 'saws3' | 'shafts1' | 'shafts2' | 'shafts3'
-  | 'weapons1' | 'weapons2' | 'weapons3' | 'armor1' | 'armor2' | 'armor3';
+  | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
+  | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2';
 export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
 export type PlayerId = 0 | 1;
 export type Difficulty = 0 | 1 | 2;
@@ -58,12 +57,12 @@ export type Entity = Unit | Building | ResourceNode;
 /** size 0: stand on the tile. size > 0: stand next to that square footprint. */
 export interface PathGoal { x: number; y: number; size: number }
 
-export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'arrow' | 'shot' | 'shell' | 'beam'; age: number; life: number; tx: number; ty: number }
+export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'arrow' | 'stone'; age: number; life: number; tx: number; ty: number }
 
 export interface Player {
   stock: Record<ResourceKind, number>;
   vis: Uint8Array;
-  /** Era, 1 to 7, advanced at the Town Center. Gates buildings, units and upgrades. */
+  /** Era, 1 to `maxEra`, advanced at the Town Center. Gates buildings, units and upgrades. */
   level: number;
   techs: TechId[];
   /** Standing orders for the whole town: units to keep training, how many villagers to stop at, and whether soldiers wait for the next era's cost. */

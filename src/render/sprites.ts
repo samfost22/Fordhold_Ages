@@ -120,12 +120,12 @@ export const nodeSprite = (type: NodeType, variant: number): Sprite => sprite(`$
 
 /** Units are drawn live, facing right, feet at the origin. `walk` is a phase, `swing` runs 0..1, `era` is 0 to 6. */
 export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: number, carry: ResourceKind | null, era = 0): void {
-  if (type === 'ram') return ram(p, t, swing, era); if (type === 'cannon') return cannon(p, t, swing, era); if (type === 'glider') return glider(p, t, walk, era); if (type === 'strider') return strider(p, t, walk, swing);
-  const g = p.g, L = walk ? Math.sin(walk) * 4 : 0, bob = walk ? Math.abs(Math.cos(walk)) * 1.3 : 0, k = Math.sin(swing * Math.PI), mounted = type === 'lancer', signal = era === 6;
+  if (type === 'ram') return ram(p, t, swing, era);
+  const g = p.g, L = walk ? Math.sin(walk) * 4 : 0, bob = walk ? Math.abs(Math.cos(walk)) * 1.3 : 0, k = Math.sin(swing * Math.PI), mounted = type === 'rider', signal = era === 6;
   if (mounted) mount(p, t, walk, era);
   else { p.line([[-2.5, -8], [-2.5 + L, 0]], signal ? '#8b96aa' : '#463834', 3.4); p.line([[2.5, -8], [2.5 - L, 0]], signal ? '#a9b4c6' : '#5b4a43', 3.4); }
   g.save(); g.translate(0, (mounted ? -13 : 0) - (mounted && era > 4 ? 0 : bob));
-  const bow = type === 'bowman' && era < 4; if (bow && era) p.line([[-6, -8], [-3, -20]], '#6d4f36', 4.5);
+  const bow = type === 'slinger' && era < 4; if (bow && era) p.line([[-6, -8], [-3, -20]], '#6d4f36', 4.5);
   const bare = era === 0 && type !== 'villager', coat = bare ? '#a87f55' : t.base, shade = bare ? '#7d5b3b' : t.dark;
   p.poly([[-5.5, -7], [5.5, -7], [4.6, -18], [-4.6, -18]], coat); p.poly([[1, -7], [5.5, -7], [4.6, -18], [1, -18]], shade); p.line([[-5, -10], [5, -10]], bare ? t.base : '#36271f', bare ? 3 : 1.8);
   p.dot(0, -22, 4.6, '#eab98f'); p.dot(2.2, -22.4, 0.9, '#2a1c16');
@@ -135,7 +135,7 @@ export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: n
     const a = -0.9 + k * 1.7, x = 4 + Math.cos(a) * 11, y = -14 + Math.sin(a) * 11; p.line([[3, -14], [x, y]], '#7b5a3c', 2.2); p.line([[x - 3, y - 3], [x + 4, y + 2]], era ? (signal ? GLOW : '#d0d6dc') : '#8f8b84', 3);
   } else {
     hat(p, t, type, era);
-    if (era > 3) gun(p, t, era, type === 'bowman', swing); // everyone on foot or in the saddle carries one from Powder on
+    if (era > 3) gun(p, t, era, type === 'slinger', swing); // everyone on foot or in the saddle carries one from Powder on
     else if (mounted) { p.line([[-8 + k * 9, -11], [24 + k * 9, -17]], '#7b5a3c', 2.4); p.poly([[24 + k * 9, -19.5], [31 + k * 9, -18], [24 + k * 9, -14.5]], '#eef2f6'); p.poly([[14 + k * 9, -16], [20 + k * 9, -17], [18 + k * 9, -10], [14 + k * 9, -12]], t.light); }
     else if (bow) { g.strokeStyle = '#7b5a3c'; g.lineWidth = 2; g.beginPath(); g.arc(4, -14, era === 3 ? 11 : 9, -1.2, 1.2); g.stroke(); const pull = swing > 0 ? 0 : 5; p.line([[7.3, -22.4], [7.3 - pull, -14], [7.3, -5.6]], '#efe6cf', 0.9); if (pull) p.line([[2, -14], [14, -14]], '#eef2f6', 1.4); }
     else if (era === 0) { const a = -1.2 + k * 2, x = 4 + Math.cos(a) * 14, y = -14 + Math.sin(a) * 14; p.line([[4, -14], [x, y]], '#7b5a3c', 3.5); p.dot(x, y, 4, '#8a6544'); }
@@ -146,10 +146,10 @@ export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: n
 }
 function hat(p: Pen, t: Team, type: UnitType, era: number): void {
   if (era === 0) return p.poly([[-5.2, -20], [-5, -27], [0, -29], [4.6, -26], [3, -24], [-2, -23]], '#5b3d2a');
-  if (era === 6) { p.dot(0, -22.5, 6, '#eef2f7'); p.poly([[0, -24.5], [6, -24], [5.6, -20.5], [0.5, -20.5]], '#24304a'); p.line([[1, -22.5], [5.6, -22.3]], GLOW, 1.8); if (type === 'bowman') p.line([[-3, -28], [-5, -34]], t.base, 2); return; }
-  if (era === 5) { p.poly([[-6, -22], [6, -22], [5, -27], [0, -29], [-5, -27]], type === 'bowman' ? '#6f7a55' : '#7b8494'); return p.line([[-6, -22], [7, -22]], t.base, 2); }
-  if (era === 4) { p.poly([[-8, -24], [8, -24], [3, -31], [-5, -30]], t.dark); p.line([[-8, -24], [8, -24]], '#f0b92e', 1.8); if (type === 'lancer') p.line([[-2, -30], [-8, -35]], '#f7f2e4', 3); return; }
-  if (type === 'bowman') { p.poly([[-5.6, -18], [4.4, -26], [-1, -29.5], [-5.4, -25]], era > 1 ? t.dark : '#7d6a4c'); if (era > 2) p.line([[-5, -24], [4, -26]], '#f0b92e', 1.8); return; }
+  if (era === 6) { p.dot(0, -22.5, 6, '#eef2f7'); p.poly([[0, -24.5], [6, -24], [5.6, -20.5], [0.5, -20.5]], '#24304a'); p.line([[1, -22.5], [5.6, -22.3]], GLOW, 1.8); if (type === 'slinger') p.line([[-3, -28], [-5, -34]], t.base, 2); return; }
+  if (era === 5) { p.poly([[-6, -22], [6, -22], [5, -27], [0, -29], [-5, -27]], type === 'slinger' ? '#6f7a55' : '#7b8494'); return p.line([[-6, -22], [7, -22]], t.base, 2); }
+  if (era === 4) { p.poly([[-8, -24], [8, -24], [3, -31], [-5, -30]], t.dark); p.line([[-8, -24], [8, -24]], '#f0b92e', 1.8); if (type === 'rider') p.line([[-2, -30], [-8, -35]], '#f7f2e4', 3); return; }
+  if (type === 'slinger') { p.poly([[-5.6, -18], [4.4, -26], [-1, -29.5], [-5.4, -25]], era > 1 ? t.dark : '#7d6a4c'); if (era > 2) p.line([[-5, -24], [4, -26]], '#f0b92e', 1.8); return; }
   p.poly([[-5.4, -21], [5.4, -21], [4.4, -27], [0, -29.5], [-4.4, -27]], era > 1 ? '#b9c1cc' : '#9a6b43'); if (era > 1) p.line([[0, -29], [era > 2 ? -6 : -1, -33]], era > 2 ? '#f0b92e' : t.light, 3);
 }
 function gun(p: Pen, t: Team, era: number, long: boolean, swing: number): void {
@@ -166,18 +166,4 @@ function wheel(p: Pen, x: number, y: number, r: number): void { p.dot(x, y, r, '
 function ram(p: Pen, t: Team, swing: number, era: number): void {
   const k = Math.sin(swing * Math.PI) * 9; wheel(p, -14, -5, 5); wheel(p, 8, -9, 5); p.line([[-22 + k, -13], [24 + k, -19]], '#7b5a3c', 7); p.dot(25 + k, -19, 5.5, era > 2 ? '#c9ced8' : '#6d6c75');
   p.poly([[-20, -13], [10, -19], [14, -32], [-16, -27]], t.base); p.poly([[-16, -27], [14, -32], [8, -38], [-20, -33]], t.light); wheel(p, -8, -1, 5); wheel(p, 16, -6, 5);
-}
-function cannon(p: Pen, t: Team, swing: number, era: number): void {
-  const k = swing > 0 && swing < 0.5 ? -5 : 0, steel = era > 4; if (steel) { p.poly([[-20, -2], [16, -5], [18, -13], [-18, -12]], '#4b515e'); for (const x of [-14, -5, 4, 12]) p.dot(x, -4 - (x + 14) * 0.08, 4, '#2b303b'); p.poly([[-14, -12], [10, -14], [6, -24], [-10, -22]], era === 6 ? '#eef2f7' : t.base); } else { p.line([[-20, -2], [0, -12]], '#7b5a3c', 5); wheel(p, 3, -7, 8); }
-  p.line([[-8 + k, -15], [23 + k, -26]], steel ? (era === 6 ? '#aeb8c9' : '#5c6373') : '#6b5a3a', 8); p.line([[-8 + k, -17], [22 + k, -27.5]], steel ? '#c9ced8' : '#c79a3f', 3); p.line([[12 + k, -20], [14 + k, -25]], t.light, 3); if (!steel) wheel(p, -2, -5, 8);
-  if (swing > 0 && swing < 0.25) { p.dot(28, -28, 8, '#ffe08a'); p.dot(33, -31, 6, '#d8d8de'); }
-}
-function glider(p: Pen, t: Team, walk: number, era: number): void {
-  const y = -34 + Math.sin(walk * 0.25) * 1.5, W = era === 6 ? '#eef2f7' : '#f1e6cf'; p.poly([[-4, y - 3], [6, y - 5], [-2, y - 27], [-12, y - 25]], W); p.poly([[-20, y - 1], [14, y - 5], [23, y - 2], [13, y + 3], [-19, y + 2]], t.base); p.poly([[-20, y], [-26, y - 11], [-20, y - 10], [-13, y - 1]], t.dark);
-  p.poly([[-3, y + 1], [8, y], [4, y + 21], [-9, y + 20]], W); p.line([[-8, y + 17], [4, y + 18]], t.light, 3); p.dot(10, y - 4, 3.6, era === 6 ? GLOW : '#2b3550'); if (era < 6) { const s = Math.sin(walk * 5) * 10; p.line([[24, y - 2 - s], [24, y - 2 + s]], '#4b515e', 2.4); } else p.line([[-19, y + 1], [-29, y + 1]], GLOW, 3);
-}
-function strider(p: Pen, t: Team, walk: number, swing: number): void {
-  const s = walk ? Math.sin(walk * 0.6) * 7 : 0, b = walk ? Math.abs(Math.cos(walk * 0.6)) * 2 : 0; for (const [o, c] of [[-s, '#7d879a'], [s, '#aeb8c9']] as const) { p.line([[-2, -27 + b], [-8 + o * 0.5, -15], [o - 1, -2]], c, 5); p.poly([[o - 6, 0], [o + 8, 0], [o + 4, -4], [o - 3, -4]], '#4b515e'); p.dot(-8 + o * 0.5, -15, 3, '#5c6373'); }
-  p.poly([[-15, -29 + b], [-10, -46 + b], [9, -48 + b], [18, -37 + b], [11, -27 + b]], '#eef2f7'); p.poly([[-15, -29 + b], [11, -27 + b], [18, -37 + b], [2, -33 + b]], '#aeb8c9'); p.poly([[-10, -46 + b], [9, -48 + b], [6, -42 + b], [-11, -41 + b]], t.base); p.line([[8, -40 + b], [15, -38 + b]], GLOW, 4);
-  const k = swing > 0 && swing < 0.5 ? -3 : 0; p.line([[-2 + k, -32 + b], [25 + k, -34 + b]], '#4b515e', 5); p.dot(26 + k, -34 + b, 2.6, GLOW); if (swing > 0 && swing < 0.3) p.dot(30, -34 + b, 6, GLOW); p.line([[-8, -46 + b], [-12, -58 + b]], '#7d879a', 2); p.dot(-12, -59 + b, 2.4, t.light);
 }

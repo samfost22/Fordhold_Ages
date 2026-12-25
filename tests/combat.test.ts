@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { think } from '../src/sim/ai';
 import type { Command } from '../src/sim/commands';
-import { AI_LEVELS, UNITS } from '../src/sim/data';
+import { AI_LEVELS } from '../src/sim/data';
 import { DEFAULT_RULES, exportScenario, MAX_UNITS, parseScenario, scenarioProblems, type Scenario } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
 import { MAP_SIZE, ONE, type Building, type PlayerId, type Projectile, type World } from '../src/sim/types';
-import { unitReload } from '../src/sim/upgrades';
 import { addBuilding, addUnit, buildings, clearFootprint, nodes, removeEntity, tileOf } from '../src/sim/world';
 
 const run = (s: Sim, n: number): void => { for (let i = 0; i < n; i++) s.tick(); };
 const townCenter = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b => b.type === 'townCenter')!;
 
 /** All grass, two Town Centers, nothing else, and the whole map explored. */
-function field(startEra: 1 | 3 | 5 = 1): Sim {
+function field(startEra: 1 | 2 | 3 = 1): Sim {
   const s = new Sim({ seed: 7, ai: [false, false], startEra }), w = s.world;
   for (const e of [...w.entities.values()]) if (e.kind !== 'building') removeEntity(w, e);
   w.terrain.fill(0);
@@ -23,30 +22,19 @@ function field(startEra: 1 | 3 | 5 = 1): Sim {
 
 describe('combat', () => {
   it('nothing loses health during prep time, whatever deals the damage', () => {
-    const s = field(), w = s.world, u = addUnit(w, 'footman', 1, 30 * ONE, 30 * ONE);
-    w.truceUntil = 5; damage(w, u, 10, 0); expect(u.hp).toBe(65);
-    w.truceUntil = 0; damage(w, u, 10, 0); expect(u.hp).toBe(55);
+    const s = field(), w = s.world, u = addUnit(w, 'militia', 1, 30 * ONE, 30 * ONE);
+    w.truceUntil = 5; damage(w, u, 10, 0); expect(u.hp).toBe(60);
+    w.truceUntil = 0; damage(w, u, 10, 0); expect(u.hp).toBe(50);
   });
   it('armor takes points off every hit, but never all of them', () => {
-    const s = field(), w = s.world, u = addUnit(w, 'footman', 1, 30 * ONE, 30 * ONE);
-    w.players[1].techs.push('armor1', 'armor2'); damage(w, u, 10, 0); expect(u.hp).toBe(57);
-    damage(w, u, 1, 0); expect(u.hp).toBe(56);
-  });
-  it('a cannon shell also hurts people beside its target, but not further away', () => {
-    const s = field(5), w = s.world, gun = addUnit(w, 'cannon', 0, 26 * ONE, 30 * ONE);
-    const target = addUnit(w, 'villager', 1, 32 * ONE, 30 * ONE), beside = addUnit(w, 'villager', 1, 32 * ONE + 700, 30 * ONE), away = addUnit(w, 'villager', 1, 36 * ONE, 30 * ONE), hp = away.hp;
-    s.tick([{ player: 0, type: 'attack', units: [gun.id], target: target.id }]); run(s, 60);
-    expect(beside.hp).toBe(hp - UNITS.cannon.attack / 2); expect(away.hp).toBe(hp);
+    const s = field(), w = s.world, u = addUnit(w, 'militia', 1, 30 * ONE, 30 * ONE);
+    w.players[1].techs.push('armor1', 'armor2'); damage(w, u, 10, 0); expect(u.hp).toBe(52);
+    damage(w, u, 1, 0); expect(u.hp).toBe(51);
   });
   it('a guard tower shoots enemies in range and leaves its own side alone', () => {
-    const s = field(3), w = s.world; addBuilding(w, 'tower', 0, 30, 30, true);
+    const s = field(2), w = s.world; addBuilding(w, 'tower', 0, 30, 30, true);
     const foe = addUnit(w, 'villager', 1, 34 * ONE, 31 * ONE), friend = addUnit(w, 'villager', 0, 33 * ONE, 33 * ONE), far = addUnit(w, 'villager', 1, 44 * ONE, 31 * ONE), hp = foe.hp;
     run(s, 40); expect(foe.hp).toBeLessThan(hp); expect(friend.hp).toBe(hp); expect(far.hp).toBe(hp);
-  });
-  it('footmen with firearms reload more slowly than with blades', () => {
-    const early = field(3).world, late = field(5).world;
-    const reload = (w: World): number => unitReload(w, addUnit(w, 'footman', 0, 30 * ONE, 30 * ONE));
-    expect(reload(late)).toBeGreaterThan(reload(early));
   });
 });
 
@@ -89,7 +77,7 @@ describe('hash', () => {
     'a finished building': w => { townCenter(w, 0).complete = false; },
     techs: w => { w.players[0].techs.push('saws1'); },
     projectiles: w => { w.projectiles[0]!.damage++; },
-    'projectile kind': w => { w.projectiles[0]!.look = 'shell'; },
+    'projectile kind': w => { w.projectiles[0]!.look = 'stone'; },
   };
   for (const [name, change] of Object.entries(changes)) it(`notices ${name}`, () => {
     const s = field(), shot: Projectile = { x: 0, y: 0, tx: 0, ty: 0, target: 1, source: 2, damage: 5, look: 'arrow', age: 0, life: 9 };
@@ -101,7 +89,7 @@ describe('AI raids', () => {
   it('a full army still raids after many raids, at every difficulty', () => {
     for (const difficulty of [0, 1, 2] as const) {
       const s = new Sim({ seed: 3, ai: [false, true], difficulty }), w = s.world, ai = w.players[1].ai!, tc = townCenter(w, 1);
-      for (let i = 0; i < AI_LEVELS[difficulty].army; i++) addUnit(w, 'footman', 1, (tc.tx - 3) * ONE, (tc.ty + 6) * ONE);
+      for (let i = 0; i < AI_LEVELS[difficulty].army; i++) addUnit(w, 'militia', 1, (tc.tx - 3) * ONE, (tc.ty + 6) * ONE);
       ai.waves = 50; ai.nextWave = 0; w.events = []; think(w, 1);
       expect(w.events, AI_LEVELS[difficulty].name).toContainEqual({ type: 'raid', owner: 1 });
     }

@@ -38,8 +38,8 @@ export function think(w: World, me: PlayerId): Command[] {
 
   const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? TECHS[next].cost : {};
   // Economy: send idle hands to whichever resource is furthest below its share.
-  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && p.stock.stone < 60) || (p.level > 2 && count('tower') < 3 && p.stock.stone < 100) || p.stock.stone < (nextCost.stone ?? 0);
-  const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 3 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
+  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && p.stock.stone < 60) || (p.level > 1 && count('tower') < 3 && p.stock.stone < 100) || p.stock.stone < (nextCost.stone ?? 0);
+  const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 2 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
   const load: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const u of vills) if (u.order && (u.order.kind === 'gather' || u.order.kind === 'return')) load[u.order.resource]++;
   const need = (): ResourceKind[] => [...RESOURCES].sort((a, b) => (load[a] + p.stock[a] / 110) / share[a] - (load[b] + p.stock[b] / 110) / share[b]);
@@ -63,11 +63,11 @@ export function think(w: World, me: PlayerId): Command[] {
   };
   const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(AI.army - 4, 2 + 2 * p.level);
   const saving = ready && !research(next);
-  if (p.level > 2 && count('tower') < 3 && !saving) place('tower', hx + Math.trunc((32 - hx) * 0.22), hy + Math.trunc((32 - hy) * 0.22), 2, 2);
+  if (p.level > 1 && count('tower') < 3 && !saving) place('tower', hx + Math.trunc((32 - hx) * 0.22), hy + Math.trunc((32 - hy) * 0.22), 2, 2);
   if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
   if (army.length < AI.army && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
     const have = (t: UnitType): number => army.filter(u => u.type === t).length;
-    const wants: [UnitType, number][] = [['footman', 4], ['bowman', 4], ['ram', have('ram') < 2 ? 2 : 0], ['lancer', 4], ['cannon', have('cannon') < 3 ? 3 : 0], ['glider', have('glider') < 4 ? 2 : 0], ['strider', 6]];
+    const wants: [UnitType, number][] = [['militia', 4], ['slinger', 4], ['ram', have('ram') < 2 ? 2 : 0], ['rider', 4]];
     const open = wants.filter(([t]) => canTrain(w, me, t)); let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
     const unit = open.find(([, k]) => (roll -= k) < 0)![0];
     if (pop.used + pop.queued < pop.cap && afford(UNITS[unit].cost)) { spend(UNITS[unit].cost); out.push({ player: me, type: 'train', building: b.id, unit }); }

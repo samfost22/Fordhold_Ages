@@ -7,7 +7,7 @@ import { separate } from './systems/movement';
 import { stepUnit } from './systems/orders';
 import { produce } from './systems/production';
 import { updateVision } from './systems/vision';
-import { AI_LEVELS } from './data';
+import { AI_LEVELS, LAST_ERA } from './data';
 import { worldFromScenario, type Scenario } from './scenario';
 import type { Difficulty, Era, World } from './types';
 
@@ -21,7 +21,7 @@ export class Sim {
   readonly log: LoggedCommand[] = [];
   constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
     if (resume) { this.world = resume.world; this.log.push(...resume.log); return; }
-    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? 7 }; this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); updateVision(this.world); }
+    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA }; this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); updateVision(this.world); }
 
   tick(commands: readonly Command[] = []): void {
     const w = this.world;

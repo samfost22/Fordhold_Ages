@@ -68,7 +68,7 @@ export function applyCommand(w: World, c: Command): void {
     case 'build': {
       const cost = buildCost(w, c.player, c.building), us = own(c.units).filter(u => u.type === 'villager');
       if (!us.length) return;
-      if (BUILDINGS[c.building].level > w.players[c.player].level) return reject(`Needs the ${ERAS[BUILDINGS[c.building].level - 1]}`);
+      if (BUILDINGS[c.building].level > w.players[c.player].level) return reject(`Needs the ${ERAS[BUILDINGS[c.building].level - 1]} era`);
       const lack = missing(w, c.player, cost); if (lack) return reject(`Not enough ${lack}`);
       if (!canPlace(w, c.building, c.tx, c.ty, c.player)) return reject('Cannot build there');
       pay(w, c.player, cost);
@@ -94,7 +94,7 @@ export function applyCommand(w: World, c: Command): void {
     case 'research': {
       const b = site(c.building), d = TECHS[c.tech];
       if (!b || !b.complete || !techsAt(w, c.player, b.type).includes(c.tech)) return;
-      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]}`);
+      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
       if ([...buildings(w, c.player)].some(o => o.queue.some(q => q.type === c.tech))) return reject('Already in progress');
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
       if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);
@@ -104,8 +104,7 @@ export function applyCommand(w: World, c: Command): void {
     case 'train': {
       const b = site(c.building), d = UNITS[c.unit];
       if (!b || !b.complete || !BUILDINGS[b.type].trains.includes(c.unit)) return;
-      if (d.until < w.players[c.player].level) return reject(`${d.name}s are out of date`);
-      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]}`);
+      if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
       if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);
       const p = population(w, c.player); if (p.used + p.queued >= p.cap) return reject('Build a house for more people');

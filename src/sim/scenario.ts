@@ -1,4 +1,4 @@
-import { BUILDINGS, NODES, UNITS } from './data';
+import { BUILDINGS, LAST_ERA, NODES, UNITS } from './data';
 import { emptyWorld, type WorldOptions } from './mapgen';
 import { findPath } from './pathfind';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
@@ -8,20 +8,20 @@ import { addBuilding, addNode, addUnit, blockedAt, buildings, inMap, nodes, path
 export interface ScenarioRules { name: string; difficulty: Difficulty; prepSeconds: number; era: Era; maxEra: Era; stock: Record<ResourceKind, number> }
 /** Plain JSON. Terrain is run-length text, resources are base-36 gaps between tile indices. */
 export interface Scenario extends ScenarioRules {
-  version: 2; terrain: string; nodes: Record<NodeType, string>;
+  version: 3; terrain: string; nodes: Record<NodeType, string>;
   buildings: [BuildingType, PlayerId, number, number][]; units: [UnitType, PlayerId, number, number][];
 }
 /** Only one building fits on a tile, so the map itself is the limit. People could be stacked up without end, so the builder stops at this many. */
 export const MAX_BUILDINGS = N * N, MAX_UNITS = 200;
 const CODE = 'GWF', NODE_TYPES = Object.keys(NODES) as NodeType[];
-export const DEFAULT_RULES: ScenarioRules = { name: 'My scenario', difficulty: 1, prepSeconds: 180, era: 1, maxEra: 7, stock: { food: 200, wood: 200, gold: 40, stone: 0 } };
+export const DEFAULT_RULES: ScenarioRules = { name: 'My scenario', difficulty: 1, prepSeconds: 180, era: 1, maxEra: LAST_ERA, stock: { food: 200, wood: 200, gold: 40, stone: 0 } };
 
 export function exportScenario(w: World, rules: ScenarioRules): Scenario {
   let terrain = '';
   for (let i = 0; i < N * N; ) { let n = 1; while (i + n < N * N && w.terrain[i + n] === w.terrain[i]) n++; terrain += n.toString(36) + CODE[w.terrain[i]!]; i += n; }
   const packed = {} as Record<NodeType, string>;
   for (const t of NODE_TYPES) { let last = 0; packed[t] = [...nodes(w)].filter(n => n.type === t).map(n => n.ty * N + n.tx).sort((a, b) => a - b).map(i => { const d = (i - last).toString(36); last = i; return d; }).join('.'); }
-  return { version: 2, ...rules, stock: { ...rules.stock }, terrain, nodes: packed, buildings: [...buildings(w)].map(b => [b.type, b.owner, b.tx, b.ty]), units: [...units(w)].map(u => [u.type, u.owner, tileOf(u.x), tileOf(u.y)]) };
+  return { version: 3, ...rules, stock: { ...rules.stock }, terrain, nodes: packed, buildings: [...buildings(w)].map(b => [b.type, b.owner, b.tx, b.ty]), units: [...units(w)].map(u => [u.type, u.owner, tileOf(u.x), tileOf(u.y)]) };
 }
 export function worldFromScenario(s: Scenario, o: WorldOptions): World {
   const w = emptyWorld({ ...o, difficulty: s.difficulty, prepSeconds: s.prepSeconds, startEra: s.era, maxEra: s.maxEra }, Math.imul(o.seed + 1, 2654435761) | 0);
@@ -52,21 +52,34 @@ function cleanGaps(list: string): string {
   }
   return out.join('.');
 }
-/** Rebuilds a scenario from untrusted input, keeping only known fields in range. Null if it is not a scenario at all. */
-export function parseScenario(raw: unknown): Scenario | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const r = raw as Record<string, unknown>; if ((r['version'] !== 1 && r['version'] !== 2) || typeof r['terrain'] !== 'string' || !Array.isArray(r['buildings']) || !Array.isArray(r['units'])) return null;
+/** Units from before the Roman game. The machines have no counterpart, so a scenario with them is refused. */
+const RENAMED: Record<string, UnitType> = { footman: 'militia', bowman: 'slinger', lancer: 'rider' }, MACHINES: Record<string, string> = { cannon: 'Cannons', glider: 'Gliders', strider: 'Striders' };
+/** Either a scenario or the reason it cannot be opened, in words for the player. */
+export type Parsed = { scenario: Scenario; refused: null } | { scenario: null; refused: string };
+const refuse = (refused: string): Parsed => ({ scenario: null, refused });
+export const parseScenario = (raw: unknown): Scenario | null => readScenario(raw).scenario;
+/** Rebuilds a scenario from untrusted input, keeping only known fields in range. Older versions are converted. */
+export function readScenario(raw: unknown): Parsed {
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>, version = r['version'];
+  if (typeof version === 'number' && version > 3) return refuse('This scenario was made with a newer version of the game');
+  if ((version !== 1 && version !== 2 && version !== 3) || typeof r['terrain'] !== 'string' || !Array.isArray(r['buildings']) || !Array.isArray(r['units'])) return refuse('That is not a Fordhold scenario code');
+  let people = r['units'] as unknown[];
+  if (version < 3) {
+    const gone = Object.keys(MACHINES).filter(m => people.some(e => Array.isArray(e) && e[0] === m)).map(m => MACHINES[m]!);
+    if (gone.length) return refuse(`This scenario uses ${gone.join(' and ')}, which are no longer in the game`);
+    people = people.map(e => (Array.isArray(e) && typeof e[0] === 'string' && Object.hasOwn(RENAMED, e[0]) ? [RENAMED[e[0]], ...e.slice(1)] : e));
+  }
   const int = (v: unknown, lo: number, hi: number, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : or);
   const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
   const list = <T extends string>(v: unknown[], known: Record<T, unknown>, max: number): [T, PlayerId, number, number][] => v.filter((e): e is [T, PlayerId, number, number] => Array.isArray(e) && typeof e[0] === 'string' && Object.hasOwn(known, e[0]) && (e[1] === 0 || e[1] === 1) && Number.isInteger(e[2]) && Number.isInteger(e[3]) && inMap(e[2] as number, e[3] as number)).slice(0, max).map(e => [e[0], e[1], e[2], e[3]]);
   const stock = obj(r['stock']), n = obj(r['nodes']), packed = {} as Record<NodeType, string>;
   for (const t of NODE_TYPES) { const v = n[t]; packed[t] = typeof v === 'string' ? cleanGaps(v.slice(0, 20000)) : ''; }
-  // Version 1 had three eras, which are now the second to fourth.
-  const era = (r['version'] === 1 ? int(r['era'], 1, 3, 1) + 1 : int(r['era'], 1, 7, 1)) as Era;
-  return {
-    version: 2, name: typeof r['name'] === 'string' ? r['name'].slice(0, 40) : 'Scenario', difficulty: int(r['difficulty'], 0, 2, 1) as Difficulty, prepSeconds: int(r['prepSeconds'], 0, 1800, 0), era, maxEra: Math.max(era, int(r['maxEra'], 1, 7, 7)) as Era,
-    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, buildings: list(r['buildings'], BUILDINGS, MAX_BUILDINGS), units: list(r['units'], UNITS, MAX_UNITS),
-  };
+  // Version 1 had three eras that version 2 counted from 2. Anything past the last playable era becomes that era.
+  const era = Math.min(LAST_ERA, version === 1 ? int(r['era'], 1, 3, 1) + 1 : int(r['era'], 1, 7, 1)) as Era;
+  return { refused: null, scenario: {
+    version: 3, name: typeof r['name'] === 'string' ? r['name'].slice(0, 40) : 'Scenario', difficulty: int(r['difficulty'], 0, 2, 1) as Difficulty, prepSeconds: int(r['prepSeconds'], 0, 1800, 0), era, maxEra: Math.max(era, int(r['maxEra'], 1, LAST_ERA, LAST_ERA)) as Era,
+    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, buildings: list(r['buildings'], BUILDINGS, MAX_BUILDINGS), units: list(people, UNITS, MAX_UNITS),
+  } };
 }
 /** `problems` for a scenario that has not been opened yet. */
 export const scenarioProblems = (s: Scenario): string[] => problems(worldFromScenario(s, { seed: 1, ai: [false, false], difficulty: s.difficulty, prepSeconds: s.prepSeconds, startEra: s.era, maxEra: s.maxEra }));

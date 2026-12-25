@@ -17,7 +17,7 @@ const GROUPS: [string, [Tool, string][]][] = [
   ['Map', [['pan', 'Move map'], ['erase', 'Erase'], ['grass', 'Grass'], ['water', 'Water'], ['ford', 'Ford']]],
   ['Resources', [['tree', 'Trees'], ['berries', 'Berries'], ['goldVein', 'Gold'], ['stoneOutcrop', 'Stone']]],
   ['Buildings', (['townCenter', 'house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower'] as const).map(t => [t, BUILDINGS[t].name])],
-  ['People', (['villager', 'footman', 'bowman', 'ram', 'lancer', 'cannon', 'glider', 'strider'] as const).map(t => [t, UNITS[t].name])],
+  ['People', (['villager', 'militia', 'slinger', 'rider', 'ram'] as const).map(t => [t, UNITS[t].name])],
 ];
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const isBuilding = (t: Tool): t is BuildingType => t in BUILDINGS, isUnit = (t: Tool): t is UnitType => t in UNITS, isNode = (t: Tool): t is NodeType => t in NODES;
@@ -124,6 +124,6 @@ export class Editor {
     el('etest').onclick = () => this.hooks.test(this.current()); el('eleave').onclick = () => this.hooks.leave();
     el('esave').onclick = () => say(this.c, saveScenario(this.current()) ? `Saved ${this.rules.name}` : 'This browser is blocking saves. Copy the code instead');
     el('eshare').onclick = () => { const box = el<HTMLTextAreaElement>('ecode'); box.value = toCode(this.current()); box.select(); navigator.clipboard?.writeText(box.value).then(() => say(this.c, 'Scenario code copied'), () => say(this.c, 'Copy the code from the box')); };
-    el('eload').onclick = () => { const s = fromCode(el<HTMLTextAreaElement>('ecode').value); if (!s) return say(this.c, 'That is not a Fordhold scenario code'); const was = this.current(); this.open(s, true); this.undoStack.push(was); say(this.c, `Loaded ${s.name}`); };
+    el('eload').onclick = () => { const { scenario: s, refused } = fromCode(el<HTMLTextAreaElement>('ecode').value); if (!s) return say(this.c, refused); const was = this.current(); this.open(s, true); this.undoStack.push(was); say(this.c, `Loaded ${s.name}`); };
   }
 }

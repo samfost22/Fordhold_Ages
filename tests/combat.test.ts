@@ -50,6 +50,11 @@ describe('combat', () => {
       for (let i = 0; i < 300; i++) { s.tick(); for (const u of us) expect(u.order).toMatchObject({ target: tc.id }); }
       expect([inside.hp, them[0]!.hp]).toEqual(full);
     });
+    it('march on when they pass people on the way to a building far off', () => {
+      const s = field(3), w = s.world, tc = townCenter(w, 1), left = tc.tx > N / 2, x = left ? 8 : N - 9, y = tc.ty + 2, u = addUnit(w, 'princeps', 0, mid(x), mid(y)), v = addUnit(w, 'villager', 1, mid(x + (left ? 6 : -6)), mid(y + 2)); tc.cooldown = 999999;
+      s.tick([{ player: 0, type: 'attack', units: [u.id], target: tc.id }]); for (let i = 0; i < 300; i++) { s.tick(); expect(u.order).toMatchObject({ target: tc.id }); }
+      expect(w.entities.has(v.id)).toBe(true); expect(Math.abs(tileOf(u.x) - x)).toBeGreaterThan(15);
+    });
     it('do not follow someone who runs away across the map', () => {
       const { s, tc, us, them } = siege('militia', [[2, 7]]), bait = them[0]!; bait.hp = 1e6; let far = 0, back = false;
       const away = tc.tx > N / 2 ? 4 : N - 5; s.tick([{ player: 1, type: 'move', units: [bait.id], x: away, y: tc.ty + 7, aggressive: false }]);

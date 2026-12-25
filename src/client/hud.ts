@@ -1,6 +1,7 @@
-import { BUILDINGS, ERAS, FARM, NODES, TECHS, UNITS } from '../sim/data';
+import { BUILDINGS, ERAS, FARM, MEAL_TICKS, NODES, TECHS, UNITS } from '../sim/data';
 import { RESOURCES, TICK_RATE, type BuildingType, type Cost, type ResourceKind, type UnitType } from '../sim/types';
 import { buildCost, buildingDamage, canTrain, isTech, maxHp, maxUnitHp, queueTicks, techsAt, tierOf, unitArmor, unitDamage } from '../sim/upgrades';
+import { inSupply } from '../sim/systems/supply';
 import { buildings, canAfford, inTruce, missing, population, units } from '../sim/world';
 import { icon } from '../render/icons';
 import type { Loop } from './loop';
@@ -25,7 +26,7 @@ const el = <T extends HTMLElement>(id: string): T => document.getElementById(id)
 export class Hud {
   private signature = ''; private actions: Action[] = []; private readonly guide = new Guide();
   constructor(private readonly loop: Loop, private readonly c: ClientState) {
-    el('stock').innerHTML = RESOURCES.map(r => `<span class="rs" title="${r}">${GLYPH[r]}<b id="s-${r}"></b></span>`).join('') + `<span class="rs" title="Population">${PEOPLE}<b id="s-pop"></b></span>`;
+    el('stock').innerHTML = RESOURCES.map(r => `<span class="rs" title="${r}">${GLYPH[r]}<b id="s-${r}"></b>${r === 'food' ? '<small id="s-eat" title="Eaten by soldiers out of supply"></small>' : ''}</span>`).join('') + `<span class="rs" title="Population">${PEOPLE}<b id="s-pop"></b></span>`;
     el('card').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest('button'), a = b && this.actions[Number(b.dataset['i'])]; e.preventDefault(); if (a?.unit) this.toggleAuto(a.unit); });
     el('auto').addEventListener('click', e => this.autoClick(e)); el('autobtn').addEventListener('click', () => this.openAuto());
     el('card').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b) { this.actions[Number(b.dataset['i'])]?.run(); b.blur(); } });
@@ -52,6 +53,7 @@ export class Hud {
   update(): void {
     const { c } = this, w = this.loop.sim.world, p = w.players[c.me], pop = population(w, c.me);
     for (const r of RESOURCES) el(`s-${r}`).textContent = String(p.stock[r]);
+    const away = [...units(w, c.me)].filter(u => !inSupply(w, u)).length, starving = away > 0 && p.stock.food === 0; el('s-eat').textContent = away ? `−${Math.round((away * 60 * TICK_RATE) / MEAL_TICKS)}/min` : ''; el('s-food').classList.toggle('low', starving);
     const po = el('s-pop'); po.textContent = `${pop.used}/${pop.cap}`; po.classList.toggle('low', pop.used >= pop.cap);
     const s = Math.floor(w.tick / TICK_RATE); el('clock').textContent = `${ERAS[p.level - 1]}, `+`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const left = Math.ceil((w.truceUntil - w.tick) / TICK_RATE); const foe = w.players[c.me === 0 ? 1 : 0].ai, prep = inTruce(w), raid = foe && foe.waves === 0 ? Math.ceil((foe.nextWave - w.tick) / TICK_RATE) : 0;
@@ -67,7 +69,7 @@ export class Hud {
     if (f) {
       const hp = el('hp'), t = el('hpText');
       if (f.kind === 'node') { hp.style.width = `${(f.amount / NODES[f.type].amount) * 100}%`; t.textContent = `${f.amount} ${NODES[f.type].resource} left`; }
-      else { const max = f.kind === 'unit' ? maxUnitHp(w, f) : maxHp(w, f); hp.style.width = `${(f.hp / max) * 100}%`; t.textContent = f.kind === 'unit' ? `${Math.max(0, f.hp)} of ${max} health${f.type === 'villager' ? '' : `, ${f.type === 'ram' ? unitDamage(w, f, true) : unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor`}, ${f.state}${f.carry ? `, carrying ${f.carry.amount} ${f.carry.resource}` : ''}` : f.complete ? `${f.hp} of ${max} health${buildingDamage(w, f) ? `, ${buildingDamage(w, f)} attack` : ''}${f.type === 'farm' && f.owner === c.me ? `, ${[...units(w, c.me)].filter(u => (u.order?.kind === 'gather' && u.order.target === f.id) || (u.order?.kind === 'return' && u.order.resume === f.id)).length} of ${FARM.workers} villagers farming` : ''}` : `Under construction, ${Math.floor((f.built / BUILDINGS[f.type].buildTicks) * 100)}%`; }
+      else { const max = f.kind === 'unit' ? maxUnitHp(w, f) : maxHp(w, f); hp.style.width = `${(f.hp / max) * 100}%`; t.textContent = f.kind === 'unit' ? `${Math.max(0, f.hp)} of ${max} health${f.type === 'villager' ? '' : `, ${f.type === 'ram' ? unitDamage(w, f, true) : unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor`}, ${f.state}${f.carry ? `, carrying ${f.carry.amount} ${f.carry.resource}` : ''}${f.owner !== c.me || inSupply(w, f) ? '' : f.hungry ? '. Hungry: 20% weaker and slower' : '. Out of supply: eats 1 food every 15 seconds'}` : f.complete ? `${f.hp} of ${max} health${buildingDamage(w, f) ? `, ${buildingDamage(w, f)} attack` : ''}${f.type === 'farm' && f.owner === c.me ? `, ${[...units(w, c.me)].filter(u => (u.order?.kind === 'gather' && u.order.target === f.id) || (u.order?.kind === 'return' && u.order.resume === f.id)).length} of ${FARM.workers} villagers farming` : ''}` : `Under construction, ${Math.floor((f.built / BUILDINGS[f.type].buildTicks) * 100)}%`; }
       const q = document.getElementById('qp'); if (q && f.kind === 'building' && f.queue[0]) q.textContent = !isTech(f.queue[0].type) && pop.used >= pop.cap && f.queue[0].progress >= queueTicks(w, c.me, f.queue[0].type) ? 'No room' : `${Math.floor((f.queue[0].progress / queueTicks(w, c.me, f.queue[0].type)) * 100)}%`;
     }
     el('card').childNodes.forEach((n, i) => { const a = this.actions[i], b = n as HTMLElement; if (!a) return; b.classList.toggle('dis', a.level > p.level || (!!a.cost && !canAfford(w, c.me, a.cost))); b.classList.toggle('act', a.active()); if (a.unit) b.classList.toggle('auto', a.active()); b.querySelectorAll<HTMLElement>('[data-r]').forEach(s => s.classList.toggle('no', p.stock[s.dataset['r'] as ResourceKind] < Number(s.dataset['v']))); });

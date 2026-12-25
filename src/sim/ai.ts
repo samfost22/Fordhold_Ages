@@ -1,10 +1,11 @@
 import type { Command } from './commands';
 import { AI_LEVELS, BUILDINGS, TECHS, UNITS } from './data';
 import { randInt } from './math';
+import { findPath } from './pathfind';
 import { nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
 import { canTrain, techsAt } from './upgrades';
-import { ONE, RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
-import { buildings, canAfford, canPlace, centerX, centerY, distanceTo, population, tileOf, units } from './world';
+import { MAP_SIZE as N, ONE, RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
+import { buildings, canAfford, canPlace, centerX, centerY, distanceTo, pathGrid, population, tileOf, units } from './world';
 
 /**
  * Scripted opponent. It plays through the same Command type as a person and gets no bonus income.
@@ -31,14 +32,16 @@ export function think(w: World, me: PlayerId): Command[] {
       spend(BUILDINGS[t].cost); out.push({ player: me, type: 'build', units: team.map(u => u.id), building: t, tx, ty }); return;
     }
   };
-  for (const b of bs) if (!b.complete && !vills.some(u => u.order?.kind === 'build' && u.order.target === b.id)) { const u = builders(b.tx, b.ty, 1)[0]; if (u) { claimed.add(u.id); out.push({ player: me, type: 'assist', units: [u.id], target: b.id }); } }
+  // Whoever lays a road carries on to the next piece alone, so a whole road counts as one site.
+  const sites = bs.filter(b => !b.complete), roadwork = sites.filter(b => b.type === 'road'), busy = (b: { id: number }): boolean => vills.some(u => u.order?.kind === 'build' && u.order.target === b.id);
+  for (const b of [...sites.filter(b => b.type !== 'road' && !busy(b)), ...(roadwork.some(busy) ? [] : roadwork.slice(0, 1))]) { const u = builders(b.tx, b.ty, 1)[0]; if (u) { claimed.add(u.id); out.push({ player: me, type: 'assist', units: [u.id], target: b.id }); } }
 
   if (vills.length < AI.villagers && !tc.queue.length && pop.used < pop.cap && canAfford(w, me, UNITS.villager.cost)) { spend(UNITS.villager.cost); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
   if (pop.used + pop.queued + 3 > pop.cap) place('house', hx, hy, 4, 1);
 
   const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? TECHS[next].cost : {};
   // Economy: send idle hands to whichever resource is furthest below its share.
-  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && p.stock.stone < 60) || (p.level > 1 && count('tower') < 3 && p.stock.stone < 100) || p.stock.stone < (nextCost.stone ?? 0);
+  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && p.stock.stone < 60) || (p.level > 1 && count('tower') < 3 && p.stock.stone < 100) || (p.level > 1 && p.stock.stone < 40) || p.stock.stone < (nextCost.stone ?? 0);
   const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 2 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
   const load: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const u of vills) if (u.order && (u.order.kind === 'gather' || u.order.kind === 'return')) load[u.order.resource]++;
@@ -72,11 +75,20 @@ export function think(w: World, me: PlayerId): Command[] {
     const unit = open.find(([, k]) => (roll -= k) < 0)![0];
     if (pop.used + pop.queued < pop.cap && afford(UNITS[unit].cost)) { spend(UNITS[unit].cost); out.push({ player: me, type: 'train', building: b.id, unit }); }
   }
+  // A road toward the enemy, a stretch at a time. It brings soldiers forward and keeps them fed.
+  const foe = [...buildings(w, me === 0 ? 1 : 0)].find(b => b.type === 'townCenter');
+  if (foe && p.level > 1 && !saving && !roadwork.length && w.tick % 400 < 20 && spent.wood >= 60 && spent.stone >= 20) {
+    const way = findPath(pathGrid(w, me), (tc.ty + 4) * N + tc.tx + 2, { x: foe.tx, y: foe.ty, size: foe.size }).path;
+    const tiles = way.slice(0, Math.min(Math.floor(way.length * 0.6), 16 + ai.waves * 8)).filter(t => !w.roads[t]).slice(0, 10).map((t): [number, number] => [t % N, Math.floor(t / N)]);
+    const u = tiles.length ? builders(tiles[0]![0], tiles[0]![1], 1)[0] : undefined; if (u) { claimed.add(u.id); out.push({ player: me, type: 'road', units: [u.id], tiles }); }
+  }
   const free = army.filter(u => !u.order), ids = free.map(u => u.id);
   if (ai.alarm && w.tick - ai.alarm.tick < 100) { if (ids.length) out.push({ player: me, type: 'move', units: ids, x: tileOf(ai.alarm.x), y: tileOf(ai.alarm.y), aggressive: true }); return out; }
   // Raids stop growing short of the army cap. A size the army can never reach would end the raids for good.
   const raidSize = Math.min(AI.army - 6, AI.waveSize + ai.waves * AI.waveGrowth);
-  if (w.tick >= ai.nextWave && free.length >= raidSize) {
+  // An army marches on its stores: wait for two minutes of food, but never more than a minute late.
+  const stores = p.stock.food >= free.length * 8 || w.tick > ai.nextWave + 60 * 20;
+  if (w.tick >= ai.nextWave && free.length >= raidSize && stores) {
     const foes = [...buildings(w, me === 0 ? 1 : 0)].sort((a, b) => value(a) - value(b) || a.id - b.id), t = foes[0];
     if (t) { out.push({ player: me, type: 'move', units: ids, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
     return out;

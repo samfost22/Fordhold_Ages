@@ -23,14 +23,14 @@ const ALL: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   townCenter: { name: 'Forum', size: 4, hp: 1200, cost: { wood: 400, stone: 200 }, buildTicks: 1600, pop: 10, sight: 10, accepts: ALL, trains: ['villager'], attack: 6, range: 6 * 1024, level: 1, blurb: 'Lose it and the game is over.' },
   house: { name: 'Domus', size: 2, hp: 250, cost: { wood: 40 }, buildTicks: 240, pop: 6, sight: 4, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Room for 6 more people.' },
-  mill: { name: 'Granary', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food.' },
+  mill: { name: 'Granary', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food. Feeds soldiers within 12 tiles, so build one near the front.' },
   lumberCamp: { name: 'Lumber Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['wood'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for wood.' },
   miningCamp: { name: 'Mining Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['gold', 'stone'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for gold and stone.' },
-  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers and improves their gear.' },
+  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
   farm: { name: 'Field', size: 3, hp: 120, cost: { wood: 60 }, buildTicks: 160, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Endless food for 2 villagers. Plant it beside a Granary or the Forum.' },
   wall: { name: 'Fence', size: 1, hp: 180, cost: { wood: 2 }, buildTicks: 36, pop: 0, sight: 2, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drag to draw a line. Tufa walls turn it to stone.' },
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },
-  road: { name: 'Road', size: 1, hp: 40, cost: { wood: 1, stone: 1 }, buildTicks: 30, pop: 0, sight: 1, accepts: [], trains: [], attack: 0, range: 0, level: 2, blurb: 'Drag to draw a line. Everyone moves 40% faster on it, the enemy too.' },
+  road: { name: 'Road', size: 1, hp: 40, cost: { wood: 1, stone: 1 }, buildTicks: 30, pop: 0, sight: 1, accepts: [], trains: [], attack: 0, range: 0, level: 2, blurb: 'Drag to draw a line. Everyone moves 40% faster on it, the enemy too. Carries food to soldiers along it.' },
   tower: { name: 'Watchtower', size: 2, hp: 500, cost: { wood: 60, stone: 90 }, buildTicks: 420, pop: 0, sight: 9, accepts: [], trains: [], attack: 8, range: 7 * 1024, level: 2, blurb: 'Throws javelins at enemies within 7 tiles.' },
 };
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
@@ -57,6 +57,12 @@ export const TECHS: Record<TechId, TechDef> = {
   pavedRoads: { name: 'Paved roads', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 120 }, ticks: 600, blurb: 'Roads you lay are paved with stone. Everyone moves 60% faster on them instead of 40%.' },
 };
 export const MAX_RUN = 40;
+/** Soldiers are fed for free within `depot` tiles of these buildings, and within `road` tiles of a road leading there. */
+export const SUPPLY: { from: readonly BuildingType[]; depot: number; road: number } = { from: ['townCenter', 'mill', 'barracks'], depot: 12, road: 3 };
+/** Everywhere else each soldier eats 1 food this often. */
+export const MEAL_TICKS = 15 * 20;
+/** What is left of a hungry soldier's damage and speed, in percent. */
+export const HUNGRY_PERCENT = 80;
 
 /** Fields never run out, but feed fewer hands and yield slower than berries. */
 export const FARM = { workers: 2, ticksPerUnit: 23 };

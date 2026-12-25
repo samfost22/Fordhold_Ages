@@ -1,4 +1,4 @@
-import { BUILDINGS, TECHS, UNITS } from './data';
+import { BUILDINGS, HUNGRY_PERCENT, TECHS, UNITS } from './data';
 import { MAP_SIZE as N, ONE, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
@@ -45,9 +45,10 @@ export function gatherTicks(w: World, p: PlayerId, r: ResourceKind, base: number
 /** People who carry gear. Rams do not benefit from it. */
 const isSoldier = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'ram';
 export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): number => Math.floor((UNITS[u.type].hp * (100 + 8 * eraStep(w, u.owner))) / 100);
+const fed = (u: Unit, n: number): number => (u.hungry ? Math.max(1, Math.floor((n * HUNGRY_PERCENT) / 100)) : n);
 export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {
   const d = UNITS[u.type], base = vsBuilding ? d.vsBuilding : d.attack; if (base === 0) return 0;
-  return base + (isSoldier(u) ? eraStep(w, u.owner) + 2 * count(w, u.owner, 'weapons1', 'weapons2') : 0);
+  return fed(u, base + (isSoldier(u) ? eraStep(w, u.owner) + 2 * count(w, u.owner, 'weapons1', 'weapons2') : 0));
 }
 /** What one blow does to this target before its armor. */
 export function strike(w: World, u: Unit, t: Unit | Building): number {
@@ -61,8 +62,8 @@ export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): nu
 /** Travel on a road compared with open ground, in percent. It depends on who laid the road, not on who walks it. */
 export const roadPercent = (w: World, builder: PlayerId): number => (hasTech(w, builder, 'pavedRoads') ? 160 : 140);
 export function unitSpeed(w: World, u: Unit): number {
-  const road = w.roads[Math.floor(u.y / ONE) * N + Math.floor(u.x / ONE)]!;
-  return road ? Math.floor((UNITS[u.type].speed * roadPercent(w, (road - 1) as PlayerId)) / 100) : UNITS[u.type].speed;
+  const road = w.roads[Math.floor(u.y / ONE) * N + Math.floor(u.x / ONE)]!, speed = UNITS[u.type].speed;
+  return fed(u, road ? Math.floor((speed * roadPercent(w, (road - 1) as PlayerId)) / 100) : speed);
 }
 export const unitRange = (_w: World, u: Unit): number => UNITS[u.type].range;
 export const unitReload = (_w: World, u: Unit): number => UNITS[u.type].reload;

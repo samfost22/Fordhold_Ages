@@ -6,6 +6,7 @@ import { projectiles, towers } from './systems/combat';
 import { separate } from './systems/movement';
 import { stepUnit } from './systems/orders';
 import { produce } from './systems/production';
+import { feed, updateSupply } from './systems/supply';
 import { updateVision } from './systems/vision';
 import { AI_LEVELS, LAST_ERA } from './data';
 import { worldFromScenario, type Scenario } from './scenario';
@@ -21,7 +22,7 @@ export class Sim {
   readonly log: LoggedCommand[] = [];
   constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
     if (resume) { this.world = resume.world; this.log.push(...resume.log); return; }
-    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA }; this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); updateVision(this.world); }
+    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA }; this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); updateVision(this.world); updateSupply(this.world); }
 
   tick(commands: readonly Command[] = []): void {
     const w = this.world;
@@ -32,12 +33,13 @@ export class Sim {
     for (const p of [0, 1] as const) if (w.players[p].ai && w.tick % AI_LEVELS[w.players[p].ai!.difficulty].thinkEvery === p * 7) for (const c of think(w, p)) applyCommand(w, c);
     for (const e of [...w.entities.values()]) {
       if (!w.entities.has(e.id)) continue;
-      if (e.kind === 'unit') stepUnit(w, e);
+      if (e.kind === 'unit') { feed(w, e); stepUnit(w, e); }
       else if (e.kind === 'building' && e.complete) { towers(w, e); produce(w, e); }
     }
     projectiles(w);
     separate(w);
     if (w.tick % 4 === 0) updateVision(w);
+    if (w.tick % 20 === 0) updateSupply(w);
     w.tick++;
   }
   hash(): number { return hashWorld(this.world); }

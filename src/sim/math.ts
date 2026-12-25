@@ -56,12 +56,12 @@ export function hashWorld(w: World): number {
     for (const r of RESOURCES) add(p.stock[r]);
     add(p.level); for (const t of p.techs) text(t); for (const t of p.auto.units) text(t); add(p.auto.villagers); add(p.auto.saving ? 1 : 0);
     if (p.ai) { add(p.ai.difficulty); add(p.ai.nextWave); add(p.ai.waves); add(p.ai.alarm?.x ?? -1); add(p.ai.alarm?.y ?? -1); add(p.ai.alarm?.tick ?? -1); }
-    for (let i = 0; i < p.vis.length; i++) add(p.vis[i]!);
+    for (let i = 0; i < p.vis.length; i++) add(p.vis[i]! + p.supply[i]! * 4);
   }
   for (const e of w.entities.values()) {
     add(e.id); text(e.type);
     if (e.kind === 'unit') {
-      add(e.owner); add(e.x); add(e.y); add(e.hp); add(e.cooldown); add(e.think); add(e.work); add(e.volley); text(e.state); order(e.order);
+      add(e.owner); add(e.x); add(e.y); add(e.hp); add(e.cooldown); add(e.think); add(e.work); add(e.volley); add(e.hungry ? 1 : 0); text(e.state); order(e.order);
       if (e.carry) { text(e.carry.resource); add(e.carry.amount); }
       if (e.goal) { add(e.goal.x); add(e.goal.y); add(e.goal.size); }
       add(e.path.length); for (const t of e.path) add(t);

@@ -1,15 +1,16 @@
 import type { Loop } from '../client/loop';
 import { isRun, type ClientState } from '../client/state';
-import { BUILDINGS, UNITS } from '../sim/data';
+import { BUILDINGS, SUPPLY, UNITS } from '../sim/data';
 import { MAP_SIZE as N, ONE, Vis, type Building, type BuildingType, type Entity, type SimEvent, type Unit, type UnitType } from '../sim/types';
 import { badgesOf, hasTech, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
+import { inSupply } from '../sim/systems/supply';
 import { canPlace, centerX, centerY, isFlat, lineTiles } from '../sim/world';
 import { HX, HY, iso, type Camera, type Pt } from './camera';
 import { drawDebugWorld } from './debug';
 import { Fog } from './fog';
 import { Pen, type Ctx } from './pen';
 import { drawUnit } from './people';
-import { drawRoads } from './roads';
+import { drawRoads, drawSupply } from './roads';
 import { buildingSprite, nodeSprite, TEAMS, type Sprite } from './sprites';
 import { paintGround, type Ground } from './terrain';
 
@@ -49,6 +50,7 @@ export class Renderer {
     for (const [t, kind] of c.stroke) p.tile(t % N, Math.floor(t / N), 1, 1, ['#86ae5f', '#3f7fae', '#a9c4b4'][kind]!);
 
     drawRoads(p, w.roads, [hasTech(w, 0, 'pavedRoads'), hasTech(w, 1, 'pavedRoads')], this.sight(), on);
+    if (c.mode === 'play' && (c.selection.some(i => { const e = w.entities.get(i); return e?.kind === 'unit' && e.owner === c.me && e.type !== 'villager'; }) || c.placing === 'road' || (c.placing && SUPPLY.from.includes(c.placing)))) drawSupply(p, w.players[c.me].supply, on);
     const drawn: [number, Entity][] = [], sel = new Set(c.selection);
     for (const e of w.entities.values()) if (on(iso(centerX(e) / ONE, centerY(e) / ONE)) && this.visible(e)) { if (e.kind === 'unit') { const [x, y] = this.position(e); drawn.push([x + y, e]); } else drawn.push([isFlat(e.type) ? -1 : e.tx + e.ty + e.size, e]); }
     for (const f of this.effects) if (f.kind === 'rubble') { g.globalAlpha = Math.min(1, (f.life - f.age) / 3); for (let i = 0; i < f.size * 6; i++) { const d = f.size * 0.42 * ((i % 5) / 5), q = iso(f.x + Math.cos(i * 2.4) * d, f.y + Math.sin(i * 2.4) * d); p.dot(q[0], q[1], 5 + (i % 4) * 2, i % 3 ? '#78706a' : '#a39a90', 4 + (i % 4)); } g.globalAlpha = 1; }
@@ -76,6 +78,7 @@ export class Renderer {
     if (!c.debug && c.mode !== 'edit') { g.save(); g.transform(HX, HY, -HX, HY, 0, 0); g.drawImage(this.fog.canvas, 0, 0); g.restore(); g.lineWidth = 5; p.poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, '#161b2d'); }
     for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 58 : 46), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, road: 16, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
     for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / BUILDINGS[e.type].buildTicks, '#8fb4f5'); }
+    if (c.mode === 'play') for (const [, e] of drawn) if (e.kind === 'unit' && e.owner === c.me && (e.hungry || !inSupply(w, e))) { const q = iso(...this.position(e)); this.loaf(q[0] + 15, q[1] - (BIG.has(e.type) ? 56 : 40), e.hungry); }
     const s0 = w.entities.get(c.selection[0] ?? -1);
     if (s0?.kind === 'building' && s0.owner === c.me && s0.rally) { const q = iso(s0.rally.x + 0.5, s0.rally.y + 0.5); g.setLineDash([6, 5]); p.line([iso(centerX(s0) / ONE, centerY(s0) / ONE), q], '#ffffffb0', 1.5); g.setLineDash([]); p.banner(s0.rally.x + 0.5, s0.rally.y + 0.5, 0, 32, TEAMS[c.me].base, TEAMS[c.me].light, TEAMS[c.me].square); }
     if (c.placing && c.pointer.inside) {
@@ -110,6 +113,11 @@ export class Renderer {
   private ring(e: Entity): void {
     const g = this.g; g.strokeStyle = e.kind !== 'node' && e.owner !== this.client.me ? '#ff9d8a' : '#ffffff'; g.lineWidth = 2;
     if (e.kind === 'unit') { const q = iso(...this.position(e)); g.beginPath(); const big = BIG.has(e.type); g.ellipse(q[0], q[1], big ? 20 : 12, big ? 11 : 6.5, 0, 0, 7); g.stroke(); } else this.pen.tile(e.tx, e.ty, e.size, e.size, null, g.strokeStyle);
+  }
+  /** Bread over a soldier who eats from the stores. A red, bitten one means there is none left. */
+  private loaf(x: number, y: number, hungry: boolean): void {
+    const p = this.pen; p.dot(x, y, 8, hungry ? '#c8322b' : '#161b2dcc'); p.dot(x, y, 5.6, '#8a5a2b', 4.6); p.dot(x, y - 0.7, 5, '#d9a05b', 3.8);
+    if (hungry) p.dot(x + 4.4, y - 2.6, 3, '#c8322b'); else for (const d of [-2.2, 0.8]) p.line([[x + d, y - 3], [x + d + 1.4, y + 1.4]], '#8a5a2b', 1.2);
   }
   private bar(x: number, y: number, w: number, f: number, color?: string): void { const g = this.g; g.fillStyle = '#161b2dcc'; g.fillRect(x - w / 2 - 1, y - 1, w + 2, 6); g.fillStyle = color ?? (f > 0.55 ? '#86d052' : f > 0.28 ? '#f5c542' : '#ff5f48'); g.fillRect(x - w / 2, y, w * Math.max(0, Math.min(1, f)), 4); }
 }

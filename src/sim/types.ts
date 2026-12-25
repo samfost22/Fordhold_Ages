@@ -38,6 +38,8 @@ export interface Unit {
   cooldown: number; think: number; work: number;
   /** Ticks until this unit has javelins to throw again. Only matters for units with a volley. */
   volley: number;
+  /** Missed a meal outside supply. Weaker and slower until fed. */
+  hungry: boolean;
   carry: { resource: ResourceKind; amount: number } | null;
 }
 export interface Building {
@@ -64,6 +66,8 @@ export interface Projectile { x: number; y: number; target: number; source: numb
 export interface Player {
   stock: Record<ResourceKind, number>;
   vis: Uint8Array;
+  /** 1 where this side's soldiers are fed for free. Worked out once a second. */
+  supply: Uint8Array;
   /** Era, 1 to `maxEra`, advanced at the Forum. Gates buildings, units and upgrades. */
   level: number;
   techs: TechId[];

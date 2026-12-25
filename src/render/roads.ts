@@ -16,3 +16,13 @@ export function drawRoads(p: Pen, roads: Uint8Array, paved: readonly [boolean, b
   for (const [a, b, s] of runs) if (!s) { const l = Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])), ox = (-(b[1] - a[1]) / l) * 4.5, oy = ((b[0] - a[0]) / l) * 4.5; for (const k of [-1, 1]) p.line([[a[0] + ox * k, a[1] + oy * k], [b[0] + ox * k, b[1] + oy * k]], '#a98d60', 1.6); }
   for (const [[x, y], s, t] of ends) if (s) for (let i = 0; i < 5; i++) { const a = i * 1.26 + t, r = i ? 7.5 : 0; p.dot(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.6, 3.7, (t + i) % 3 ? '#a9a08f' : '#d6cfbf', 2.5); }
 }
+/** Outline of the land where soldiers are fed. */
+export function drawSupply(p: Pen, land: Uint8Array, on: (q: Pt) => boolean): void {
+  const fed = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < N && y < N && land[y * N + x] === 1, edges: [Pt, Pt][] = [];
+  for (let t = 0; t < N * N; t++) if (land[t]) {
+    const x = t % N, y = Math.floor(t / N); if (!on(iso(x + 0.5, y + 0.5))) continue;
+    if (!fed(x, y - 1)) edges.push([iso(x, y), iso(x + 1, y)]); if (!fed(x, y + 1)) edges.push([iso(x, y + 1), iso(x + 1, y + 1)]);
+    if (!fed(x - 1, y)) edges.push([iso(x, y), iso(x, y + 1)]); if (!fed(x + 1, y)) edges.push([iso(x + 1, y), iso(x + 1, y + 1)]);
+  }
+  for (const [color, w] of [['#5a4310a0', 5], ['#ffd98a', 2.2]] as const) for (const e of edges) p.line(e, color, w);
+}

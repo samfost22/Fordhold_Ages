@@ -2,18 +2,25 @@ import { NODES, TECHS, UNITS } from '../sim/data';
 import type { BuildingType, NodeType, PlayerId, TechId, UnitType } from '../sim/types';
 import { eraOf } from '../sim/upgrades';
 import { Pen } from './pen';
-import { buildingSprite, drawUnit, nodeSprite, TEAMS } from './sprites';
+import { drawUnit } from './people';
+import { buildingSprite, nodeSprite, TEAMS } from './sprites';
 
 /** 40 x 36 picture of anything that can be trained, built, researched or placed. */
 export function icon(t: UnitType | BuildingType | TechId | NodeType, era = 0, owner: PlayerId = 0): HTMLCanvasElement {
   if (t in TECHS) {
     const d = TECHS[t as TechId]; if (eraOf(t as TechId)) return icon('townCenter', eraOf(t as TechId) - 1); if (t === 'stoneWalls') return icon('wall', 1); if (t === 'strongTowers') return icon('tower', era);
-    if (d.at !== 'barracks') { const c = icon(d.at, era), g = c.getContext('2d')!; new Pen(g).poly([[50, 34], [64, 14], [78, 34], [69, 34], [69, 50], [59, 50], [59, 34]], '#f0b92e', '#4a3608'); return c; }
+    if (d.at !== 'barracks' && t !== 'aqueduct') { const c = icon(d.at, era), g = c.getContext('2d')!; new Pen(g).poly([[50, 34], [64, 14], [78, 34], [69, 34], [69, 50], [59, 50], [59, 34]], '#f0b92e', '#4a3608'); return c; }
     const c = document.createElement('canvas'); c.width = 80; c.height = 72; const p = new Pen(c.getContext('2d')!);
-    if (t.startsWith('weapons')) { p.line([[20, 60], [62, 10]], t.endsWith('2') ? '#ffffff' : '#c2cad6', 9); p.line([[16, 40], [40, 60]], '#f0b92e', 7); } else p.poly([[16, 12], [40, 6], [64, 12], [62, 42], [40, 66], [18, 42]], t.endsWith('2') ? '#c2cad6' : '#b98d60', '#f0b92e'); return c;
+    if (t === 'weapons1') { p.line([[14, 62], [58, 18]], '#7b5a3c', 6); p.poly([[52, 12], [74, 4], [62, 26]], '#d6dce2'); p.dot(26, 28, 17, '#741219'); p.dot(26, 28, 13, '#c9923f'); p.dot(26, 28, 5, '#ecc675'); }
+    else if (t === 'weapons2') { p.line([[24, 54], [62, 10]], '#eef2f6', 9); p.line([[16, 44], [36, 62]], '#f0b92e', 7); p.line([[22, 56], [14, 65]], '#6d4f36', 8); }
+    else if (t === 'armor1') { p.poly([[18, 8], [32, 14], [48, 14], [62, 8], [66, 30], [58, 64], [22, 64], [14, 30]], '#c9923f', '#8a5f12'); p.line([[40, 18], [40, 60]], '#8a5f12', 2.5); p.line([[22, 34], [40, 38], [58, 34]], '#ecc675', 4); }
+    else if (t === 'armor2') { p.line([[14, 8], [30, 24]], '#6d4f36', 6); p.line([[66, 8], [50, 24]], '#6d4f36', 6); p.poly([[20, 20], [60, 20], [60, 58], [20, 58]], '#c9923f', '#8a5f12'); p.dot(40, 39, 13, '#ecc675'); p.dot(40, 39, 7, '#c9923f'); }
+    else if (t === 'pay') for (const [x, y] of [[28, 52], [52, 54], [40, 36], [30, 20], [54, 24]] as const) { p.dot(x, y, 13, '#8a5f12'); p.dot(x, y - 2, 11.5, '#d99b45'); p.dot(x - 3, y - 5, 4, '#f3cf8a'); }
+    else { p.line([[4, 14], [76, 14]], '#cbb48a', 12); p.line([[4, 9], [76, 9]], '#5bb0d8', 4); for (const x of [10, 32, 54]) { p.line([[x, 20], [x, 66]], '#cbb48a', 9); p.line([[x + 3, 20], [x + 3, 66]], '#8f7b57', 3); } p.line([[72, 20], [72, 66]], '#cbb48a', 9); }
+    return c;
   }
   const c = document.createElement('canvas'); c.width = 80; c.height = 72; const g = c.getContext('2d')!;
-  if (t in UNITS) { const k = ({ ram: 1.35, rider: 1.35 } as Partial<Record<string, number>>)[t] ?? 2; g.translate(k < 2 ? 38 : 36, 66); g.scale(k, k); drawUnit(new Pen(g), t as UnitType, TEAMS[owner], 0, 0, null, era); }
+  if (t in UNITS) { const k = ({ ram: 1.35, rider: 1.35, triarius: 1.5, hastatus: 1.75, princeps: 1.75 } as Partial<Record<string, number>>)[t] ?? 2; g.translate(k < 1.4 ? 38 : k < 1.6 ? 30 : 36, 66); g.scale(k, k); drawUnit(new Pen(g), t as UnitType, TEAMS[owner], 0, 0, null, era); }
   else { const s = t in NODES ? nodeSprite(t as NodeType, 0) : buildingSprite(t as BuildingType, owner, era), [x, y, w, h] = s.bounds, k = Math.min(80 / w, 72 / h); g.drawImage(s.canvas, x, y, w, h, 40 - (w * k) / 2, 36 - (h * k) / 2, w * k, h * k); }
   return c;
 }

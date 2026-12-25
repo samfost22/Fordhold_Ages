@@ -1,7 +1,7 @@
 import { BUILDINGS, NODES, POP_LIMIT } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
-import { isTech, maxHp, maxUnitHp } from './upgrades';
+import { isTech, maxHp, maxUnitHp, roomIn } from './upgrades';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, Vis, type Building, type BuildingType, type Cost, type Entity, type NodeType, type PlayerId, type ResourceKind, type ResourceNode, type Unit, type UnitType, type World } from './types';
 
 /** Queries and primitive mutations on World. All entity creation and removal goes through here. */
@@ -44,7 +44,7 @@ function occupy(w: World, e: Building | ResourceNode, value: number): void {
   for (let j = 0; j < e.size; j++) for (let i = 0; i < e.size; i++) grid[(e.ty + j) * N + e.tx + i] = value;
 }
 export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y: number): Unit {
-  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, carry: null };
+  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, carry: null };
   w.entities.set(u.id, u); return u;
 }
 export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {
@@ -86,7 +86,7 @@ export function population(w: World, p: PlayerId): { used: number; queued: numbe
   let used = 0, queued = 0, cap = 0;
   for (const e of w.entities.values()) {
     if (e.kind === 'unit' && e.owner === p) used++;
-    else if (e.kind === 'building' && e.owner === p) { queued += e.queue.filter(q => !isTech(q.type)).length; if (e.complete) cap += BUILDINGS[e.type].pop; }
+    else if (e.kind === 'building' && e.owner === p) { queued += e.queue.filter(q => !isTech(q.type)).length; if (e.complete) cap += roomIn(w, e); }
   }
   return { used, queued, cap: Math.min(cap, POP_LIMIT) };
 }

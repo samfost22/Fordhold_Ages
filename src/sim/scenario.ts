@@ -86,7 +86,7 @@ export const scenarioProblems = (s: Scenario): string[] => problems(worldFromSce
 /** What stops this from being playable, in words for the builder. */
 export function problems(w: World): string[] {
   const out: string[] = [], tc = ([0, 1] as const).map(p => [...buildings(w, p)].find(b => b.type === 'townCenter'));
-  if (!tc[0]) out.push('Place your Town Center'); if (!tc[1]) out.push('Place an enemy Town Center');
+  if (!tc[0]) out.push('Place your Forum'); if (!tc[1]) out.push('Place an enemy Forum');
   if (![...units(w, 0)].some(u => u.type === 'villager')) out.push('Give yourself at least 1 villager');
   if (tc[0] && tc[1]) {
     // Fences do not count as a barrier: they can be broken. Water does.

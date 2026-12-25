@@ -9,7 +9,7 @@ export const isTech = (t: UnitType | TechId): t is TechId => t in TECHS;
 /** Era a tech leads to, or 0 for ordinary research. */
 export const eraOf = (t: TechId): number => (/^era\d$/.test(t) ? Number(t[3]) : 0);
 export const queueCost = (t: UnitType | TechId): Cost => (isTech(t) ? TECHS[t].cost : UNITS[t].cost);
-export const queueTicks = (t: UnitType | TechId): number => (isTech(t) ? TECHS[t].ticks : UNITS[t].trainTicks);
+export const queueTicks = (w: World, p: PlayerId, t: UnitType | TechId): number => (isTech(t) ? TECHS[t].ticks : t !== 'villager' && hasTech(w, p, 'pay') ? Math.floor((UNITS[t].trainTicks * 75) / 100) : UNITS[t].trainTicks);
 export const canTrain = (w: World, p: PlayerId, t: UnitType): boolean => w.players[p].level >= UNITS[t].level;
 
 export function maxHp(w: World, b: { type: BuildingType; owner: PlayerId }): number {
@@ -49,11 +49,19 @@ export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {
   const d = UNITS[u.type], base = vsBuilding ? d.vsBuilding : d.attack; if (base === 0) return 0;
   return base + (isSoldier(u) ? eraStep(w, u.owner) + 2 * count(w, u.owner, 'weapons1', 'weapons2') : 0);
 }
-export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2') : 0);
+/** What one blow does to this target before its armor. */
+export function strike(w: World, u: Unit, t: Unit | Building): number {
+  const base = unitDamage(w, u, t.kind === 'building'), percent = t.kind === 'unit' ? UNITS[u.type].versus?.[t.type] : undefined;
+  return percent ? Math.floor((base * percent) / 100) : base;
+}
+export const volleyDamage = (w: World, u: Unit): number => { const v = UNITS[u.type].volley; return v ? v + 2 * count(w, u.owner, 'weapons1', 'weapons2') : 0; };
+export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u.path.length ? 0 : UNITS[u.type].brace ?? 0) + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2') : 0);
+/** People a finished building has room for. */
+export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): number => BUILDINGS[b.type].pop + (b.type === 'house' && hasTech(w, b.owner, 'aqueduct') ? 2 : 0);
 export const unitRange = (_w: World, u: Unit): number => UNITS[u.type].range;
 export const unitReload = (_w: World, u: Unit): number => UNITS[u.type].reload;
 export const buildingDamage = (w: World, b: Building): number => BUILDINGS[b.type].attack + (b.type === 'tower' ? (hasTech(w, b.owner, 'strongTowers') ? 5 : 0) + 2 * Math.max(0, eraStep(w, b.owner) - 1) : b.type === 'townCenter' ? 2 * eraStep(w, b.owner) : 0);
-export const projectileLook = (from: UnitType | BuildingType): Projectile['look'] => (from === 'slinger' ? 'stone' : 'arrow');
+export const projectileLook = (from: UnitType | BuildingType): Projectile['look'] => (from === 'slinger' ? 'stone' : 'javelin');
 
 /** Next research offered at a building type: not owned, predecessor owned, inside the match's era limit. */
 export const techsAt = (w: World, p: PlayerId, type: BuildingType): TechId[] => (Object.keys(TECHS) as TechId[]).filter(t => TECHS[t].at === type && !hasTech(w, p, t) && TECHS[t].level <= w.maxEra && eraOf(t) <= w.maxEra && (TECHS[t].needs === null || hasTech(w, p, TECHS[t].needs)));

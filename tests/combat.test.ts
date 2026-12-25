@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { think } from '../src/sim/ai';
 import type { Command } from '../src/sim/commands';
-import { AI_LEVELS } from '../src/sim/data';
+import { AI_LEVELS, UNITS } from '../src/sim/data';
 import { DEFAULT_RULES, exportScenario, MAX_UNITS, parseScenario, scenarioProblems, type Scenario } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
+import { maxHp, roomIn, strike, unitArmor } from '../src/sim/upgrades';
 import { MAP_SIZE, ONE, type Building, type PlayerId, type Projectile, type World } from '../src/sim/types';
-import { addBuilding, addUnit, buildings, clearFootprint, nodes, removeEntity, tileOf } from '../src/sim/world';
+import { addBuilding, addUnit, buildings, clearFootprint, nodes, population, removeEntity, tileOf } from '../src/sim/world';
 
 const run = (s: Sim, n: number): void => { for (let i = 0; i < n; i++) s.tick(); };
 const townCenter = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b => b.type === 'townCenter')!;
@@ -23,18 +24,52 @@ function field(startEra: 1 | 2 | 3 = 1): Sim {
 describe('combat', () => {
   it('nothing loses health during prep time, whatever deals the damage', () => {
     const s = field(), w = s.world, u = addUnit(w, 'militia', 1, 30 * ONE, 30 * ONE);
-    w.truceUntil = 5; damage(w, u, 10, 0); expect(u.hp).toBe(60);
-    w.truceUntil = 0; damage(w, u, 10, 0); expect(u.hp).toBe(50);
+    w.truceUntil = 5; damage(w, u, 10, 0); expect(u.hp).toBe(UNITS.militia.hp);
+    w.truceUntil = 0; damage(w, u, 10, 0); expect(u.hp).toBe(UNITS.militia.hp - 10);
   });
   it('armor takes points off every hit, but never all of them', () => {
     const s = field(), w = s.world, u = addUnit(w, 'militia', 1, 30 * ONE, 30 * ONE);
-    w.players[1].techs.push('armor1', 'armor2'); damage(w, u, 10, 0); expect(u.hp).toBe(52);
-    damage(w, u, 1, 0); expect(u.hp).toBe(51);
+    w.players[1].techs.push('armor1', 'armor2'); damage(w, u, 10, 0); expect(u.hp).toBe(UNITS.militia.hp - 8);
+    damage(w, u, 1, 0); expect(u.hp).toBe(UNITS.militia.hp - 9);
   });
-  it('a guard tower shoots enemies in range and leaves its own side alone', () => {
+  it('a watchtower hits enemies in range and leaves its own side alone', () => {
     const s = field(2), w = s.world; addBuilding(w, 'tower', 0, 30, 30, true);
     const foe = addUnit(w, 'villager', 1, 34 * ONE, 31 * ONE), friend = addUnit(w, 'villager', 0, 33 * ONE, 33 * ONE), far = addUnit(w, 'villager', 1, 44 * ONE, 31 * ONE), hp = foe.hp;
     run(s, 40); expect(foe.hp).toBeLessThan(hp); expect(friend.hp).toBe(hp); expect(far.hp).toBe(hp);
+  });
+});
+
+describe('the three lines', () => {
+  it('hastati throw one volley before contact, then fight with swords until it is replaced', () => {
+    const s = field(3), w = s.world, u = addUnit(w, 'hastatus', 0, 30 * ONE, 30 * ONE), foe = addUnit(w, 'ram', 1, 37 * ONE, 30 * ONE); let thrown = 0, first = 0;
+    s.tick([{ player: 0, type: 'attack', units: [u.id], target: townCenter(w, 1).id }]); u.order = { kind: 'attack', target: foe.id, resume: null };
+    for (let i = 0; i < 300; i++) { const n = w.projectiles.length; s.tick(); if (w.projectiles.length > n) { thrown++; first = Math.abs(foe.x - u.x); } }
+    expect(thrown).toBe(1); expect(first).toBeGreaterThan(2 * ONE); expect(first).toBeLessThanOrEqual(4 * ONE); expect(foe.hp).toBeLessThan(UNITS.ram.hp);
+  });
+  it('no volley is wasted on a building', () => {
+    const s = field(3), w = s.world, house = addBuilding(w, 'house', 1, 34, 29, true), u = addUnit(w, 'hastatus', 0, 28 * ONE, 30 * ONE);
+    s.tick([{ player: 0, type: 'attack', units: [u.id], target: house.id }]); run(s, 200); expect(house.hp).toBeLessThan(maxHp(w, house)); expect(u.volley).toBe(0);
+  });
+  it('triarii hit riders much harder than anyone else', () => {
+    const s = field(3), w = s.world, u = addUnit(w, 'triarius', 0, 30 * ONE, 30 * ONE), horse = addUnit(w, 'rider', 1, 40 * ONE, 30 * ONE), foot = addUnit(w, 'princeps', 1, 40 * ONE, 32 * ONE);
+    expect(strike(w, u, horse)).toBeGreaterThanOrEqual(2 * strike(w, u, foot));
+  });
+  it('triarii are better protected while holding ground than while marching', () => {
+    const s = field(3), w = s.world, u = addUnit(w, 'triarius', 0, 30 * ONE, 30 * ONE), still = unitArmor(w, u);
+    s.tick([{ player: 0, type: 'move', units: [u.id], x: 20, y: 30, aggressive: false }]); expect(unitArmor(w, u)).toBe(still - 2);
+  });
+});
+
+describe('research', () => {
+  it('soldiers\u2019 pay speeds up soldiers but not villagers', () => {
+    const s = field(3), w = s.world, camp = addBuilding(w, 'barracks', 0, 30, 30, true), tc = townCenter(w, 0); for (let i = 0; i < 3; i++) addBuilding(w, 'house', 0, 40 + i * 3, 40, true);
+    const time = (building: number, unit: 'militia' | 'villager'): number => { const n = w.players[0].stats.trained; s.tick([{ player: 0, type: 'train', building, unit }]); let k = 1; while (w.players[0].stats.trained === n && k < 999) { s.tick(); k++; } return k; };
+    const before = [time(camp.id, 'militia'), time(tc.id, 'villager')]; w.players[0].techs.push('pay');
+    expect(time(camp.id, 'militia')).toBe(Math.floor(before[0]! * 0.75)); expect(time(tc.id, 'villager')).toBe(before[1]);
+  });
+  it('an aqueduct makes room in every Domus, and only there', () => {
+    const s = field(3), w = s.world, cap = population(w, 0).cap; addBuilding(w, 'house', 0, 30, 30, true); expect(population(w, 0).cap).toBe(cap + 6);
+    w.players[0].techs.push('aqueduct'); expect(population(w, 0).cap).toBe(cap + 8); expect(roomIn(w, townCenter(w, 0))).toBe(10);
   });
 });
 
@@ -56,7 +91,7 @@ describe('commands', () => {
     expect(tc.queue.map(q => q.type)).toEqual(['villager']); expect(tc.rally).toBeNull(); expect(w.entities.has(house.id)).toBe(true);
     expect(w.players[0].stock).toEqual({ food: 1000, wood: 1000, gold: 1000, stone: 1000 });
   });
-  it('people under a new Barracks step out of it and still take orders', () => {
+  it('people under a new Castra step out of it and still take orders', () => {
     const s = field(), w = s.world, us = [0, 1, 2].map(() => addUnit(w, 'villager', 0, 30 * ONE + 512, 40 * ONE + 512)), foe = addUnit(w, 'villager', 1, 30 * ONE + 512, 40 * ONE + 512);
     s.tick([{ player: 0, type: 'build', units: [us[0]!.id], building: 'barracks', tx: 29, ty: 39 }]);
     for (const u of [...us, foe]) expect(w.occupancy[tileOf(u.y) * MAP_SIZE + tileOf(u.x)]).toBe(0);
@@ -76,11 +111,12 @@ describe('hash', () => {
     terrain: w => { w.terrain[2000] = 1; },
     'a finished building': w => { townCenter(w, 0).complete = false; },
     techs: w => { w.players[0].techs.push('saws1'); },
+    'a spent volley': w => { addUnit(w, 'hastatus', 0, 9000, 9000).volley = 3; },
     projectiles: w => { w.projectiles[0]!.damage++; },
     'projectile kind': w => { w.projectiles[0]!.look = 'stone'; },
   };
   for (const [name, change] of Object.entries(changes)) it(`notices ${name}`, () => {
-    const s = field(), shot: Projectile = { x: 0, y: 0, tx: 0, ty: 0, target: 1, source: 2, damage: 5, look: 'arrow', age: 0, life: 9 };
+    const s = field(), shot: Projectile = { x: 0, y: 0, tx: 0, ty: 0, target: 1, source: 2, damage: 5, look: 'javelin', age: 0, life: 9 };
     s.world.projectiles.push(shot); const h = s.hash(); change(s.world); expect(s.hash()).not.toBe(h);
   });
 });
@@ -119,8 +155,8 @@ describe('scenario codes', () => {
   it('still limits people, who could be stacked without end', () => {
     expect(parseScenario({ ...base(), units: Array.from({ length: 5000 }, () => ['villager', 0, 30, 30]) })!.units.length).toBe(MAX_UNITS);
   });
-  it('a map without an enemy Town Center is reported as unplayable', () => {
+  it('a map without an enemy Forum is reported as unplayable', () => {
     const s = base(); expect(scenarioProblems(s)).toEqual([]);
-    expect(scenarioProblems({ ...s, buildings: s.buildings.filter(b => b[1] === 0) })).toContain('Place an enemy Town Center');
+    expect(scenarioProblems({ ...s, buildings: s.buildings.filter(b => b[1] === 0) })).toContain('Place an enemy Forum');
   });
 });

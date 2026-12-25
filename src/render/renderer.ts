@@ -8,7 +8,8 @@ import { HX, HY, iso, type Camera, type Pt } from './camera';
 import { drawDebugWorld } from './debug';
 import { Fog } from './fog';
 import { Pen, type Ctx } from './pen';
-import { buildingSprite, drawUnit, nodeSprite, TEAMS, type Sprite } from './sprites';
+import { drawUnit } from './people';
+import { buildingSprite, nodeSprite, TEAMS, type Sprite } from './sprites';
 import { paintGround, type Ground } from './terrain';
 
 const BIG = new Set<UnitType>(['ram', 'rider']);
@@ -65,15 +66,15 @@ export class Renderer {
     }
     this.effects = this.effects.filter(f => f.age < f.life);
     for (const s of w.projectiles) {
-      const arc = s.look === 'arrow' ? 24 : 12, k = Math.min(1, (s.age + this.loop.alpha) / s.life), at = (k: number): Pt => iso((s.x + (s.tx - s.x) * k) / ONE, (s.y + (s.ty - s.y) * k) / ONE, 18 + Math.sin(k * Math.PI) * arc);
-      if (s.look === 'stone') { const [x, y] = at(k); p.dot(x, y, 2.4, '#d8d2c4'); } else p.line([at(Math.max(0, k - 0.09)), at(k)], '#fff8e2', 2);
+      const arc = s.look === 'javelin' ? 20 : 12, k = Math.min(1, (s.age + this.loop.alpha) / s.life), at = (k: number): Pt => iso((s.x + (s.tx - s.x) * k) / ONE, (s.y + (s.ty - s.y) * k) / ONE, 18 + Math.sin(k * Math.PI) * arc);
+      if (s.look === 'stone') { const [x, y] = at(k); p.dot(x, y, 2.4, '#d8d2c4'); } else { const tail = Math.max(0, k - 0.16); p.line([at(tail), at(k)], '#7b5a3c', 2.2); p.line([at(tail + (k - tail) * 0.7), at(k)], '#f4f7fa', 2.6); }
     }
 
     if (!c.debug && c.mode !== 'edit') { g.save(); g.transform(HX, HY, -HX, HY, 0, 0); g.drawImage(this.fog.canvas, 0, 0); g.restore(); g.lineWidth = 5; p.poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, '#161b2d'); }
-    for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 52 : 40), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, wall: 40, gate: 52, tower: 116, house: 82, mill: 82, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
+    for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 58 : 46), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
     for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / BUILDINGS[e.type].buildTicks, '#8fb4f5'); }
     const s0 = w.entities.get(c.selection[0] ?? -1);
-    if (s0?.kind === 'building' && s0.owner === c.me && s0.rally) { const q = iso(s0.rally.x + 0.5, s0.rally.y + 0.5); g.setLineDash([6, 5]); p.line([iso(centerX(s0) / ONE, centerY(s0) / ONE), q], '#ffffffb0', 1.5); g.setLineDash([]); p.banner(s0.rally.x + 0.5, s0.rally.y + 0.5, 0, 32, TEAMS[c.me].base, TEAMS[c.me].light); }
+    if (s0?.kind === 'building' && s0.owner === c.me && s0.rally) { const q = iso(s0.rally.x + 0.5, s0.rally.y + 0.5); g.setLineDash([6, 5]); p.line([iso(centerX(s0) / ONE, centerY(s0) / ONE), q], '#ffffffb0', 1.5); g.setLineDash([]); p.banner(s0.rally.x + 0.5, s0.rally.y + 0.5, 0, 32, TEAMS[c.me].base, TEAMS[c.me].light, TEAMS[c.me].square); }
     if (c.placing && c.pointer.inside) {
       const at = this.ghost(), type = c.placing, d = BUILDINGS[type], tiles = type === 'wall' && c.wallFrom ? lineTiles(c.wallFrom[0], c.wallFrom[1], at[0], at[1]) : [at], art = buildingSprite(type, c.me, tierOf(w, type, c.me));
       g.lineWidth = 2; for (const [x, y] of tiles) { const ok = canPlace(w, type, x, y, c.me); p.tile(x, y, d.size, d.size, ok ? '#8fb4f566' : '#ff514877', ok ? '#ffffff' : '#ff9d8a'); }

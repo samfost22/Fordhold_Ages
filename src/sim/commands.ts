@@ -107,7 +107,7 @@ export function applyCommand(w: World, c: Command): void {
       if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
       if (!canAfford(w, c.player, d.cost)) return reject(`Not enough ${missing(w, c.player, d.cost)}`);
-      const p = population(w, c.player); if (p.used + p.queued >= p.cap) return reject('Build a house for more people');
+      const p = population(w, c.player); if (p.used + p.queued >= p.cap) return reject('Build a Domus for more people');
       pay(w, c.player, d.cost); b.queue.push({ type: c.unit, progress: 0 });
       break;
     }

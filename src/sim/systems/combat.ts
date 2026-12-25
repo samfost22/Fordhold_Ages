@@ -2,12 +2,14 @@ import { BUILDINGS, UNITS } from '../data';
 import { len } from '../math';
 import { ONE, type Building, type Order, type Unit, type World } from '../types';
 import { buildings, centerX, centerY, distanceTo, inTruce, removeEntity, tileOf, units } from '../world';
-import { buildingDamage, projectileLook, unitArmor, unitDamage, unitRange, unitReload } from '../upgrades';
+import { buildingDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
 type Target = Unit | Building;
-const MELEE = Math.floor(ONE * 1.1), ARROW_SPEED = 560;
+const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
+/** Javelins are thrown from here in, and take this long to replace. */
+const VOLLEY_RANGE = 4 * ONE, VOLLEY_TICKS = 25 * 20;
 
 export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean): Target | null {
   if (inTruce(w)) return null;
@@ -39,10 +41,14 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
     if (u.cooldown > 0) return;
     u.cooldown = unitReload(w, u);
-    const dmg = unitDamage(w, u, t.kind === 'building');
+    const dmg = strike(w, u, t);
     if (range) launch(w, u, t, dmg);
     else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); }
     return;
+  }
+  if (u.volley === 0 && t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE) {
+    const dmg = volleyDamage(w, u);
+    if (dmg) { u.volley = VOLLEY_TICKS; u.cooldown = 8; face(u, t.x, t.y); return launch(w, u, t, dmg); }
   }
   u.state = 'chasing';
   const goal = t.kind === 'unit' ? { x: tileOf(t.x), y: tileOf(t.y), size: 0 } : { x: t.tx, y: t.ty, size: t.size };
@@ -55,7 +61,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
 }
 function launch(w: World, from: Unit | Building, t: Target, dmg: number): void {
   const x = centerX(from), y = centerY(from), tx = centerX(t), ty = centerY(t);
-  w.projectiles.push({ x, y, tx, ty, target: t.id, source: from.id, damage: dmg, look: projectileLook(from.type), age: 0, life: Math.max(3, Math.ceil(len(tx - x, ty - y) / ARROW_SPEED)) });
+  w.projectiles.push({ x, y, tx, ty, target: t.id, source: from.id, damage: dmg, look: projectileLook(from.type), age: 0, life: Math.max(3, Math.ceil(len(tx - x, ty - y) / MISSILE_SPEED)) });
 }
 export function towers(w: World, b: Building): void {
   const d = BUILDINGS[b.type]; if (b.cooldown > 0) b.cooldown--;

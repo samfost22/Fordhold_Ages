@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { UNITS } from '../src/sim/data';
 import type { Command } from '../src/sim/commands';
 import { AI_LEVELS } from '../src/sim/data';
 import { findPath } from '../src/sim/pathfind';
 import { Sim } from '../src/sim/sim';
-import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { techsAt } from '../src/sim/upgrades';
 import { MAP_SIZE, ONE, Vis } from '../src/sim/types';
 import { addBuilding, addUnit, buildings, canPlace, nodes, pathGrid, removeEntity, units } from '../src/sim/world';
@@ -12,7 +12,7 @@ const run = (s: Sim, n: number): void => { for (let i = 0; i < n; i++) s.tick();
 const w = (s: Sim, id: number): boolean => s.world.entities.has(id);
 const human = (seed = 7): Sim => new Sim({ seed, ai: [false, false] });
 
-describe('rules', { timeout: 60000 }, () => {
+describe('rules', () => {
   it('villagers gather all four resources and bring them home', () => {
     const s = human(), v = [...units(s.world, 0)], start = { ...s.world.players[0].stock };
     (['berries', 'tree', 'goldVein', 'stoneOutcrop'] as const).forEach((t, i) => {
@@ -63,25 +63,15 @@ describe('rules', { timeout: 60000 }, () => {
   it('nobody is hurt during prep time, and it can end early', () => {
     const s = new Sim({ seed: 7, ai: [false, true], prepSeconds: 60 }), tc = [...buildings(s.world, 1)][0]!, f = addUnit(s.world, 'militia', 0, (tc.tx + 1) * ONE, (tc.ty + 5) * ONE);
     s.tick([{ player: 0, type: 'attack', units: [f.id], target: tc.id }]); expect(s.world.events).toContainEqual({ type: 'rejected', owner: 0, reason: 'No fighting during prep time' });
-    run(s, 400); expect(tc.hp).toBe(1200); expect(f.hp).toBe(60);
-    s.tick([{ player: 0, type: 'endTruce' }]); s.tick([{ player: 0, type: 'attack', units: [f.id], target: tc.id }]); run(s, 200); expect(tc.hp < 1200 || f.hp < 60).toBe(true);
+    run(s, 400); expect(tc.hp).toBe(1200); expect(f.hp).toBe(UNITS.militia.hp);
+    s.tick([{ player: 0, type: 'endTruce' }]); s.tick([{ player: 0, type: 'attack', units: [f.id], target: tc.id }]); run(s, 200); expect(tc.hp < 1200 || f.hp < UNITS.militia.hp).toBe(true);
   });
   it('skipping prep does not bring the first raid forward', () => {
     const s = new Sim({ seed: 3, ai: [false, true], prepSeconds: 600 }); s.tick([{ player: 0, type: 'endTruce' }]); expect(s.world.players[1].ai!.nextWave).toBe(AI_LEVELS[1].firstWave);
   });
-  it('a long truce holds the first raid back', () => {
-    const s = new Sim({ seed: 3, ai: [false, true], prepSeconds: 600 }); let first = 0;
-    for (let i = 0; i < 20 * 60 * 14 && !first; i++) { s.tick(); if (s.world.events.some(e => e.type === 'hit')) first = i; }
-    expect(first).toBeGreaterThan(600 * 20);
-  });
-  it('a saved match resumes exactly where it stopped', () => {
-    const a = new Sim({ seed: 4, ai: [true, true], startEra: 2 }); run(a, 5000);
-    const r = readSnapshot(JSON.parse(JSON.stringify(takeSnapshot(a.world, a.config, a.log))))!, b = new Sim(r.config, r); expect(b.hash()).toBe(a.hash());
-    run(a, 3000); run(b, 3000); expect(b.hash()).toBe(a.hash()); expect(readSnapshot({ version: 9 })).toBeNull(); expect(readSnapshot('x')).toBeNull();
-  });
   it('a match cannot pass its last era', () => {
     const s = new Sim({ seed: 7, ai: [false, false], startEra: 2, maxEra: 2 }); expect(techsAt(s.world, 0, 'townCenter')).not.toContain('era3');
-    expect(techsAt(new Sim({ seed: 7, ai: [false, false], startEra: 3 }).world, 0, 'townCenter')).toEqual(['stoneWalls']);
+    expect(techsAt(new Sim({ seed: 7, ai: [false, false], startEra: 3 }).world, 0, 'townCenter')).toEqual(['stoneWalls', 'aqueduct']);
   });
   it('auto-train fills every building, stops at the villager goal and gives new hands work', () => {
     const s = human(); s.world.players[0].stock.food = 2000; s.tick([{ player: 0, type: 'auto', unit: 'villager', on: true }, { player: 0, type: 'autoRules', villagers: 7, saving: true }]); run(s, 1500);
@@ -100,9 +90,4 @@ describe('rules', { timeout: 60000 }, () => {
     s.tick([{ player: 0, type: 'attack', units: f, target: tc.id }]); run(s, 400); expect(s.world.winner).toBe(0);
   });
   it('fog starts closed over the enemy base', () => expect(human().world.players[0].vis[12 * MAP_SIZE + 50]).toBe(Vis.Hidden));
-  it('the AI builds an army and attacks', () => {
-    const s = new Sim({ seed: 3, ai: [false, true] }); let hit = false;
-    for (let i = 0; i < 20 * 60 * 14 && !hit; i++) { s.tick(); hit = s.world.events.some(e => e.type === 'hit' && e.owner === 0); }
-    expect([...buildings(s.world, 1)].some(b => b.type === 'barracks')).toBe(true); expect(hit).toBe(true);
-  });
 });

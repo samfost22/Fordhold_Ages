@@ -33,7 +33,7 @@ describe('scenarios', { timeout: 60000 }, () => {
     expect(readScenario(old(9)).refused).toMatch(/newer version/); for (const junk of [null, 3, 'x', [], {}]) expect(readScenario(junk).refused).toBe('That is not a Fordhold scenario code');
   });
   it('explains what is missing', () => {
-    const w = human(5).world; for (const e of [...w.entities.values()]) removeEntity(w, e); expect(problems(w)).toContain('Place your Town Center');
+    const w = human(5).world; for (const e of [...w.entities.values()]) removeEntity(w, e); expect(problems(w)).toContain('Place your Forum');
     addBuilding(w, 'townCenter', 0, 11, 49, true); addBuilding(w, 'townCenter', 1, 49, 11, true); w.terrain.fill(0); for (let i = 0; i < MAP_SIZE; i++) for (let k = 0; k < 2; k++) w.terrain[i * MAP_SIZE + Math.min(63, i + k)] = 1;
     expect(problems(w)).toContain('Water cuts the two towns apart. Add a ford');
   });

@@ -8,7 +8,7 @@ import { setOrder } from './orders';
 export function produce(w: World, b: Building): void {
   if (!b.queue.length && !w.players[b.owner].ai) autoTrain(w, b);
   const q = b.queue[0]; if (!q) return;
-  const ticks = queueTicks(q.type);
+  const ticks = queueTicks(w, b.owner, q.type);
   if (q.progress < ticks) q.progress++;
   if (q.progress < ticks) return;
   if (isTech(q.type)) { b.queue.shift(); return completeTech(w, b.owner, q.type); }

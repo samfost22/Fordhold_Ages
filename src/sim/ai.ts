@@ -8,7 +8,7 @@ import { buildings, canAfford, canPlace, centerX, centerY, distanceTo, populatio
 
 /**
  * Scripted opponent. It plays through the same Command type as a person and gets no bonus income.
- * It does know the map layout, so it can find distant resources and your Town Center without scouting.
+ * It does know the map layout, so it can find distant resources and your Forum without scouting.
  */
 export function think(w: World, me: PlayerId): Command[] {
   const p = w.players[me], ai = p.ai, out: Command[] = []; if (!ai) return out;
@@ -64,10 +64,10 @@ export function think(w: World, me: PlayerId): Command[] {
   const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(AI.army - 4, 2 + 2 * p.level);
   const saving = ready && !research(next);
   if (p.level > 1 && count('tower') < 3 && !saving) place('tower', hx + Math.trunc((32 - hx) * 0.22), hy + Math.trunc((32 - hy) * 0.22), 2, 2);
-  if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
+  if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower', 'townCenter'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
   if (army.length < AI.army && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
     const have = (t: UnitType): number => army.filter(u => u.type === t).length;
-    const wants: [UnitType, number][] = [['militia', 4], ['slinger', 4], ['ram', have('ram') < 2 ? 2 : 0], ['rider', 4]];
+    const wants: [UnitType, number][] = [['militia', p.level > 2 ? 1 : 4], ['slinger', 3], ['rider', 3], ['hastatus', 4], ['princeps', 3], ['triarius', 2], ['ram', have('ram') < 2 ? 2 : 0]];
     const open = wants.filter(([t]) => canTrain(w, me, t)); let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
     const unit = open.find(([, k]) => (roll -= k) < 0)![0];
     if (pop.used + pop.queued < pop.cap && afford(UNITS[unit].cost)) { spend(UNITS[unit].cost); out.push({ player: me, type: 'train', building: b.id, unit }); }

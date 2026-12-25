@@ -104,7 +104,7 @@ function boot(saved: Saved): void {
     }
     const winner = loop.sim.world.winner;
     if (client.mode === 'play' && winner !== null && !ended) { ended = true; client.paused = true; const s = loop.sim.world.players[client.me].stats, id = loop.sim.config.campaign?.province, at = provinceOf(id), won = winner === client.me, sum = `You trained ${s.trained}, lost ${s.lost} and defeated ${s.killed}.`; if (from !== 'edit') clearMatch(from);
-      show(won ? (at ? `${at.name} is yours` : 'Victory') : 'Defeat', won || !at ? sum : `${sum} Nothing is lost: your veterans and research are as they were.`, false); if (won && id && from === 'campaign') { el('mid').hidden = true; campaign.spoils(loop.sim.world, id); }
+      show(won ? (at ? `${at.name} is yours` : 'Victory') : 'Defeat', won || !at ? sum : `${sum} Nothing is lost: your veterans and research are as they were.${loop.sim.config.scenario?.difficulty ? ' To make it easier, go back to the map and set the enemy to Gentle.' : ''}`, false); if (won && id && from === 'campaign') { el('mid').hidden = true; campaign.spoils(loop.sim.world, id); }
     }
   };
   requestAnimationFrame(frame);

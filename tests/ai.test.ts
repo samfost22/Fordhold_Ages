@@ -40,4 +40,9 @@ describe('computer opponent', { timeout: 60000 }, () => {
     const back = think(w, 1).find(c => c.type === 'move' && !c.aggressive)!; expect(back).toMatchObject({ units: few.map(u => u.id) }); expect(back.type === 'move' && inForest(w, back.x, back.y)).toBe(true);
     for (let i = 0; i < 6; i++) addUnit(w, 'hillman', 1, mid(24), mid(41)); expect(think(w, 1).some(c => c.type === 'move' && !c.aggressive)).toBe(false);
   });
+  it('never tears up a finished road to build something else', () => {
+    const s = new Sim({ seed: 11, ai: [true, true], startEra: 2 }), w = s.world, laid = new Set<number>(); let roads = 0;
+    for (let i = 0; i < 14000 && w.winner === null; i++) { s.tick(); if (i % 20) continue; for (const t of laid) expect(w.roads[t]).not.toBe(0); w.roads.forEach((r, t) => { if (r) laid.add(t); }); roads = laid.size; }
+    expect(roads).toBeGreaterThan(15);
+  });
 });

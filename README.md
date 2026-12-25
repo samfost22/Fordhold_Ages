@@ -28,10 +28,10 @@ What the history rests on, and where the game bends it, is in [docs/history.md](
 Codes from the seven-age version still load. Footmen become Spear Militia, bowmen become Slingers and lancers become Light Riders. Codes that contain cannons, gliders or striders are refused by name, because nothing in the new game stands in for them.
 
 ## Known limits
-- The enemy is scripted and knows the map layout. It gets no bonus income, but every province you hold brings the next one 10 more defenders, and the map tells you so. It advances, researches and builds towers, but not walls.
+- The enemy is scripted and knows the map layout. It gets no bonus income, but it calls up extra fighters to match the soldiers who march with you, 1 each for every province you hold. The map shows how many. It advances, researches and builds towers, but not walls.
 - The only way to win is razing the enemy Forum.
 - Touch controls are basic.
-- Balance has been measured by the computer playing both sides, not by people.
+- Balance has been measured by the computer playing both sides, not by people. The numbers are in [docs/balance.md](docs/balance.md).
 - Rewards add up without a limit. That is fine for three provinces, but a longer campaign will need a cap or a choice.
 
 ## Roadmap

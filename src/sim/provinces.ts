@@ -1,3 +1,4 @@
+import { MAX_VETERANS } from './data';
 import { nextRandom } from './math';
 import { emptyWorld } from './mapgen';
 import { exportScenario, fits, type Scenario } from './scenario';
@@ -22,13 +23,13 @@ export const ITALY: readonly ProvinceDef[] = [
   { id: 'samnium', chapter: 'italy', name: 'Samnium', people: 'The Samnite hill people', blurb: 'Dense forest with 3 narrow passes. Hill fighters are at their best here, so fight in the clearings.', at: [73, 57], borders: ['latium'], reward: 'levy', lesson: 'heavyJavelins', map: () => samnium() },
 ];
 
-/** Fighters the rival calls up on top of its garrison, 10 for each province you hold. Shown before the player commits. */
-export const callUp = (held: number): number => Math.min(20, held * 10);
+/** Fighters the rival calls up on top of its garrison: 1 per province held for every soldier who marches with Rome. A weak army meets fewer, so a costly win never leaves the player stuck. Shown before the player commits. */
+export const callUp = (held: number, veterans: number): number => Math.min(20, held * Math.min(MAX_VETERANS, veterans));
 /** The province's map with the call-up standing around the rival Forum. */
-export function defended(p: ProvinceDef, held: number): Scenario {
+export function defended(p: ProvinceDef, held: number, veterans: number): Scenario {
   const s = p.map(), tc = s.buildings.find(b => b[0] === 'townCenter' && b[1] === 1); if (!tc) return s;
   const ring: P[] = []; for (let y = tc[3] - 1; y <= tc[3] + 4; y++) for (let x = tc[2] - 1; x <= tc[2] + 4; x++) if (y < tc[3] || y > tc[3] + 3 || x < tc[2] || x > tc[2] + 3) ring.push([x, y]);
-  return { ...s, units: [...s.units, ...ring.slice(0, callUp(held)).map(([x, y], i): Scenario['units'][number] => [i % 3 === 2 ? 'javelineer' : 'hillman', 1, x, y])] };
+  return { ...s, units: [...s.units, ...ring.slice(0, callUp(held, veterans)).map(([x, y], i): Scenario['units'][number] => [i % 3 === 2 ? 'javelineer' : 'hillman', 1, x, y])] };
 }
 
 type P = readonly [number, number];

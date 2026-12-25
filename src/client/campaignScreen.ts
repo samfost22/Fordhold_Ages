@@ -42,11 +42,11 @@ export class CampaignScreen {
     }
   }
   private card(): void {
-    const p = provinceOf(this.picked)!, s = this.standing(p), box = el('ccard'), lesson = TECHS[p.lesson], extra = callUp(this.progress.won.length); box.textContent = '';
+    const p = provinceOf(this.picked)!, s = this.standing(p), box = el('ccard'), lesson = TECHS[p.lesson], extra = callUp(this.progress.won.length, this.progress.veterans.length); box.textContent = '';
     const row = (head: string, title: string, text: string): void => { const d = make('div', '', 'gain'); d.append(make('small', head), make('b', title), make('span', text)); box.append(d); };
     box.append(make('h2', p.name), make('p', `${p.people}. ${p.blurb}`));
     row(s === 'held' ? 'Your reward' : 'Reward', BOONS[p.reward].name, BOONS[p.reward].blurb); row(s === 'held' ? 'You learned' : 'You learn', `${lesson.name}, ${lesson.date}`, `${lesson.blurb} Research it once in a later match and keep it.`);
-    if (s === 'open' && extra) row('Defenders', `${extra} extra fighters`, 'They gather because you already hold land in Italy.');
+    if (s === 'open' && extra) row('Defenders', extra === 1 ? '1 extra fighter' : `${extra} extra fighters`, `They gather to meet the soldiers who march with you. The fewer you bring, the fewer they are.`);
     if (s === 'open') { const v = many(this.progress.veterans).map(([t, n]) => `${n} ${UNITS[t].name}`).join(', '); if (v) row('Marching with you', v, ''); }
     if (s === 'locked') box.append(make('p', `Win ${p.borders.map(b => provinceOf(b)?.name).filter(Boolean).join(' or ')} first.`));
     el('cgo').hidden = s !== 'open'; el('cmarch').textContent = `March on ${p.name}`; el('cwarn').hidden = el('cresume').hidden;

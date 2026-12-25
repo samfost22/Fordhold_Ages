@@ -74,7 +74,9 @@ export function think(w: World, me: PlayerId): Command[] {
   }
   const free = army.filter(u => !u.order), ids = free.map(u => u.id);
   if (ai.alarm && w.tick - ai.alarm.tick < 100) { if (ids.length) out.push({ player: me, type: 'move', units: ids, x: tileOf(ai.alarm.x), y: tileOf(ai.alarm.y), aggressive: true }); return out; }
-  if (w.tick >= ai.nextWave && free.length >= AI.waveSize + ai.waves * AI.waveGrowth) {
+  // Raids stop growing short of the army cap. A size the army can never reach would end the raids for good.
+  const raidSize = Math.min(AI.army - 6, AI.waveSize + ai.waves * AI.waveGrowth);
+  if (w.tick >= ai.nextWave && free.length >= raidSize) {
     const foes = [...buildings(w, me === 0 ? 1 : 0)].sort((a, b) => value(a) - value(b) || a.id - b.id), t = foes[0];
     if (t) { out.push({ player: me, type: 'move', units: ids, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
     return out;

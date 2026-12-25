@@ -1,4 +1,4 @@
-import { BUILDINGS, NODES, POP_LIMIT } from './data';
+import { BUILDINGS, NODES, POP_LIMIT, UNITS } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
 import { isTech, maxHp, maxUnitHp } from './upgrades';
@@ -51,6 +51,26 @@ export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: n
   const d = BUILDINGS[type];
   const b: Building = { kind: 'building', id: w.nextId++, owner, type, tx, ty, size: d.size, hp: Math.floor(maxHp(w, { type, owner }) / (complete ? 1 : 10)), built: complete ? d.buildTicks : 0, complete, queue: [], rally: null, cooldown: 0, seenBy: 1 << owner };
   w.entities.set(b.id, b); occupy(w, b, b.id); return b;
+}
+/**
+ * Moves ground units standing where `b` was just placed to the closest free tile beside it, since
+ * nobody can walk out from the middle of a large footprint. Corners are skipped: reaching one could
+ * mean slipping between two diagonal wall pieces.
+ */
+export function clearFootprint(w: World, b: Building): void {
+  if (b.type === 'farm' || b.size < 2) return;
+  const lo = -1, hi = b.size;
+  for (const u of units(w)) {
+    if (UNITS[u.type].flies || w.occupancy[tileOf(u.y) * N + tileOf(u.x)] !== b.id) continue;
+    let best: [number, number] | null = null, bd = Infinity;
+    for (let j = lo; j <= hi; j++) for (let i = lo; i <= hi; i++) {
+      const sideX = i === lo || i === hi, sideY = j === lo || j === hi;
+      if (sideX === sideY || blockedAt(w, b.tx + i, b.ty + j, u.owner)) continue;
+      const x = (b.tx + i) * ONE + ONE / 2, y = (b.ty + j) * ONE + ONE / 2, d = len(x - u.x, y - u.y);
+      if (d < bd) { bd = d; best = [x, y]; }
+    }
+    if (best) { [u.x, u.y] = best; u.goal = null; u.path = []; }
+  }
 }
 export function addNode(w: World, type: NodeType, tx: number, ty: number): ResourceNode {
   const r: ResourceNode = { kind: 'node', id: w.nextId++, type, tx, ty, size: 1, amount: NODES[type].amount };

@@ -50,6 +50,7 @@ export function hashWorld(w: World): number {
       case 'attack': add(o.target); order(o.resume);
     }
   };
+  for (let i = 0; i < w.terrain.length; i++) add(w.terrain[i]!);
   add(w.tick); add(w.truceUntil); add(w.maxEra); add(w.rng); add(w.nextId); add(w.winner ?? -1);
   for (const p of w.players) {
     for (const r of RESOURCES) add(p.stock[r]);
@@ -65,11 +66,11 @@ export function hashWorld(w: World): number {
       if (e.goal) { add(e.goal.x); add(e.goal.y); add(e.goal.size); }
       add(e.path.length); for (const t of e.path) add(t);
     } else if (e.kind === 'building') {
-      add(e.owner); add(e.tx); add(e.ty); add(e.hp); add(e.built); add(e.cooldown); add(e.seenBy);
+      add(e.owner); add(e.tx); add(e.ty); add(e.hp); add(e.built); add(e.complete ? 1 : 0); add(e.cooldown); add(e.seenBy);
       for (const q of e.queue) { text(q.type); add(q.progress); }
       if (e.rally) { add(e.rally.x); add(e.rally.y); add(e.rally.target ?? -1); }
     } else { add(e.tx); add(e.ty); add(e.amount); }
   }
-  for (const p of w.projectiles) { add(p.target); add(p.source); add(p.damage); add(p.age); add(p.life); }
+  for (const p of w.projectiles) { add(p.target); add(p.source); add(p.damage); add(p.age); add(p.life); text(p.look); }
   return h >>> 0;
 }

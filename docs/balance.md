@@ -39,7 +39,7 @@ These are second provinces, 24 games each. The numbers are games won by Rome.
 In the Gentle columns only the rival is on Gentle, as in a real match. So a player who barely won Latium will struggle at Even, but can go on by choosing Gentle. The defeat screen says so.
 
 ## What these games changed
-- **The rival's call-up no longer depends on your soldiers.** It is 8 fighters when you hold one province and 20 from the second on. It used to match the soldiers you brought, and then Rome won 28 of 28 games in Etruria without soldiers but only 18 of 28 with ten. Leaving the army at home was the best plan.
+- **The rival's call-up no longer depends on your soldiers.** It is 8 fighters when you hold one province and 20 from the second on. It used to match the soldiers you brought, and then, with Etruria as third province, Rome won 28 of 28 games without soldiers but only 18 of 28 with ten. Leaving the army at home was the best plan.
 - **Eras take longer.** The Early Republic used to come after 6 of about 16 minutes in Latium, so the Kingdom hardly mattered.
 - **A computer town that cannot recover makes a last attack.** One game sat still for 45 minutes because 3 rams on each side waited for soldiers who could never be trained.
 - **The computer's army grows after 8 raids that decided nothing.** One game never ended because a rich town kept sending the same small army.

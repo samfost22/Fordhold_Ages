@@ -8,6 +8,8 @@ import { face, travel } from './movement';
 import { setOrder } from './orders';
 
 type Target = Unit | Building;
+/** Tiles within which soldiers leave a building they were told to attack. */
+const ENGAGE = 5;
 const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
 /** Melee reach to a building: anywhere on a touching tile, because that is where travel stops. Its far corner is the square root of 2 away, rounded up. */
 const MELEE_BUILDING = Math.ceil(ONE * 1.42);
@@ -37,6 +39,9 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     u.think = 10; u.goal = null;
     // While marching, soldiers hitting a building turn on defenders who show up.
     if (o.resume?.kind === 'move' && o.resume.aggressive && t.kind === 'building') { const e = acquire(w, u, d.sight - 1, false); if (e) return setOrder(u, { ...o, kind: 'attack', target: e.id }); }
+    // Ordered onto a building, soldiers still deal with people beside it, then go back to the building.
+    if (t.kind === 'building' && u.type !== 'ram' && u.type !== 'villager') { const e = acquire(w, u, ENGAGE, false); if (e) return setOrder(u, { kind: 'attack', target: e.id, resume: o.resume?.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } }); }
+    if (t.kind === 'unit' && o.resume?.kind === 'attack') { const b = w.entities.get(o.resume.target); if (b?.kind === 'building' && distanceTo(u.x, u.y, b) > 8 * ONE) return setOrder(u, o.resume); }
     // A guard that chased too far goes home.
     if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }

@@ -11,6 +11,14 @@ import { addBuilding, addNode, addUnit, buildings, clearFootprint, nodes, popula
 import { field, mid, run, townCenter } from './helpers';
 
 describe('combat', () => {
+  it('soldiers sent at a building kill the villagers beside it, then return to the building', () => {
+    const s = field(3), w = s.world, tc = townCenter(w, 1); tc.hp = 99999; tc.cooldown = 99999;
+    const v = [0, 1, 2].map(i => addUnit(w, 'villager', 1, (tc.tx + i) * ONE + 512, (tc.ty + 6) * ONE + 512).id);
+    const f = [0, 1, 2].map(i => addUnit(w, 'militia', 0, (tc.tx + i) * ONE + 512, (tc.ty + 9) * ONE + 512)), ram = addUnit(w, 'ram', 0, (tc.tx + 4) * ONE + 512, (tc.ty + 9) * ONE + 512);
+    s.tick([{ player: 0, type: 'attack', units: [...f.map(u => u.id), ram.id], target: tc.id }]); run(s, 600);
+    expect(v.filter(id => w.entities.has(id))).toEqual([]);
+    for (const u of [...f, ram]) expect(u.order).toMatchObject({ kind: 'attack', target: tc.id });
+  });
   it('nothing loses health during prep time, whatever deals the damage', () => {
     const s = field(), w = s.world, u = addUnit(w, 'militia', 1, 30 * ONE, 30 * ONE);
     w.truceUntil = 5; damage(w, u, 10, 0); expect(u.hp).toBe(UNITS.militia.hp);

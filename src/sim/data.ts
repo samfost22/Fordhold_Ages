@@ -57,8 +57,8 @@ export interface TechDef { name: string; at: BuildingType; level: number; needs:
   /** Learned from a defeated people. Offered only to players who beat them. */ lesson?: true;
   blurb: string }
 export const TECHS: Record<TechId, TechDef> = {
-  era2: { name: 'Kingdom', at: 'townCenter', level: 1, needs: null, cost: { food: 200, wood: 100 }, ticks: 600, date: 'about 625 BC', blurb: 'Unlocks Light Riders and Watchtowers. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
-  era3: { name: 'Early Republic', at: 'townCenter', level: 2, needs: 'era2', cost: { food: 400, gold: 150 }, ticks: 900, date: '509 BC', blurb: 'Unlocks the three battle lines, Rams and the best gear.' },
+  era2: { name: 'Kingdom', at: 'townCenter', level: 1, needs: null, cost: { food: 300, wood: 150 }, ticks: 800, date: 'about 625 BC', blurb: 'Unlocks Light Riders and Watchtowers. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
+  era3: { name: 'Early Republic', at: 'townCenter', level: 2, needs: 'era2', cost: { food: 800, gold: 400 }, ticks: 1800, date: '509 BC', blurb: 'Unlocks the three battle lines, Rams and the best gear.' },
   stoneWalls: { name: 'Tufa walls', at: 'townCenter', level: 2, needs: null, cost: { wood: 100, stone: 120 }, ticks: 600, date: '6th century BC, disputed', blurb: 'Every fence and gate becomes tufa stone with 3 times the health.' },
   strongTowers: { name: 'Tufa watchtowers', at: 'tower', level: 3, needs: null, cost: { wood: 150, stone: 200 }, ticks: 700, date: 'after 378 BC', blurb: 'All Watchtowers gain 60% health and 5 attack.' },
   ploughs1: { name: 'Ard ploughs', at: 'mill', level: 1, needs: null, cost: { wood: 100 }, ticks: 400, date: 'Iron Age', blurb: 'Food comes in 25% faster.' },
@@ -111,7 +111,7 @@ export interface AiLevel { name: string; villagers: number; firstWave: number; w
 /** Difficulty changes how well the AI plays, never what it is given. */
 export const AI_LEVELS: readonly [AiLevel, AiLevel, AiLevel] = [
   { name: 'Gentle', villagers: 11, firstWave: 540 * 20, waveGap: 170 * 20, waveSize: 4, waveGrowth: 1, army: 14, thinkEvery: 60 },
-  { name: 'Even', villagers: 18, firstWave: 390 * 20, waveGap: 100 * 20, waveSize: 6, waveGrowth: 2, army: 26, thinkEvery: 40 },
+  { name: 'Even', villagers: 15, firstWave: 390 * 20, waveGap: 100 * 20, waveSize: 6, waveGrowth: 2, army: 22, thinkEvery: 40 },
   { name: 'Ruthless', villagers: 26, firstWave: 250 * 20, waveGap: 70 * 20, waveSize: 8, waveGrowth: 5, army: 44, thinkEvery: 20 },
 ];
 /** Breathing room between the end of the truce and the first raid. */

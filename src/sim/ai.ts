@@ -14,6 +14,8 @@ import { buildings, canAfford, canAttack, canPlace, centerX, centerY, distanceTo
 export function think(w: World, me: PlayerId): Command[] {
   const p = w.players[me], ai = p.ai, out: Command[] = []; if (!ai) return out;
   const AI = AI_LEVELS[ai.difficulty], habit = SIDES[p.side];
+  // After 8 raids that decided nothing the army may grow, or a rich town would keep sending too few for good.
+  const size = AI.army + Math.floor((Math.max(0, ai.waves - 8) * AI.waveGrowth) / 2);
   const mine = [...units(w, me)], vills = mine.filter(u => u.type === 'villager'), army = mine.filter(u => u.type !== 'villager');
   const bs = [...buildings(w, me)], tc = bs.find(b => b.type === 'townCenter'); if (!tc) return out;
   const hx = tileOf(centerX(tc)), hy = tileOf(centerY(tc)), pop = population(w, me);
@@ -67,11 +69,11 @@ export function think(w: World, me: PlayerId): Command[] {
     if (!b || TECHS[t].level > p.level || !afford(TECHS[t].cost) || bs.some(o => o.queue.some(q => q.type === t))) return false;
     spend(TECHS[t].cost); out.push({ player: me, type: 'research', building: b.id, tech: t }); return true;
   };
-  const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(AI.army - 4, 2 + 2 * p.level);
+  const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(size - 4, 2 + 2 * p.level);
   const saving = ready && !research(next);
   if (p.level > 1 && count('tower') < 3 && !saving) place('tower', hx + Math.trunc((32 - hx) * 0.22), hy + Math.trunc((32 - hy) * 0.22), 2, 2);
   if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower', 'townCenter'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
-  if (army.length < AI.army && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
+  if (army.length < size && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
     const have = (t: UnitType): number => army.filter(u => u.type === t).length;
     // The longer the war, the more rams, so that even sides wear each other's towns down.
     const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && p.stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 + Math.min(4, Math.floor(ai.waves / 5)) ? 2 : 0] as [UnitType, number]];
@@ -102,8 +104,8 @@ export function think(w: World, me: PlayerId): Command[] {
   }
   const free = army.filter(u => !u.order), ids = free.map(u => u.id);
   if (ai.alarm && w.tick - ai.alarm.tick < 100) { if (ids.length) out.push({ player: me, type: 'move', units: ids, x: tileOf(ai.alarm.x), y: tileOf(ai.alarm.y), aggressive: true }); return out; }
-  // Raids stop growing short of the army cap. A size the army can never reach would end the raids for good.
-  const raidSize = Math.min(AI.army - 6, AI.waveSize + ai.waves * AI.waveGrowth);
+  // Raids stop growing short of the army cap. A size the army can never reach would end the raids for good, so a larger one waits for a single raid's time at most.
+  const raidSize = Math.min((w.tick > ai.nextWave + AI.waveGap ? AI.army : size) - 6, AI.waveSize + ai.waves * AI.waveGrowth);
   // An army marches on its stores: wait for two minutes of food, but never more than a minute late.
   const stores = p.stock.food >= free.length * 8 || w.tick > ai.nextWave + 60 * 20;
   const target = [...buildings(w, me === 0 ? 1 : 0)].filter(canAttack).sort((a, b) => value(a) - value(b) || a.id - b.id)[0];
@@ -114,6 +116,8 @@ export function think(w: World, me: PlayerId): Command[] {
     if (coming.length && there.length < 4 * coming.length && w.tick < until) return out;
     ai.staging = null; strike(there.map(u => u.id)); return out;
   }
+  // Nobody left to gather and no food for anyone new: nothing gets better by waiting, so everyone who is left attacks.
+  if (!vills.length && !tc.queue.length && !canAfford(w, me, queueCost(w, me, 'villager'))) { ai.staging = null; strike(ids); return out; }
   if (w.tick >= ai.nextWave && free.length >= raidSize && stores) {
     const t = target, trees = t && habit.woods ? wood(t.tx, t.ty, 12, 20) : null;
     if (t && trees) { ai.staging = { x: trees[0], y: trees[1], until: w.tick + 60 * 20 }; out.push({ player: me, type: 'move', units: ids, x: trees[0], y: trees[1], aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }

@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { think } from '../src/sim/ai';
 import type { Command } from '../src/sim/commands';
-import { AI_LEVELS, UNITS } from '../src/sim/data';
+import { price } from '../src/client/guide';
+import { AI_LEVELS, TECHS, UNITS } from '../src/sim/data';
 import { DEFAULT_RULES, exportScenario, MAX_UNITS, parseScenario, scenarioProblems, type Scenario } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
 import { maxHp, roomIn, strike, unitArmor } from '../src/sim/upgrades';
-import { MAP_SIZE, MAP_SIZE as N, ONE, type Projectile, type World } from '../src/sim/types';
-import { addBuilding, addNode, addUnit, buildings, clearFootprint, nodes, population, removeEntity, tileOf } from '../src/sim/world';
+import { MAP_SIZE, MAP_SIZE as N, ONE, type Projectile, type UnitType, type World } from '../src/sim/types';
+import { addBuilding, addNode, addUnit, buildings, clearFootprint, distanceTo, nodes, population, removeEntity, tileOf } from '../src/sim/world';
 import { field, mid, run, townCenter } from './helpers';
 
 describe('combat', () => {
@@ -27,6 +28,35 @@ describe('combat', () => {
       const u = addUnit(w, 'princeps', 0, (tc.tx + dx) * ONE + (dx < 0 ? edge : ONE - 1 - edge), (tc.ty + dy) * ONE + (dy < 0 ? edge : ONE - 1 - edge));
       s.tick([{ player: 0, type: 'attack', units: [u.id], target: tc.id }]); run(s, 60); expect(tc.hp).toBeLessThan(full); expect(u.order).toMatchObject({ kind: 'attack', target: tc.id });
     }
+  });
+  describe('soldiers sent at a building', () => {
+    /** Five soldiers at the enemy Forum, which holds its fire, and villagers standing around it. */
+    const siege = (type: UnitType, spots: [number, number][]) => {
+      const s = field(3), w = s.world, tc = townCenter(w, 1); tc.cooldown = 999999; tc.hp = 1e6;
+      const us = [0, 1, 2, 3, 4].map(i => addUnit(w, type, 0, mid(tc.tx + i), mid(tc.ty + 5))), them = spots.map(([x, y]) => addUnit(w, 'villager', 1, mid(tc.tx + x), mid(tc.ty + y)));
+      s.tick([{ player: 0, type: 'attack', units: us.map(u => u.id), target: tc.id }]); return { s, w, tc, us, them };
+    };
+    it('deal with the people around it first, then go back to the building', () => {
+      for (const type of ['princeps', 'slinger', 'rider'] as const) {
+        const { s, w, tc, us, them } = siege(type, [[-2, 4], [6, 4], [2, 7]]); run(s, 400);
+        expect(them.filter(v => w.entities.has(v.id)), type).toEqual([]); for (const u of us) expect(u.order, type).toMatchObject({ kind: 'attack', target: tc.id, resume: null });
+        const hp = tc.hp; run(s, 100); expect(tc.hp, type).toBeLessThan(hp);
+      }
+    });
+    it('leave people alone who are far away, and people behind a wall', () => {
+      const { s, w, tc, us, them } = siege('princeps', [[2, 12]]); const inside = addUnit(w, 'villager', 1, mid(tc.tx + 7), mid(tc.ty + 2));
+      for (let x = 6; x <= 8; x++) for (let y = 1; y <= 3; y++) if (x !== 7 || y !== 2) addBuilding(w, 'wall', 1, tc.tx + x, tc.ty + y, true);
+      const full = [inside.hp, them[0]!.hp];
+      for (let i = 0; i < 300; i++) { s.tick(); for (const u of us) expect(u.order).toMatchObject({ target: tc.id }); }
+      expect([inside.hp, them[0]!.hp]).toEqual(full);
+    });
+    it('do not follow someone who runs away across the map', () => {
+      const { s, tc, us, them } = siege('militia', [[2, 7]]), bait = them[0]!; bait.hp = 1e6; let far = 0, back = false;
+      const away = tc.tx > N / 2 ? 4 : N - 5; s.tick([{ player: 1, type: 'move', units: [bait.id], x: away, y: tc.ty + 7, aggressive: false }]);
+      for (let i = 0; i < 700; i++) { s.tick(); for (const u of us) far = Math.max(far, distanceTo(u.x, u.y, tc)); back ||= i > 60 && us.every(u => u.order?.kind === 'attack' && u.order.target === tc.id); }
+      expect(back).toBe(true); expect(far).toBeLessThan(9.5 * ONE);
+    });
+    it('rams keep to the building', () => { const { s, tc, us } = siege('ram', [[2, 6]]); for (let i = 0; i < 100; i++) { s.tick(); for (const u of us) expect(u.order).toMatchObject({ target: tc.id }); } });
   });
   it('a watchtower hits enemies in range and leaves its own side alone', () => {
     const s = field(2), w = s.world; addBuilding(w, 'tower', 0, 30, 30, true);
@@ -69,11 +99,15 @@ describe('research', () => {
   });
 });
 
+describe('the guide', () => {
+  it('quotes the prices that the town really asks', () => { expect(price('era2')).toBe('300 food and 150 wood'); for (const t of ['era2', 'era3'] as const) for (const n of Object.values(TECHS[t].cost)) expect(price(t)).toContain(String(n)); });
+});
+
 describe('commands', () => {
   it('cancelling a queued unit or upgrade gives the whole price back', () => {
     const s = field(), w = s.world, me = w.players[0], tc = townCenter(w, 0), before = { ...me.stock };
     s.tick([{ player: 0, type: 'train', building: tc.id, unit: 'villager' }, { player: 0, type: 'research', building: tc.id, tech: 'era2' }]);
-    expect(me.stock).toEqual({ ...before, food: 750, wood: 900 });
+    expect(me.stock).toEqual({ ...before, food: before.food - UNITS.villager.cost.food! - TECHS.era2.cost.food!, wood: before.wood - TECHS.era2.cost.wood! });
     s.tick([{ player: 0, type: 'cancel', building: tc.id, index: 1 }, { player: 0, type: 'cancel', building: tc.id, index: 0 }]);
     expect(tc.queue).toEqual([]); expect(me.stock).toEqual(before);
   });
@@ -128,13 +162,22 @@ describe('hash', () => {
 });
 
 describe('AI raids', () => {
-  it('a full army still raids after many raids, at every difficulty', () => {
+  /** The rival with so many soldiers, late in a war. */
+  const late = (difficulty: 0 | 1 | 2, soldiers: number, waves: number) => {
+    const s = new Sim({ seed: 3, ai: [false, true], difficulty, startEra: 3 }), w = s.world, ai = w.players[1].ai!, tc = townCenter(w, 1), camp = addBuilding(w, 'barracks', 1, tc.tx - 8, tc.ty + 8, true);
+    for (let i = 0; i < soldiers; i++) addUnit(w, 'militia', 1, (tc.tx - 3) * ONE, (tc.ty + 6) * ONE);
+    for (let i = 0; i < 20; i++) addBuilding(w, 'house', 1, 2 + (i % 5) * 2, 40 + (i >> 2) * 2, true); ai.waves = waves; ai.nextWave = 0; w.players[1].stock = { food: 5000, wood: 5000, gold: 5000, stone: 5000 }; w.events = [];
+    return { w, camp, raids: (): boolean => { think(w, 1); return w.events.some(e => e.type === 'raid'); } };
+  };
+  it('a full army still raids after many raids, at every difficulty, even if housing keeps it from growing', () => {
     for (const difficulty of [0, 1, 2] as const) {
-      const s = new Sim({ seed: 3, ai: [false, true], difficulty }), w = s.world, ai = w.players[1].ai!, tc = townCenter(w, 1);
-      for (let i = 0; i < AI_LEVELS[difficulty].army; i++) addUnit(w, 'militia', 1, (tc.tx - 3) * ONE, (tc.ty + 6) * ONE);
-      ai.waves = 50; ai.nextWave = 0; w.players[1].stock.food = 1000; w.events = []; think(w, 1);
-      expect(w.events, AI_LEVELS[difficulty].name).toContainEqual({ type: 'raid', owner: 1 });
+      const { w, raids } = late(difficulty, AI_LEVELS[difficulty].army, 50); w.tick = AI_LEVELS[difficulty].waveGap + 1; expect(raids(), AI_LEVELS[difficulty].name).toBe(true);
     }
+  });
+  it('the army grows in a long war, so a rich town does not keep sending too few', () => {
+    const trains = (waves: number): boolean => { const { w, camp } = late(1, AI_LEVELS[1].army, waves); w.players[1].ai!.nextWave = 1e9; return think(w, 1).some(c => c.type === 'train' && c.building === camp.id); };
+    expect(trains(8)).toBe(false); expect(trains(12)).toBe(true);
+    expect(late(1, AI_LEVELS[1].army, 50).raids()).toBe(false); expect(late(1, 60, 50).raids()).toBe(true); // Waits a while for the larger army first.
   });
 });
 

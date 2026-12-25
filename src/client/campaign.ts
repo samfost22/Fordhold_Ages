@@ -29,7 +29,7 @@ export const survivors = (w: World): UnitType[] => byWorth([...units(w, 0)].map(
 /** Everything Rome takes into a match for this province, or null if it cannot be attacked now. */
 export function configFor(p: Progress, id: string, seed: number, difficulty: Difficulty, map: Map_ = ITALY): SimConfig | null {
   const d = available(p, map).find(d => d.id === id); if (!d) return null;
-  return { seed, ai: [false, true], scenario: { ...defended(d, held(p, map).length, p.veterans.length), difficulty }, campaign: { province: id, boons: boonsOf(p, map), known: [...p.known], lessons: lessonsOf(p, map), veterans: [...p.veterans] } };
+  return { seed, ai: [false, true], scenario: { ...defended(d, held(p, map).length), difficulty }, campaign: { province: id, boons: boonsOf(p, map), known: [...p.known], lessons: lessonsOf(p, map), veterans: [...p.veterans] } };
 }
 /** Research carries over, eras do not. Soldiers who were not chosen settle in the new province. */
 export function afterWin(p: Progress, id: string, w: World, chosen: readonly UnitType[]): Progress {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { UNITS } from '../src/sim/data';
 import type { Command } from '../src/sim/commands';
-import { AI_LEVELS } from '../src/sim/data';
+import { AI_LEVELS, TECHS } from '../src/sim/data';
 import { findPath } from '../src/sim/pathfind';
 import { hashWorld } from '../src/sim/math';
 import { Sim } from '../src/sim/sim';
@@ -47,7 +47,7 @@ describe('rules', () => {
     let at: [number, number] | null = null; for (let y = 44; y < 58 && !at; y++) for (let x = 6; x < 22 && !at; x++) if (canPlace(s.world, 'tower', x, y, 0, 1)) at = [x, y];
     const tower: Command = { player: 0, type: 'build', units: v, building: 'tower', tx: at![0], ty: at![1] };
     s.tick([tower]); expect(s.world.events).toContainEqual({ type: 'rejected', owner: 0, reason: 'Needs the Kingdom era' });
-    s.tick([{ player: 0, type: 'research', building: tc.id, tech: 'era2' }]); run(s, 620); expect(me.level).toBe(2); expect(tc.hp).toBe(1550);
+    s.tick([{ player: 0, type: 'research', building: tc.id, tech: 'era2' }]); run(s, TECHS.era2.ticks + 20); expect(me.level).toBe(2); expect(tc.hp).toBe(1550);
     s.tick([tower]); run(s, 600); expect([...buildings(s.world, 0)].some(b => b.type === 'tower' && b.complete)).toBe(true);
     s.tick([{ player: 0, type: 'wall', units: v, tiles: [[at![0], at![1] + 3]] }]); const wall = [...buildings(s.world, 0)].find(b => b.type === 'wall')!; run(s, 200); expect(wall.hp).toBe(180);
     s.tick([{ player: 0, type: 'research', building: tc.id, tech: 'stoneWalls' }]); run(s, 620); expect(wall.hp).toBe(540);

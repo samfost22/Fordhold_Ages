@@ -51,4 +51,13 @@ describe('computer opponent', { timeout: 60000 }, () => {
     w.players[1].stock = { food: 28, wood: 900, gold: 30, stone: 81 }; const tree = nearestNode(w, v[0]!, 'wood', 60)!; v[0]!.order = { kind: 'gather', target: tree.id, resource: 'wood' };
     for (let i = 0; i < 4000; i++) s.tick(); expect([...units(w, 1)].length).toBeGreaterThan(3);
   });
+  it('the last soldiers of a town without villagers attack, however few they are', () => {
+    for (const p of [0, 1] as const) {
+      const s = new Sim({ seed: 11, ai: [p === 0, p === 1], startEra: 3 }), w = s.world, foe = [...buildings(w, p === 0 ? 1 : 0)][0]!, home = [...buildings(w, p)][0]!; for (const u of [...units(w)]) removeEntity(w, u);
+      for (let i = 0; i < 2; i++) addUnit(w, 'ram', p, mid(home.tx + i), mid(home.ty + 5)); addUnit(w, 'villager', p === 0 ? 1 : 0, mid(foe.tx), mid(foe.ty + 5));
+      const goes = expect.objectContaining({ type: 'move', x: foe.tx, y: foe.ty, aggressive: true });
+      w.players[p].stock = { food: 60, wood: 0, gold: 0, stone: 0 }; expect(think(w, p)).not.toContainEqual(goes); // Enough for a villager, so not lost yet.
+      w.players[p].stock.food = 9; expect(think(w, p)).toContainEqual(goes);
+    }
+  });
 });

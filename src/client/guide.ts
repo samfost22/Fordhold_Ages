@@ -1,10 +1,13 @@
+import { TECHS } from '../sim/data';
 import type { Sim } from '../sim/sim';
-import type { BuildingType, PlayerId, ResourceKind, World } from '../sim/types';
+import { RESOURCES, type BuildingType, type PlayerId, type ResourceKind, type TechId, type World } from '../sim/types';
 import { buildings, centerX, centerY, units } from '../sim/world';
 
 type Text = string | ((w: World, me: PlayerId) => string);
 interface Step { title: string; text: Text; done(w: World, me: PlayerId): boolean }
 const working = (r: ResourceKind) => (w: World, me: PlayerId): boolean => [...units(w, me)].some(u => (u.order?.kind === 'gather' || u.order?.kind === 'return') && u.order.resource === r);
+/** Read from the table, so the guide never quotes an old price. */
+export const price = (t: TechId): string => RESOURCES.filter(r => TECHS[t].cost[r]).map(r => `${TECHS[t].cost[r]} ${r}`).join(' and ');
 const has = (t: BuildingType, complete = true) => (w: World, me: PlayerId): boolean => [...buildings(w, me)].some(b => b.type === t && (b.complete || !complete));
 /** Where the enemy Forum lies on the minimap, which shows the map turned by 45 degrees. */
 function enemySide(w: World, me: PlayerId): string {
@@ -22,12 +25,12 @@ const STEPS: readonly Step[] = [
   { title: 'Fence your base', text: 'Select a villager, press C and drag a line across the open side. Then press V and click a piece to make a gate. 2 wood per piece.', done: has('wall') },
   { title: 'Mine gold', text: 'Right-click the rocks with yellow veins. Slingers and riders cost gold.', done: working('gold') },
   { title: 'Raise an army', text: 'Click the Castra. Press Y and switch on the soldiers you want. Every Castra follows. Have 5 before the first raid.', done: (w, me) => [...units(w, me)].filter(u => u.type !== 'villager').length >= 5 },
-  { title: 'Enter the Kingdom era', text: 'Click the Forum and choose Kingdom, 200 food and 100 wood. Your whole town upgrades, and Light Riders and Watchtowers unlock.', done: (w, me) => w.players[me].level >= 2 },
+  { title: 'Enter the Kingdom era', text: `Click the Forum and choose Kingdom, ${price('era2')}. Your whole town upgrades, and Light Riders and Watchtowers unlock.`, done: (w, me) => w.players[me].level >= 2 },
   { title: 'Fortify', text: 'Select a villager. B places a Watchtower. The Forum can turn every fence to stone.', done: has('tower') },
   { title: 'Lay a road', text: 'Select a villager, press Z and drag from your Forum toward the enemy. Everyone walks 40% faster on it. Needs the Kingdom era, 1 wood and 1 stone per piece.', done: (w, me) => w.roads.includes(me + 1) },
   { title: 'Feed your army', text: 'Far from home, each soldier eats 1 food every 15 seconds. Near a road that starts at your Forum, or near a Granary or Castra, they eat nothing. Click a soldier to see the land you can feed.', done: (w, me) => [...units(w, me)].filter(u => u.type !== 'villager').length >= 8 && w.roads.filter(r => r === me + 1).length >= 8 },
   { title: 'Upgrade your sites', text: 'Click a Granary, Lumber Camp, Mining Camp or Castra to research its upgrades.', done: (w, me) => w.players[me].techs.length >= 4 },
-  { title: 'Enter the Early Republic', text: 'Costs 400 food and 150 gold. It unlocks the three battle lines, Rams and the best gear.', done: (w, me) => w.players[me].level >= w.maxEra },
+  { title: 'Enter the Early Republic', text: `Costs ${price('era3')}. It unlocks the three battle lines, Rams and the best gear.`, done: (w, me) => w.players[me].level >= w.maxEra },
   { title: 'Raise the shield wall', text: 'Select Hastati, Principes or Triarii and press X. Missiles from the front do 30% of their damage, but from behind 150%, and they walk at half speed. Press X again to lower shields.', done: (w, me) => [...units(w, me)].some(u => u.shield) },
   { title: 'Raze the enemy Forum', text: (w, me) => `It stands toward the ${enemySide(w, me)} of the minimap. Press F, then click there to march and fight on the way. Bring Rams for walls and towers, and keep out of the trees, where hill fighters hit harder.`, done: () => false },
 ];

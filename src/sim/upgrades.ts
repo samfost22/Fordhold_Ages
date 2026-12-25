@@ -57,7 +57,7 @@ export function gatherTicks(w: World, p: PlayerId, r: ResourceKind, base: number
   return Math.floor((base * [100, 80, 66][n]! * (100 - 5 * eraStep(w, p))) / 10000);
 }
 /** People who carry gear. Rams do not benefit from it. */
-const isSoldier = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'ram';
+export const isSoldier = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'ram';
 export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): number => Math.floor((UNITS[u.type].hp * (100 + 8 * eraStep(w, u.owner))) / 100);
 const fed = (u: Unit, n: number): number => (u.hungry ? Math.max(1, Math.floor((n * HUNGRY_PERCENT) / 100)) : n);
 export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {

@@ -3,7 +3,7 @@ import { emptyWorld, type WorldOptions } from './mapgen';
 import { ONE, Terrain, Vis, type Block, type PlayerId, type UnitType, type World } from './types';
 import { startInEra } from './upgrades';
 import { addNode, addUnit, blockedAt, inMap, removeEntity } from './world';
-import { placeOf, slotOf } from './systems/blocks';
+import { GAP, placeOf, slotOf } from './systems/blocks';
 
 /** A strip of ground from one tile to another, `wide` tiles across. Later strips go over earlier ones. */
 export interface Strip { kind: 'water' | 'ford' | 'grass' | 'trees'; from: [number, number]; to: [number, number]; wide: number }
@@ -12,6 +12,7 @@ export interface BlockDef {
   /** Figures of each kind, front rank first. One figure is 100 men, or 5 elephants. */ ranks: [UnitType, number][];
   /** Tile where the middle of the front rank stands, the way it faces (an index into HEADINGS) and how many figures stand side by side. */
   at: [number, number]; heading: number; files: number;
+  /** Room for each in 1/1024 tiles, 512 if left out. Horses, elephants and skirmishers need more. */ gap?: number;
 }
 /** What the rules need to know about a battle. It is part of SimConfig, so replays and saves carry it. */
 export interface Battlefield {
@@ -23,7 +24,7 @@ export function worldFromBattle(f: Battlefield, o: WorldOptions): World {
   const w = emptyWorld({ ...o, prepSeconds: 0, startEra: 3, maxEra: 3 }, Math.imul(o.seed + 1, 2654435761) | 0);
   for (const s of f.ground) paint(w, s);
   for (const p of [0, 1] as const) { startInEra(w, p, 3); w.players[p].vis.fill(Vis.Visible); w.players[p].supply.fill(1); }
-  const blocks: Block[] = f.blocks.map(b => ({ owner: b.owner, name: b.name, lines: b.ranks.map(r => r[0]), files: b.files, start: b.ranks.reduce((n, r) => n + r[1], 0), x: b.at[0] * ONE + ONE / 2, y: b.at[1] * ONE + ONE / 2, heading: b.heading, mode: 'hold', goal: null, target: null, path: [] }));
+  const blocks: Block[] = f.blocks.map(b => ({ owner: b.owner, name: b.name, lines: b.ranks.map(r => r[0]), files: b.files, start: b.ranks.reduce((n, r) => n + r[1], 0), x: b.at[0] * ONE + ONE / 2, y: b.at[1] * ONE + ONE / 2, heading: b.heading, gap: b.gap ?? GAP, mode: 'hold', goal: null, target: null, path: [] }));
   w.battle = { id: f.id, blocks, breaks: [...f.breaks], start: [0, 0] };
   f.blocks.forEach((d, i) => {
     const b = blocks[i]!; let slot = 0;

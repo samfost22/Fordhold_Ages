@@ -11,13 +11,13 @@ import { HX, HY, iso, type Camera, type Pt } from './camera';
 import { drawDebugWorld } from './debug';
 import { Fog } from './fog';
 import { Pen, type Ctx } from './pen';
-import { drawUnit } from './people';
+import { drawUnit, GIRTH } from './people';
 import { Poses } from './poses';
 import { drawRoads, drawSupply } from './roads';
 import { buildingSprite, nodeSprite, TEAMS, type Sprite } from './sprites';
 import { paintGround, type Ground } from './terrain';
 
-const BIG = new Set<UnitType>(['ram', 'rider']);
+const BIG = new Set(Object.keys(GIRTH) as UnitType[]);
 interface Effect { kind: 'fall' | 'rubble' | 'order'; x: number; y: number; size: number; color: string; age: number; life: number }
 
 /** Draws the world. It reads simulation state and never writes to it. */
@@ -79,7 +79,7 @@ export class Renderer {
     this.effects = this.effects.filter(f => f.age < f.life);
     for (const s of w.projectiles) {
       const arc = s.look === 'javelin' ? 20 : 12, k = Math.min(1, (s.age + this.loop.alpha) / s.life), at = (k: number): Pt => iso((s.x + (s.tx - s.x) * k) / ONE, (s.y + (s.ty - s.y) * k) / ONE, 18 + Math.sin(k * Math.PI) * arc);
-      if (s.look === 'stone') { const [x, y] = at(k); p.dot(x, y, 2.4, '#d8d2c4'); } else { const tail = Math.max(0, k - 0.16); p.line([at(tail), at(k)], '#7b5a3c', 2.2); p.line([at(tail + (k - tail) * 0.7), at(k)], '#f4f7fa', 2.6); }
+      if (s.look === 'arrow') p.line([at(Math.max(0, k - 0.09)), at(k)], '#efe6d2', 1.7); else if (s.look === 'stone') { const [x, y] = at(k); p.dot(x, y, 2.4, '#d8d2c4'); } else { const tail = Math.max(0, k - 0.16); p.line([at(tail), at(k)], '#7b5a3c', 2.2); p.line([at(tail + (k - tail) * 0.7), at(k)], '#f4f7fa', 2.6); }
     }
 
     if (!c.debug && c.mode !== 'edit' && !w.battle) { g.save(); g.transform(HX, HY, -HX, HY, 0, 0); g.drawImage(this.fog.canvas, 0, 0); g.restore(); g.lineWidth = 5; p.poly([iso(0, 0), iso(N, 0), iso(N, N), iso(0, N)], null, '#161b2d'); }
@@ -120,7 +120,7 @@ export class Renderer {
   /** Battles: a ring under everyone in a chosen block, as one stroke because it can be hundreds. */
   private feet(drawn: readonly [number, Entity][]): void {
     const g = this.g, c = this.client; if (!c.blocks.length) return; const on = new Set(c.blocks); g.beginPath();
-    for (const [, e] of drawn) if (e.kind === 'unit' && e.block !== undefined && on.has(e.block)) { const [x, y] = iso(...this.position(e)), r = BIG.has(e.type) ? 20 : 11; g.moveTo(x + r, y); g.ellipse(x, y, r, r * 0.55, 0, 0, 7); }
+    for (const [, e] of drawn) if (e.kind === 'unit' && e.block !== undefined && on.has(e.block)) { const [x, y] = iso(...this.position(e)), r = (GIRTH[e.type] ?? 8) + 3; g.moveTo(x + r, y); g.ellipse(x, y, r, r * 0.55, 0, 0, 7); }
     g.strokeStyle = '#ffffff'; g.lineWidth = 1.8; g.stroke();
   }
   /** Battles: a standard over every block with its number and what is left of it, where it is going, and the way it will face. */

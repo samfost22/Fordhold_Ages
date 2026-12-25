@@ -1,7 +1,7 @@
 import type { Camera } from '../render/camera';
 import { icon } from '../render/icons';
 import type { Renderer } from '../render/renderer';
-import { BUILDINGS, NODES, SIDE_OF, unitFor, UNITS } from '../sim/data';
+import { BUILDINGS, NODES, SIDE_OF, TOWNSPEOPLE, unitFor, UNITS } from '../sim/data';
 import { canPave, DEFAULT_RULES, exportScenario, fits, MAX_UNITS, problems, type Scenario, type ScenarioRules } from '../sim/scenario';
 import { Sim } from '../sim/sim';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type UnitType, type World } from '../sim/types';
@@ -17,7 +17,7 @@ const GROUPS: [string, [Tool, string][]][] = [
   ['Map', [['pan', 'Move map'], ['erase', 'Erase'], ['grass', 'Grass'], ['water', 'Water'], ['ford', 'Ford'], ['road', 'Road']]],
   ['Resources', [['tree', 'Trees'], ['berries', 'Berries'], ['goldVein', 'Gold'], ['stoneOutcrop', 'Stone']]],
   ['Buildings', (['townCenter', 'house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower'] as const).map(t => [t, BUILDINGS[t].name])],
-  ['People', (Object.keys(UNITS) as UnitType[]).map(t => [t, UNITS[t].name])],
+  ['People', TOWNSPEOPLE.map(t => [t, UNITS[t].name])],
 ];
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const isBuilding = (t: Tool): t is Exclude<BuildingType, 'road'> => t in BUILDINGS && t !== 'road', isUnit = (t: Tool): t is UnitType => t in UNITS, isNode = (t: Tool): t is NodeType => t in NODES;

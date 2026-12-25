@@ -23,7 +23,7 @@ export function queueTicks(w: World, p: PlayerId, t: UnitType | TechId): number 
 /** Work it takes to finish a building. */
 export const buildTicks = (w: World, p: PlayerId, t: BuildingType): number => (hasBoon(w, p, 'builders') ? Math.floor((BUILDINGS[t].buildTicks * 100) / 125) : BUILDINGS[t].buildTicks);
 /** Units a side has at all, whatever its era. */
-export const knows = (w: World, p: PlayerId, t: UnitType): boolean => UNITS[t].side === undefined || UNITS[t].side === w.players[p].side;
+export const knows = (w: World, p: PlayerId, t: UnitType): boolean => !UNITS[t].battle && (UNITS[t].side === undefined || UNITS[t].side === w.players[p].side);
 export const canTrain = (w: World, p: PlayerId, t: UnitType): boolean => knows(w, p, t) && w.players[p].level >= UNITS[t].level;
 
 export function maxHp(w: World, b: { type: BuildingType; owner: PlayerId }): number {
@@ -99,7 +99,7 @@ export function missileDamage(w: World, t: Unit | Building, amount: number, x: n
   return side === 0 ? amount : Math.floor((amount * (side > 0 ? SHIELD_WALL.front : SHIELD_WALL.behind)) / 100);
 }
 export const buildingDamage = (w: World, b: Building): number => BUILDINGS[b.type].attack + (b.type === 'tower' ? (hasTech(w, b.owner, 'strongTowers') ? 5 : 0) + 2 * Math.max(0, eraStep(w, b.owner) - 1) : b.type === 'townCenter' ? 2 * eraStep(w, b.owner) : 0);
-export const projectileLook = (from: UnitType | BuildingType): Projectile['look'] => (from === 'slinger' ? 'stone' : 'javelin');
+export const projectileLook = (from: UnitType | BuildingType): Projectile['look'] => (from === 'slinger' ? 'stone' : from === 'archer' ? 'arrow' : 'javelin');
 
 /** Next research offered at a building type: not owned or remembered, predecessor owned, inside the match's era limit, and lessons only to those who won them. */
 export const techsAt = (w: World, p: PlayerId, type: BuildingType): TechId[] => (Object.keys(TECHS) as TechId[]).filter(t => TECHS[t].at === type && !hasTech(w, p, t) && !w.players[p].known.includes(t) && (!TECHS[t].lesson || w.players[p].lessons.includes(t)) && TECHS[t].level <= w.maxEra && eraOf(t) <= w.maxEra && (TECHS[t].needs === null || hasTech(w, p, TECHS[t].needs)));

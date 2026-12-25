@@ -1,4 +1,4 @@
-import { BUILDINGS, ERAS, FARM, MEAL_TICKS, NODES, TECHS, UNITS } from '../sim/data';
+import { BUILDINGS, ERAS, FARM, MEAL_TICKS, NODES, TECHS, TOWNSPEOPLE, UNITS } from '../sim/data';
 import { RESOURCES, TICK_RATE, type BuildingType, type Cost, type ResourceKind, type UnitType } from '../sim/types';
 import { buildCost, buildingDamage, canTrain, buildTicks, isTech, knows, maxHp, maxUnitHp, queueCost, queueTicks, techsAt, tierOf, unitArmor, unitDamage } from '../sim/upgrades';
 import { inSupply } from '../sim/systems/supply';
@@ -45,7 +45,7 @@ export class Hud {
   /** One switch per unit for the whole town, so nothing has to be set building by building. */
   private drawAuto(): void {
     const w = this.loop.sim.world, me = this.c.me, a = w.players[me].auto, n = a.units.length; el('autobtn').textContent = n ? `Auto-train ${n}` : 'Auto-train'; el('autobtn').classList.toggle('act', n > 0); if (el('auto').hidden) return;
-    const own = [...units(w, me)], list = (Object.keys(UNITS) as UnitType[]).filter(t => canTrain(w, me, t)), sites = [...buildings(w, me)].filter(b => b.complete && b.type === 'barracks').length, sig = JSON.stringify([a, w.players[me].level, list.map(t => own.filter(u => u.type === t).length), sites]);
+    const own = [...units(w, me)], list = TOWNSPEOPLE.filter(t => canTrain(w, me, t)), sites = [...buildings(w, me)].filter(b => b.complete && b.type === 'barracks').length, sig = JSON.stringify([a, w.players[me].level, list.map(t => own.filter(u => u.type === t).length), sites]);
     if (sig === this.autoSig) return; this.autoSig = sig; const box = el('auto'), focus = (document.activeElement as HTMLElement | null)?.dataset['k'];
     const sw = (k: string, label: string, note: string, on: boolean, t?: UnitType): string => `<button data-k="${k}" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}"${t ? ` data-t="${t}"` : ''}><span><b>${label}</b><small>${note}</small></span><i></i></button>`;
     box.innerHTML = `<div class="hd"><h2>Auto-train</h2><button data-k="close" aria-label="Close">Close</button></div>` + list.map(t => sw(t, UNITS[t].name, t === 'villager' ? `${own.filter(u => u.type === t).length} of ${a.villagers}` : `You have ${own.filter(u => u.type === t).length}`, a.units.includes(t), t)).join('') + `<div class="st"><span>Stop at ${a.villagers} villagers</span><button data-k="less" aria-label="5 fewer villagers">−5</button><button data-k="more" aria-label="5 more villagers">+5</button></div>` + sw('save', 'Save for the next era', 'Soldiers wait until you can still afford it', a.saving) + `<p>${sites ? `Every Castra follows this, new ones too. Turn on several soldiers for an even mix.` : 'Soldiers need a Castra first.'}</p>${n ? '<button data-k="off" class="big">Turn all off</button>' : ''}`;

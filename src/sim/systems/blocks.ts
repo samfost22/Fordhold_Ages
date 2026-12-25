@@ -8,7 +8,7 @@ import { blockedAt, inTruce, pathGrid, tileOf, units } from '../world';
 import { travel, turn } from './movement';
 import { setOrder } from './orders';
 
-/** Distance between neighbors in a block. Just more than the distance at which people push each other. */
+/** Usual distance between neighbors in a block. Just more than the distance at which people push each other. */
 export const GAP = ONE / 2;
 /** Forward and sideways for a heading, 1024 long. */
 function axes(heading: number): [fx: number, fy: number, sx: number, sy: number] { const [hx, hy] = HEADINGS[heading]!, k = hx && hy ? 724 : 1024; return [hx * k, hy * k, -hy * k, hx * k]; }
@@ -16,7 +16,7 @@ function axes(heading: number): [fx: number, fy: number, sx: number, sy: number]
 export function placeOf(b: Block, n: number, count: number): number { const rank = Math.floor(n / b.files), rest = count - rank * b.files; return n + (rest < b.files ? (b.files - rest) >> 1 : 0); }
 /** Where a place in a block is on the field. */
 export function slotOf(w: World, b: Block, slot: number): [number, number] {
-  const rank = Math.floor(slot / b.files), file = slot % b.files, [fx, fy, sx, sy] = axes(b.heading), side = Math.trunc(((2 * file - b.files + 1) * GAP) / 2), back = rank * GAP;
+  const rank = Math.floor(slot / b.files), file = slot % b.files, [fx, fy, sx, sy] = axes(b.heading), side = Math.trunc(((2 * file - b.files + 1) * b.gap) / 2), back = rank * b.gap;
   let x = b.x + Math.trunc((sx * side - fx * back) / 1024), y = b.y + Math.trunc((sy * side - fy * back) / 1024);
   // In the water or off the map: closer to the middle of the front, where the way is clear.
   for (let i = 0; i < 12 && blockedAt(w, tileOf(x), tileOf(y)); i++) { x = b.x + Math.trunc(((x - b.x) * 3) / 4); y = b.y + Math.trunc(((y - b.y) * 3) / 4); }
@@ -40,7 +40,7 @@ function closeRanks(b: Block, us: readonly Unit[]): void {
 /** Turns a block, keeping the middle of its people where it is. */
 function wheel(b: Block, us: readonly Unit[], heading: number): void {
   if (heading === b.heading) return;
-  const [mx, my] = middleOf(us), deep = Math.floor(((Math.ceil(us.length / b.files) - 1) * GAP) / 2); b.heading = heading; const [fx, fy] = axes(heading);
+  const [mx, my] = middleOf(us), deep = Math.floor(((Math.ceil(us.length / b.files) - 1) * b.gap) / 2); b.heading = heading; const [fx, fy] = axes(heading);
   b.x = mx + Math.trunc((fx * deep) / 1024); b.y = my + Math.trunc((fy * deep) / 1024);
 }
 const inside = (v: number): number => Math.max(ONE / 2, Math.min(N * ONE - ONE / 2, v));
@@ -53,7 +53,7 @@ export function march(w: World, b: Block, us: readonly Unit[], x: number, y: num
 export function halt(b: Block, us: readonly Unit[]): void {
   b.goal = null; b.target = null; b.path = []; b.mode = 'hold'; if (!us.length) return;
   // Stay where the people are, not where the front should have been by now.
-  let x = 0, y = 0; const [fx, fy] = axes(b.heading); for (const u of us) { const back = Math.floor(u.slot! / b.files) * GAP; x += u.x + Math.trunc((fx * back) / 1024); y += u.y + Math.trunc((fy * back) / 1024); }
+  let x = 0, y = 0; const [fx, fy] = axes(b.heading); for (const u of us) { const back = Math.floor(u.slot! / b.files) * b.gap; x += u.x + Math.trunc((fx * back) / 1024); y += u.y + Math.trunc((fy * back) / 1024); }
   b.x = inside(Math.floor(x / us.length)); b.y = inside(Math.floor(y / us.length));
 }
 export const directionTo = (b: { x: number; y: number }, x: number, y: number): number => headingOf(x - b.x, y - b.y);

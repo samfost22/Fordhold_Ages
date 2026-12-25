@@ -7,7 +7,8 @@ export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export type Cost = Partial<Record<ResourceKind, number>>;
 
-export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram';
+export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
+  /* Only in famous battles. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
@@ -74,7 +75,7 @@ export type Entity = Unit | Building | ResourceNode;
 /** size 0: stand on the tile. size > 0: stand next to that square footprint. */
 export interface PathGoal { x: number; y: number; size: number }
 
-export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'javelin' | 'stone'; age: number; life: number; tx: number; ty: number }
+export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'javelin' | 'stone' | 'arrow'; age: number; life: number; tx: number; ty: number }
 
 export interface Player {
   side: SideId;
@@ -117,7 +118,7 @@ export type BlockMode = 'hold' | 'attack' | 'withdraw';
 export interface Block {
   owner: PlayerId; name: string;
   /** Kinds of soldiers from front to back, how many stand side by side, and how many there were at first. */
-  lines: UnitType[]; files: number; start: number;
+  lines: UnitType[]; files: number; start: number; /** Room for each, in units. */ gap: number;
   x: number; y: number; heading: number; mode: BlockMode;
   goal: { x: number; y: number } | null;
   /** Block to go after, or null. */ target: number | null;

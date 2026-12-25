@@ -1,5 +1,5 @@
-import { BUILDINGS, UNITS } from '../data';
-import { len } from '../math';
+import { BATTLE, BUILDINGS, UNITS } from '../data';
+import { len, randInt } from '../math';
 import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
@@ -38,7 +38,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (!t || t.kind === 'node' || inTruce(w) || (u.type === 'ram' && t.kind === 'unit')) { u.think = 0; return setOrder(u, o.resume); }
   if (--u.think <= 0) {
     u.think = 10; u.goal = null;
-    if (o.resume?.kind === 'rank' && strayed(w, u, distanceTo(u.x, u.y, t) <= (range || MELEE))) return setOrder(u, o.resume);
+    if (o.resume?.kind === 'rank' && strayed(w, u, distanceTo(u.x, u.y, t) <= (range || (d.pike ?? MELEE)))) return setOrder(u, o.resume);
     // While marching, soldiers hitting a building turn on defenders who show up.
     if (o.resume?.kind === 'move' && o.resume.aggressive && t.kind === 'building') { const e = acquire(w, u, d.sight - 1, false); if (e) return setOrder(u, { ...o, kind: 'attack', target: e.id }); }
     // Everyone else ordered onto a building deals with the people around it, then carries on.
@@ -48,13 +48,13 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     // A guard that chased too far goes home.
     if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
-  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : MELEE))) {
+  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : d.pike ?? MELEE))) {
     u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
     if (u.cooldown > 0) return;
     u.cooldown = unitReload(w, u);
-    const dmg = strike(w, u, t);
+    const usual = strike(w, u, t), dmg = w.battle ? Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1))) / 100)) : usual;
     if (range) launch(w, u, t, dmg);
-    else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); }
+    else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); if (d.sweep && t.kind === 'unit') sweep(w, u, t, Math.floor((dmg * d.sweep) / 100)); }
     return;
   }
   if (u.volley === 0 && t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE) {
@@ -69,6 +69,8 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (wall && wall.id !== t.id && (t.kind === 'building' || distanceTo(u.x, u.y, wall) < 2.5 * ONE)) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
   else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) { setOrder(u, o.resume); u.think = 60; } // Out of reach for good, so march on a while before looking again.
 }
+/** An elephant does not pick one man out of a crowd. */
+function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
 /** The nearest enemy close by who can be shot at or reached in a few steps. Someone behind a wall does not count, or soldiers would keep switching between the two. */
 function beside(w: World, u: Unit, range: number): Unit | null {
   let best: Unit | null = null, bd = ENGAGE * ONE + 1, near: Set<number> | null = null;

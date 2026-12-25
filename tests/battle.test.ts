@@ -102,6 +102,6 @@ describe('famous battles', () => {
   });
   it('every part of a block that a later tick reads is in the hash', () => {
     const s = fight(), w = s.world, h = s.hash(), b = w.battle!.blocks[0]!, u = musters(w)[0]![0]!;
-    for (const [o, k, v] of [[b, 'x', 1], [b, 'y', 1], [b, 'heading', 3], [b, 'mode', 'attack'], [b, 'goal', { x: 1, y: 2 }], [b, 'target', 2], [b, 'path', [5]], [b, 'files', 4], [u, 'slot', 40], [u, 'block', 1], [w.battle!, 'breaks', [1, 2]], [w.battle!, 'start', [1, 2]]] as unknown as [Record<string, unknown>, string, unknown][]) { const old = o[k]; o[k] = v; expect(s.hash(), k).not.toBe(h); o[k] = old; expect(s.hash()).toBe(h); }
+    for (const [o, k, v] of [[b, 'x', 1], [b, 'y', 1], [b, 'heading', 3], [b, 'mode', 'attack'], [b, 'goal', { x: 1, y: 2 }], [b, 'target', 2], [b, 'path', [5]], [b, 'files', 4], [b, 'gap', 600], [u, 'slot', 40], [u, 'block', 1], [w.battle!, 'breaks', [1, 2]], [w.battle!, 'start', [1, 2]]] as unknown as [Record<string, unknown>, string, unknown][]) { const old = o[k]; o[k] = v; expect(s.hash(), k).not.toBe(h); o[k] = old; expect(s.hash()).toBe(h); }
   });
 });

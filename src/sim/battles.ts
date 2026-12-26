@@ -27,7 +27,7 @@ const SENTINUM: FamousBattle = {
   intro: 'Samnites and Gauls have joined forces to stop Rome. Whoever wins here will lead Italy.',
   story: 'Fabius on the right held back and let the Samnites tire. On the left Decius attacked at once, until Gallic chariots scattered his horsemen. He gave his life in a sacred vow to save the day. Then Fabius sent riders around the enemy, and both armies broke.',
   numbers: ['Livy names four legions, 1,000 Campanian horsemen, and allies who outnumbered the citizens. The total of 40,000 is a modern estimate.', 'Livy counts 25,000 dead, 8,000 captured and 5,000 who got away: 38,000. He himself does not believe the 1,000,000 that others reported.'],
-  odds: [15, 25],
+  odds: [12, 28],
   assumed: 'How the armies split into units is our assumption. Livy gives no numbers for that.',
   losses: ['8,700 dead: 7,000 under Decius, 1,700 under Fabius', '25,000 dead, 8,000 captured'],
   sources: [{ name: 'Livy 10.26 to 10.30', url: 'https://www.perseus.tufts.edu/hopper/text?doc=Liv.+10.27' }, { name: 'Overview', url: 'https://en.wikipedia.org/wiki/Battle_of_Sentinum' }],

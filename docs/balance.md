@@ -67,13 +67,13 @@ Kept from the report before:
 
 | Battle, both at Even | Games | Rome won | Enemy won | Really won by | Median length | Shortest and longest | Average losses, Rome and enemy |
 |---|---|---|---|---|---|---|---|
-| Sentinum | 40 | 15 | 25 | Rome | 8.1 min | 6.8 and 9.3 | 48% and 43% |
-| Heraclea | 40 | 0 | 40 | Pyrrhus | 6.1 min | 4.9 and 7.8 | 50% and 27% |
-| Cannae | 40 | 40 | 0 | Hannibal | 6.4 min | 5.0 and 7.4 | 13% and 50% |
-| Zama | 40 | 0 | 40 | Rome | 7.4 min | 6.2 and 8.4 | 50% and 19% |
+| Sentinum | 40 | 12 | 28 | Rome | 8.1 min | 6.2 and 9.0 | 48% and 44% |
+| Heraclea | 40 | 0 | 40 | Pyrrhus | 6.0 min | 4.8 and 7.8 | 50% and 26% |
+| Cannae | 40 | 40 | 0 | Hannibal | 6.2 min | 4.9 and 7.1 | 12% and 50% |
+| Zama | 40 | 0 | 40 | Rome | 7.3 min | 6.2 and 8.8 | 50% and 19% |
 
-- **Only Sentinum is open.** In the other three the same side won all 40 games. The battle page says so before you choose a side.
-- **Better leading did not turn them.** The weaker side also lost all 10 games each with a Ruthless general against a Gentle one, and 19 of 19 with other opening plans (Heraclea and Zama).
+- **Only Sentinum can go either way**, with Rome the harder side. In the other three the same side won all 40 games. The battle page says so before you choose a side.
+- **Better leading did not turn them.** The weaker side also lost all 10 games each with a Ruthless general against a Gentle one, and all 24 games with other opening plans that were tried at Heraclea and Zama shortly before the final version.
 - **Whether a person can win from the weaker side has not been measured.** The computer does not find the way.
 - The reasons are assumptions of ours, not facts: how strong each kind of soldier is, and that elephants and hired troops never panic.
 
@@ -89,4 +89,4 @@ Two identical armies of 204 figures on open ground, sides swapped every game.
 A test checks on every run that Ruthless beats Gentle in at least 5 of 6 such games.
 
 ## Speed
-Cannae has 1,360 figures and 50 ms are available for a step of the rules. In three games played alone the slowest step took 13 to 17 ms. In the 240 games above, three at a time on one machine, the slowest took 52 ms once.
+Cannae has 1,360 figures and 50 ms are available for a step of the rules. In three games played alone the slowest step took 13 to 17 ms. In the 240 games above, three at a time on one machine, the slowest took 46 ms.

@@ -10,28 +10,43 @@ The computer played both sides with seeded games. This shows whether the two sid
 ## Results
 | Province | Games | Rome won | Undecided | Median length | Shortest and longest | Inside 15 to 25 minutes |
 |---|---|---|---|---|---|---|
-| Latium, first | 42 | 17 (40%) | 0 | 20.1 min | 11.7 and 37.4 | 22 |
-| Etruria, second | 42 | 18 (43%) | 0 | 14.9 min | 8.0 and 45.7 | 13 |
-| Samnium, second | 42 | 19 (45%) | 0 | 16.3 min | 8.3 and 33.6 | 18 |
-| Etruria, third | 42 | 25 (60%) | 0 | 18.1 min | 8.2 and 34.7 | 20 |
-| Samnium, third | 42 | 22 (52%) | 0 | 16.7 min | 7.7 and 41.6 | 25 |
+| Latium, first | 84 | 47 (56%) | 0 | 18.6 min | 11.5 and 37.1 | 59 |
+| Etruria, second | 84 | 52 (62%) | 0 | 16.8 min | 7.9 and 47.0 | 38 |
+| Samnium, second | 84 | 53 (63%) | 0 | 15.0 min | 8.1 and 48.1 | 32 |
+| Etruria, third | 84 | 53 (63%) | 0 | 17.4 min | 8.8 and 41.0 | 46 |
+| Samnium, third | 84 | 47 (56%) | 0 | 16.6 min | 7.5 and 37.0 | 37 |
 
-None of the 210 games was undecided and no side wins more than 65%. Four of the five medians are inside the 15 to 25 minute target, and Etruria as second province sits just below it. Single games vary far more than the target: 98 of 210 were inside it, 76 were shorter and 36 longer.
+None of the 420 games was undecided, no side wins more than 65%, and all five medians are inside the 15 to 25 minute target. Single games vary more than the target: 212 of 420 were inside it, 145 were shorter and 63 longer.
+
+With 84 games, a win rate can be off by about 10 points either way.
+
+## When the eras arrive
+Median minute in which Rome reaches the Early Republic. Latium starts in the Village era, the later provinces in the Kingdom.
+
+| Latium | Etruria, second | Samnium, second | Etruria, third | Samnium, third |
+|---|---|---|---|---|
+| 11.0 | 5.8 | 5.5 | 5.6 | 5.3 |
 
 ## Arriving weak
-What Rome brings from Latium matters a lot. These are second provinces, 12 games each. The numbers are games won by Rome.
+These are second provinces, 24 games each. The numbers are games won by Rome.
 
 | Rome brings | Etruria, rival Even | Samnium, rival Even | Etruria, rival Gentle | Samnium, rival Gentle |
 |---|---|---|---|---|
-| All research, no soldiers | 5 | 6 | 12 | 12 |
-| 4 pieces of research, 4 soldiers | 1 | 1 | 12 | 12 |
-| Nothing | 0 | 1 | 12 | 12 |
+| All research, no soldiers | 8 | 15 | 24 | 24 |
+| 4 pieces of research, 4 soldiers | 4 | 6 | 24 | 24 |
+| Nothing | 0 | 0 | 23 | 18 |
 
 In the Gentle columns only the rival is on Gentle, as in a real match. So a player who barely won Latium will struggle at Even, but can go on by choosing Gentle. The defeat screen says so.
 
 ## What these games changed
-- **The rival's call-up matches your army.** It used to be 10 extra fighters for each province you hold, even against an army without soldiers.
+- **The rival's call-up no longer depends on your soldiers.** It is 8 fighters when you hold one province and 20 from the second on. It used to match the soldiers you brought, and then, with Etruria as third province, Rome won 28 of 28 games without soldiers but only 18 of 28 with ten. Leaving the army at home was the best plan.
+- **Eras take longer.** The Early Republic used to come after 6 of about 16 minutes in Latium, so the Kingdom hardly mattered.
+- **A computer town that cannot recover makes a last attack.** One game sat still for 45 minutes because 3 rams on each side waited for soldiers who could never be trained.
+- **The computer's army grows after 8 raids that decided nothing.** One game never ended because a rich town kept sending the same small army.
+- **Etruria's rival starts with 8 villagers instead of 10**, because it now stops at 15 and the head start counted for more.
+- **Samnium's rival has 1 more Watchtower**, because its games were a little short.
+
+Kept from the report before:
 - **Soldiers reach buildings from a corner.** 60 of 576 melee soldiers stopped at a corner, never hit and then stood idle.
-- **A side that has lost everyone and cannot pay for anyone new is defeated.** One game sat still for 50 minutes without this rule.
-- **A nearly beaten rival gathers food first.** One game sat still because the last villager only cut wood.
-- **Samnium has 1 more Watchtower on each side**, because its games were a little short.
+- **A side that has lost everyone and cannot pay for anyone new is defeated.**
+- **A nearly beaten rival gathers food first**, instead of cutting wood with its last villager.

@@ -19,7 +19,7 @@ const won = (...ids: string[]): Progress => ({ ...fresh(), won: ids });
 describe('provinces', () => {
   it('every province is a sound map in which Rome can reach the enemy, through a fence at most', () => {
     for (const p of ITALY) for (const held of [0, 2]) {
-      const sc = defended(p, held, 10), w = new Sim({ seed: 1, ai: [false, false], scenario: sc }).world, a = townCenter(w, 0), b = townCenter(w, 1);
+      const sc = defended(p, held), w = new Sim({ seed: 1, ai: [false, false], scenario: sc }).world, a = townCenter(w, 0), b = townCenter(w, 1);
       expect(scenarioProblems(sc)).toEqual([]); expect(parseScenario(JSON.parse(JSON.stringify(sc)))).toEqual(sc); expect(w.maxEra).toBe(3); expect([w.players[0].level, w.players[1].level]).toEqual(p.id === 'latium' ? [1, 1] : [2, 2]);
       const from = (a.ty + a.size) * N + a.tx + 1, goal = { x: b.tx, y: b.ty, size: b.size }; if (p.id === 'etruria') expect(findPath(pathGrid(w, 0), from, goal).reached).toBe(false);
       for (const e of [...w.entities.values()]) if (e.kind === 'building' && (e.type === 'wall' || e.type === 'gate')) w.occupancy[e.ty * N + e.tx] = 0; expect(findPath(pathGrid(w, 0), from, goal).reached).toBe(true);
@@ -37,10 +37,10 @@ describe('provinces', () => {
     const s = new Sim(configFor(later, 'beyond', 5, 1, bigger)!); run(s, 100); expect(s.world.players[0].boons).toEqual(['stores', 'builders', 'levy']); expect(units(s.world, 0).next().value).toBeDefined();
     expect(readProgress({ ...later, won: [...later.won, 'beyond'] })!.won).toEqual(['latium', 'etruria', 'samnium']);
   });
-  it('the rival calls up fighters to match the soldiers who march with you, more with every province you hold', () => {
-    expect([0, 1, 2, 9].map(h => callUp(h, 10))).toEqual([0, 10, 20, 20]); expect([0, 3, 10, 99].map(v => callUp(1, v))).toEqual([0, 3, 10, 10]); expect(callUp(2, 4)).toBe(8);
-    const army = (held: string[], soldiers: number): number => [...units(new Sim(configFor({ ...won(...held), veterans: Array<UnitType>(soldiers).fill('princeps') }, 'samnium', 1, 1)!).world, 1)].length, garrison = army(['latium'], 0);
-    expect(army(['latium'], 4) - garrison).toBe(4); expect(army(['latium'], 10) - garrison).toBe(10); expect(army(['latium', 'etruria'], 10) - garrison).toBe(20);
+  it('the rival calls up more fighters the more provinces you hold, however many soldiers you bring', () => {
+    expect([0, 1, 2, 9].map(callUp)).toEqual([0, 8, 20, 20]);
+    const rivals = (held: string[], soldiers: number): number => [...units(new Sim(configFor({ ...won(...held), veterans: Array<UnitType>(soldiers).fill('princeps') }, 'samnium', 1, 1)!).world, 1)].length, garrison = ITALY[2]!.map().units.filter(u => u[1] === 1).length;
+    for (const n of [0, 4, 10]) { expect(rivals(['latium'], n) - garrison).toBe(8); expect(rivals(['latium', 'etruria'], n) - garrison).toBe(20); }
   });
 });
 

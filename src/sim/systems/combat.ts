@@ -2,19 +2,19 @@ import { BUILDINGS, UNITS } from '../data';
 import { len } from '../math';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
-import { buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
-import { buildingDamage, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
+import { blockedAt, buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
+import { buildingDamage, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
 type Target = Unit | Building;
-/** Tiles within which soldiers leave a building they were told to attack. */
-const ENGAGE = 5;
 const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
 /** Melee reach to a building: anywhere on a touching tile, because that is where travel stops. Its far corner is the square root of 2 away, rounded up. */
 const MELEE_BUILDING = Math.ceil(ONE * 1.42);
 /** Javelins are thrown from here in, and take this long to replace. */
 const VOLLEY_RANGE = 4 * ONE, VOLLEY_TICKS = 25 * 20;
+/** Soldiers sent at a building turn on people this near, and let them go this far from the building. */
+const ENGAGE = 5, LEASH = 8 * ONE;
 
 export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean): Target | null {
   if (inTruce(w)) return null;
@@ -39,9 +39,10 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     u.think = 10; u.goal = null;
     // While marching, soldiers hitting a building turn on defenders who show up.
     if (o.resume?.kind === 'move' && o.resume.aggressive && t.kind === 'building') { const e = acquire(w, u, d.sight - 1, false); if (e) return setOrder(u, { ...o, kind: 'attack', target: e.id }); }
-    // Ordered onto a building, soldiers still deal with people beside it, then go back to the building.
-    if (t.kind === 'building' && u.type !== 'ram' && u.type !== 'villager') { const e = acquire(w, u, ENGAGE, false); if (e) return setOrder(u, { kind: 'attack', target: e.id, resume: o.resume?.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } }); }
-    if (t.kind === 'unit' && o.resume?.kind === 'attack') { const b = w.entities.get(o.resume.target); if (b?.kind === 'building' && distanceTo(u.x, u.y, b) > 8 * ONE) return setOrder(u, o.resume); }
+    // Everyone else ordered onto a building deals with the people around it, then carries on.
+    else if (t.kind === 'building' && isSoldier(u) && distanceTo(u.x, u.y, t) <= ENGAGE * ONE) { const e = beside(w, u, range); if (e) return setOrder(u, { kind: 'attack', target: e.id, resume: { kind: 'attack', target: t.id, resume: o.resume } }); }
+    const post = t.kind === 'unit' && o.resume?.kind === 'attack' ? w.entities.get(o.resume.target) : undefined;
+    if (post?.kind === 'building' && distanceTo(u.x, u.y, post) > LEASH) return setOrder(u, o.resume);
     // A guard that chased too far goes home.
     if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
@@ -65,6 +66,28 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   const wall = obstacle(w, u, goal);
   if (wall && wall.id !== t.id && (t.kind === 'building' || distanceTo(u.x, u.y, wall) < 2.5 * ONE)) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
   else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) { setOrder(u, o.resume); u.think = 60; } // Out of reach for good, so march on a while before looking again.
+}
+/** The nearest enemy close by who can be shot at or reached in a few steps. Someone behind a wall does not count, or soldiers would keep switching between the two. */
+function beside(w: World, u: Unit, range: number): Unit | null {
+  let best: Unit | null = null, bd = ENGAGE * ONE + 1, near: Set<number> | null = null;
+  for (const e of units(w)) if (e.owner !== u.owner) {
+    const d = len(e.x - u.x, e.y - u.y);
+    if (d < bd && (d <= range || (near ??= stepsFrom(w, u, ENGAGE + 2)).has(tileOf(e.y) * N + tileOf(e.x)))) { bd = d; best = e; }
+  }
+  return best;
+}
+/** Tiles this unit can walk to in so many steps, without cutting corners. */
+function stepsFrom(w: World, u: Unit, steps: number): Set<number> {
+  const free = (x: number, y: number): boolean => !blockedAt(w, x, y, u.owner), start = tileOf(u.y) * N + tileOf(u.x), seen = new Set([start]);
+  for (let i = 0, edge = [start]; i < steps && edge.length; i++) {
+    const next: number[] = [];
+    for (const t of edge) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = (t % N) + dx, y = Math.floor(t / N) + dy, to = y * N + x;
+      if (free(x, y) && !seen.has(to) && (!dx || !dy || (free(x - dx, y) && free(x, y - dy)))) { seen.add(to); next.push(to); }
+    }
+    edge = next;
+  }
+  return seen;
 }
 /** The first enemy building on the shortest way through their walls. The way up to it is open, so it can always be reached. */
 function obstacle(w: World, u: Unit, goal: PathGoal): Building | null {

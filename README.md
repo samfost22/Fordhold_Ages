@@ -28,7 +28,7 @@ What the history rests on, and where the game bends it, is in [docs/history.md](
 Codes from the seven-age version still load. Footmen become Spear Militia, bowmen become Slingers and lancers become Light Riders. Codes that contain cannons, gliders or striders are refused by name, because nothing in the new game stands in for them.
 
 ## Known limits
-- The enemy is scripted and knows the map layout. It gets no bonus income, but it calls up extra fighters to match the soldiers who march with you, 1 each for every province you hold. The map shows how many. It advances, researches and builds towers, but not walls.
+- The enemy is scripted and knows the map layout. It gets no bonus income, but it calls up 8 extra fighters once you hold a province and 20 once you hold two. The map shows how many. It advances, researches and builds towers, but not walls.
 - A match ends when a Forum falls, or when a side has lost all its people and cannot pay for anyone new. There are no other ways to win.
 - Touch controls are basic.
 - Balance has been measured by the computer playing both sides, not by people. The numbers are in [docs/balance.md](docs/balance.md).

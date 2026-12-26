@@ -1,6 +1,6 @@
 # Fordhold
 
-Original RTS about the growth of Rome. Only the Italy chapter is built. TypeScript, 2D canvas, no runtime dependencies.
+Original RTS about the growth of Rome. The Italy chapter and four famous battles are built. TypeScript, 2D canvas, no runtime dependencies.
 
 ## Layers (imports point downward only)
 - `src/main.ts` composition root
@@ -24,9 +24,17 @@ Original RTS about the growth of Rome. Only the Italy chapter is built. TypeScri
 
 ## Campaign
 - `sim/provinces.ts` lists the provinces as a graph. Any province next to land you hold can be attacked. A new chapter adds entries, a map and a region in `render/campaignMap.ts`. Functions in `client/campaign.ts` take the list as an argument, so tests can try a longer one.
-- `client/campaign.ts` holds the rules and the save, without any page code. Progress stores province ids. Rewards and lessons are derived from them, never stored. Treat a loaded save as stranger input: everything goes through `readProgress`.
+- `client/campaign.ts` holds the rules and the save, without any page code. Progress stores province ids. Rewards and lessons are derived from them, never stored. Treat a loaded save as stranger input: everything goes through `readProgress`, copies from a file or text too (`fromProgressCode`). Replaced progress is set aside, never deleted.
 - What Rome brings along is `SimConfig.campaign`, so replays and saved matches contain it. `sim/veterans.ts` places it in the world.
 - Player 0 is Rome and player 1 the rival, everywhere. `SIDES`, `SIDE_OF` and `UnitDef.side` decide who trains what.
+
+## Famous battles
+- `sim/battles.ts` holds the battles. Only `FamousBattle.field` (a `Battlefield`) reaches the sim, as `SimConfig.battle`, so replays and saves carry it. The rest is text for the page.
+- 1 figure is 100 men, or 5 elephants (`UnitDef.beasts`). `men()` must give the numbers on the card. Difficulty never changes them: it sets `NERVE` (losses the computer's army bears) and `REACTION`.
+- Soldiers belong to a `Block` in `World.battle`. `systems/blocks.ts` moves blocks and keeps ranks. A march fights only who stands in the way, a charge looks for the enemy. An army breaks at `breaks` percent losses.
+- `sim/battleAi.ts` follows each block's `plan`, then hunts the nearest enemy. It gives the same `Command`s as a person. What it remembers is `Battle.minds`.
+- Soldiers with `UnitDef.battle` exist only here. `TOWNSPEOPLE` lists the others, for scenarios and the campaign.
+- `client.me` is 1 when a person plays the enemy. It comes from `SimConfig.ai` (`sideOf`), never from a setting of its own.
 
 ## Eras and saves
 - `ERAS` names seven eras, `LAST_ERA` marks the last one with units, art and balance. `UnitDef.level` says when a unit appears, `World.maxEra` caps the climb.
@@ -42,5 +50,6 @@ Original RTS about the growth of Rome. Only the Italy chapter is built. TypeScri
 ## Adding things
 - Unit or building: extend the union in `sim/types.ts`, the table in `sim/data.ts`, and the painter in `render/sprites.ts`. The compiler flags what is missing.
 - Province: add to `ITALY` (or a later chapter's list) with a map, a `BoonId` and a lesson. Play 20 seeded AI games and compare with the others.
+- Famous battle: add to `BATTLES` with plans, numbers, real losses and sources, and the promised numbers to `tests/famous.test.ts`. Tune `skill` and `breaks`, never the numbers of men. The real winner should win 60 to 85% of 20 computer games, in 6 to 15 minutes.
 - Upgrade: add to `TechId` and `TECHS`, then apply its effect in `sim/upgrades.ts`. Systems never read techs directly.
 - Player action: add a `Command` variant and its case in `sim/commands.ts`. Validate ownership there.

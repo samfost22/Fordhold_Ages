@@ -31,11 +31,12 @@ export function drawBattleMap(canvas: HTMLCanvasElement, f: Battlefield, side: P
     p.poly([[-w / 2 + 2, 3], [w / 2 + 2, 3], [w / 2 + 2, h + 3], [-w / 2 + 2, h + 3]], '#0000002e'); p.poly([[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]], t.base, b.owner === side ? '#ffffff' : t.dark); p.poly([[-6, -3], [6, -3], [0, -11]], t.dark);
     if (b.gap) p.line([[-w / 2, h], [w / 2, 0]], t.light, 2); g.restore();
   }
-  // Names last and outside the lines. Neighbors take turns in height, or they would run into each other.
-  g.font = `600 ${r.width < 560 ? 12 : 15}px Barlow, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; const taken: [number, number, number][] = [];
-  for (const b of f.blocks.filter(b => b.owner === side)) {
-    const n = b.ranks.reduce((s, q) => s + q[1], 0), [x0, y0] = to(flat(b.at)), out = b.owner ? -1 : 1, half = g.measureText(b.name).width / 2 + 6, x = Math.max(half + 2, Math.min(r.width - half - 2, x0)); let y = y0 + out * (Math.ceil(n / b.files) * ((b.gap ?? GAP) / ONE) * k + 14);
+  // Names last and outside the lines. Neighbors take turns in height, or they would run into each other. A narrow screen gets the numbers on the standards instead.
+  const small = r.width < 700; g.font = '600 15px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const taken: [number, number, number][] = [];
+  for (const [i, b] of f.blocks.filter(b => b.owner === side).entries()) {
+    const name = small ? String(i + 1) : b.name;
+    const n = b.ranks.reduce((s, q) => s + q[1], 0), [x0, y0] = to(flat(b.at)), out = b.owner ? -1 : 1, half = g.measureText(name).width / 2 + 6, x = Math.max(half + 2, Math.min(r.width - half - 2, x0)); let y = y0 + out * (Math.ceil(n / b.files) * ((b.gap ?? GAP) / ONE) * k + 14);
     while (taken.some(([tx, ty, th]) => Math.abs(tx - x) < th + half && Math.abs(ty - y) < 20)) y += out * 20; taken.push([x, y, half]);
-    p.poly([[x - half, y - 10], [x + half, y - 10], [x + half, y + 10], [x - half, y + 10]], '#1c2338d9'); g.fillStyle = '#ffffff'; g.fillText(b.name, x, y + 1);
+    p.poly([[x - half, y - 10], [x + half, y - 10], [x + half, y + 10], [x - half, y + 10]], '#1c2338d9'); g.fillStyle = '#ffffff'; g.fillText(name, x, y + 1);
   }
 }

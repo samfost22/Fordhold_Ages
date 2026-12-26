@@ -64,6 +64,27 @@ The rewards (food, building speed, cheaper soldiers) are game rules without a so
 | Supply | Livy has soldiers winter in the field for the first time at Veii in 403 BC, and complain about it ([5.1 to 5.2](https://fgh.perseids.org/read/latinLit/phi0914/phi001/perseus-eng3/5.1.7-5.2.5), [thesis](https://getd.libs.uga.edu/pdfs/ayers_karl_w_200805_ma)) | A simplification. The main study of Roman army supply starts only in 264 BC ([review](https://bmcr.brynmawr.edu/?p=21462)) |
 | Shield wall | Large body shields. The date of the long oval or oblong shield at Rome is debated ([Scutum](https://en.wikipedia.org/wiki/Scutum)) | A simplification. No source was found for a drill with locked shields this early |
 
+## Famous battles
+For these the ancient texts were read in full, in the public Perseus editions: Livy 10 and 22, Polybius 3 and 15, Plutarch's *Pyrrhus*, and Appian's *Hannibalic* and *Punic Wars*. 1 figure stands for 100 men, or 5 elephants.
+
+| Battle | Rome | Enemy | Where the numbers come from |
+|---|---|---|---|
+| Sentinum, 295 BC | 40,000 | 38,000 | Livy 10.26 to 10.30 has four legions, 1,000 Campanian horsemen and allies who outnumbered the citizens. The Roman total is a modern estimate. For the enemy he counts 25,000 dead, 8,000 captured and 5,000 who escaped. He rejects the 1,000,000 of others himself |
+| Heraclea, 280 BC | 25,000 | 25,500 and 20 elephants | Plutarch, *Pyrrhus* 15 lists what was shipped: 20,000 foot, 3,000 horse, 2,000 archers, 500 slingers, 20 elephants. No ancient figure for Rome was found. Modern ones run from 20,000 to 45,000, and this is one consul's army |
+| Cannae, 216 BC | 86,000 | 50,000 | Polybius 3.113 to 3.114. Livy 22.36 and 22.46 mostly agrees, but knows smaller numbers for Rome too |
+| Zama, 202 BC | 34,500 | 50,000 and 80 elephants | Appian, *Punic Wars* 40 to 41 for both armies. Polybius 15.5 for Masinissa's 6,000 foot and 4,000 horse, and 15.11 for 12,000 hired soldiers. Many modern historians prefer 40,000 for Hannibal |
+
+**What follows the texts:** who stood where, who led, which side the river was on, and the main moves. Decius attacks at once at Sentinum and Fabius waits. The elephants come late at Heraclea. Hannibal's center gives ground at Cannae, the Libyans close in and Hasdrubal rides around the legions. Laelius and Masinissa come back at Zama.
+
+**What is assumed:** how each army splits into units and kinds of soldiers, distances, timing, and how well each unit fights. That last number was set so that the real winner usually wins.
+
+**What is left out:**
+- **Hills, dust, wind and weather.** Livy blames the wind at Cannae.
+- **Panic.** At Zama many elephants ran back into their own lines. Here they fight until they fall. At Heraclea horses fled from them; here elephants only hit riders harder.
+- **Pursuit.** A battle ends when an army breaks. Most of the real dead fell after that, so losses here are not directly comparable.
+- **At Zama, Dacamas and his 1,600 riders**, whom only Appian mentions.
+- **At Heraclea, the men of Tarentum.** Nobody counts them. The 3,000 men who had gone ahead and those lost in the storm are not subtracted.
+
 ## Simplifications, all in one place
 - **Centuries in minutes.** One match runs from huts to the Republic. Rome never went through its eras during a single war.
 - **"The peoples of Italy" are one side.** Latins, Etruscans and Samnites had different languages, towns and ways of war, and often fought each other. Here they share one army and one color.

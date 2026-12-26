@@ -1,9 +1,11 @@
-import { BUILDINGS, UNITS } from '../data';
-import { len } from '../math';
+import { BATTLE, BUILDINGS, UNITS } from '../data';
+import { len, randInt } from '../math';
+import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
 import { blockedAt, buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
-import { buildingDamage, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage } from '../upgrades';
+import { buildingDamage, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
+import { strayed } from './blocks';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
@@ -11,15 +13,14 @@ type Target = Unit | Building;
 const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
 /** Melee reach to a building: anywhere on a touching tile, because that is where travel stops. Its far corner is the square root of 2 away, rounded up. */
 const MELEE_BUILDING = Math.ceil(ONE * 1.42);
-/** Javelins are thrown from here in, and take this long to replace. */
-const VOLLEY_RANGE = 4 * ONE, VOLLEY_TICKS = 25 * 20;
+/** Javelins are thrown from here in. */
+const VOLLEY_RANGE = 4 * ONE;
 /** Soldiers sent at a building turn on people this near, and let them go this far from the building. */
 const ENGAGE = 5, LEASH = 8 * ONE;
 
 export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean): Target | null {
   if (inTruce(w)) return null;
-  let best: Target | null = null, bd = tiles * ONE;
-  if (u.type !== 'ram') for (const e of units(w)) if (e.owner !== u.owner) { const d = len(e.x - u.x, e.y - u.y); if (d < bd) { bd = d; best = e; } }
+  let best: Target | null = u.type === 'ram' ? null : nearestFoe(w, u, tiles), bd = tiles * ONE;
   // Walls come last: a real target is better if there is a way round to it.
   for (const walls of [false, true]) if (!best && includeBuildings) for (const b of buildings(w)) if (b.owner !== u.owner && isWall(b) === walls && canAttack(b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
   return best;
@@ -37,6 +38,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (!t || t.kind === 'node' || inTruce(w) || (u.type === 'ram' && t.kind === 'unit')) { u.think = 0; return setOrder(u, o.resume); }
   if (--u.think <= 0) {
     u.think = 10; u.goal = null;
+    if (o.resume?.kind === 'rank' && strayed(w, u, distanceTo(u.x, u.y, t) <= (range || (d.pike ?? MELEE)))) return setOrder(u, o.resume);
     // While marching, soldiers hitting a building turn on defenders who show up.
     if (o.resume?.kind === 'move' && o.resume.aggressive && t.kind === 'building') { const e = acquire(w, u, d.sight - 1, false); if (e) return setOrder(u, { ...o, kind: 'attack', target: e.id }); }
     // Everyone else ordered onto a building deals with the people around it, then carries on.
@@ -46,18 +48,18 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     // A guard that chased too far goes home.
     if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
-  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : MELEE))) {
+  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : d.pike ?? MELEE))) {
     u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
     if (u.cooldown > 0) return;
     u.cooldown = unitReload(w, u);
-    const dmg = strike(w, u, t);
+    const dmg = blow(w, u, strike(w, u, t));
     if (range) launch(w, u, t, dmg);
-    else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); }
+    else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); if (d.sweep && t.kind === 'unit') sweep(w, u, t, Math.floor((dmg * d.sweep) / 100)); }
     return;
   }
   if (u.volley === 0 && t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE) {
-    const dmg = volleyDamage(w, u);
-    if (dmg) { u.volley = VOLLEY_TICKS; u.cooldown = 8; face(u, t.x, t.y); return launch(w, u, t, dmg); }
+    const dmg = blow(w, u, volleyDamage(w, u));
+    if (dmg) { u.volley = volleyTicks(w); u.cooldown = 8; face(u, t.x, t.y); return launch(w, u, t, dmg); }
   }
   u.state = 'chasing';
   const goal = t.kind === 'unit' ? { x: tileOf(t.x), y: tileOf(t.y), size: 0 } : { x: t.tx, y: t.ty, size: t.size };
@@ -67,6 +69,13 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (wall && wall.id !== t.id && (t.kind === 'building' || distanceTo(u.x, u.y, wall) < 2.5 * ONE)) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
   else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) { setOrder(u, o.resume); u.think = 60; } // Out of reach for good, so march on a while before looking again.
 }
+/** In a battle, chance and the training of the block count too. What is left over after rounding decides by chance, or small differences would vanish. */
+function blow(w: World, u: Unit, usual: number): number {
+  if (!w.battle || !usual) return usual;
+  return Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1)) * w.battle.blocks[u.block!]!.skill + randInt(w, 10000)) / 10000));
+}
+/** An elephant does not pick one man out of a crowd. */
+function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
 /** The nearest enemy close by who can be shot at or reached in a few steps. Someone behind a wall does not count, or soldiers would keep switching between the two. */
 function beside(w: World, u: Unit, range: number): Unit | null {
   let best: Unit | null = null, bd = ENGAGE * ONE + 1, near: Set<number> | null = null;
@@ -113,7 +122,7 @@ export function projectiles(w: World): void {
     const t = w.entities.get(p.target);
     if (t) { p.tx = centerX(t); p.ty = centerY(t); }
     if (++p.age < p.life || !t || t.kind === 'node') continue;
-    damage(w, t, missileDamage(t, p.damage, p.x, p.y), p.source);
+    damage(w, t, missileDamage(w, t, p.damage, p.x, p.y), p.source);
   }
   w.projectiles = w.projectiles.filter(p => p.age < p.life);
 }

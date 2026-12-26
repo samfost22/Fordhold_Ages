@@ -7,7 +7,8 @@ export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export type Cost = Partial<Record<ResourceKind, number>>;
 
-export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram';
+export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
+  /* Only in famous battles. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
@@ -32,7 +33,9 @@ export type Order =
   | { kind: 'gather'; target: number; resource: ResourceKind }
   | { kind: 'return'; resource: ResourceKind; resume: number | null }
   | { kind: 'build'; target: number }
-  | { kind: 'attack'; target: number; resume: Order | null };
+  | { kind: 'attack'; target: number; resume: Order | null }
+  /** Battles only: be where the block wants you, and fight whoever comes close. */
+  | { kind: 'rank' };
 
 export interface Unit {
   kind: 'unit'; id: number; owner: PlayerId; type: UnitType;
@@ -50,6 +53,8 @@ export interface Unit {
   /** Missed a meal outside supply. Weaker and slower until fed. */
   hungry: boolean;
   carry: { resource: ResourceKind; amount: number } | null;
+  /** Battles only: index into Battle.blocks, and the place in that block, counted along the ranks from the front. */
+  block?: number; slot?: number;
 }
 export interface Building {
   kind: 'building'; id: number; owner: PlayerId; type: BuildingType;
@@ -70,7 +75,7 @@ export type Entity = Unit | Building | ResourceNode;
 /** size 0: stand on the tile. size > 0: stand next to that square footprint. */
 export interface PathGoal { x: number; y: number; size: number }
 
-export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'javelin' | 'stone'; age: number; life: number; tx: number; ty: number }
+export interface Projectile { x: number; y: number; target: number; source: number; damage: number; look: 'javelin' | 'stone' | 'arrow'; age: number; life: number; tx: number; ty: number }
 
 export interface Player {
   side: SideId;
@@ -107,6 +112,22 @@ export type SimEvent =
   | { type: 'raid'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 
+/** `attack` goes for whoever is near, `withdraw` steps back facing the enemy and only parries. */
+export type BlockMode = 'hold' | 'attack' | 'withdraw';
+/** Soldiers who move as one body. `x`, `y` is the middle of the front rank. */
+export interface Block {
+  owner: PlayerId; name: string;
+  /** Kinds of soldiers from front to back, how many stand side by side, and how many there were at first. */
+  lines: UnitType[]; files: number; start: number; /** Room for each, in units. */ gap: number; /** Training and spirit: how hard they hit, in percent. */ skill: number;
+  x: number; y: number; heading: number; mode: BlockMode;
+  goal: { x: number; y: number } | null;
+  /** Block to go after, or null. */ target: number | null;
+  path: number[];
+}
+/** How far the commander of a computer side has come with the plan of a block, and the tick at which he acts next. */
+export interface Mind { step: number; due: number | null }
+export interface Battle { id: string; blocks: Block[]; /** One for each block. */ minds: Mind[]; /** Percent of each army that has to fall before the rest runs, and its figures at the start. */ breaks: [number, number]; start: [number, number] }
+
 export interface World {
   seed: number; rng: number; tick: number; nextId: number;
   terrain: Uint8Array;
@@ -126,5 +147,7 @@ export interface World {
   projectiles: Projectile[];
   players: [Player, Player];
   winner: PlayerId | null;
+  /** Set in famous battles: two armies in blocks, no towns, no hunger and nothing hidden. */
+  battle: Battle | null;
   events: SimEvent[];
 }

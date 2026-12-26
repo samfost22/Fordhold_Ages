@@ -23,8 +23,8 @@ export function loadDraft(): Scenario | null { const raw = read(DRAFT), p = read
 export const saveDraft = (s: Scenario): void => { write(DRAFT, s); };
 
 /** One match in progress for each way of playing, so a single match never overwrites a campaign match. */
-export type Slot = 'menu' | 'campaign';
-const MATCH: Record<Slot, string> = { menu: 'fordhold.match', campaign: 'fordhold.campaign.match' };
+export type Slot = 'menu' | 'campaign' | 'battle';
+const MATCH: Record<Slot, string> = { menu: 'fordhold.match', campaign: 'fordhold.campaign.match', battle: 'fordhold.battle.match' };
 export const saveMatch = (s: Snapshot, slot: Slot): boolean => write(MATCH[slot], s);
 export const loadMatch = (slot: Slot) => readSnapshot(read(MATCH[slot]));
 /** A save exists but comes from a version whose matches cannot continue. */

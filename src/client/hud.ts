@@ -1,10 +1,11 @@
-import { BUILDINGS, ERAS, FARM, MEAL_TICKS, NODES, TECHS, UNITS } from '../sim/data';
+import { BUILDINGS, ERAS, FARM, MEAL_TICKS, NODES, TECHS, TOWNSPEOPLE, UNITS } from '../sim/data';
 import { RESOURCES, TICK_RATE, type BuildingType, type Cost, type ResourceKind, type UnitType } from '../sim/types';
 import { buildCost, buildingDamage, canTrain, buildTicks, isTech, knows, maxHp, maxUnitHp, queueCost, queueTicks, techsAt, tierOf, unitArmor, unitDamage } from '../sim/upgrades';
 import { inSupply } from '../sim/systems/supply';
 import { buildings, canAfford, inCover, inTruce, missing, population, units } from '../sim/world';
 import { icon } from '../render/icons';
 import type { Loop } from './loop';
+import { BattleHud } from './battleHud';
 import { Guide } from './guide';
 import { isRun, myUnits, say, selected, type ClientState } from './state';
 
@@ -24,14 +25,15 @@ const el = <T extends HTMLElement>(id: string): T => document.getElementById(id)
 
 /** DOM overlay. Rebuilds buttons only when the selection's shape changes, so clicks never land on a vanished node. */
 export class Hud {
-  private signature = ''; private actions: Action[] = []; private readonly guide = new Guide();
+  private signature = ''; private actions: Action[] = []; private readonly guide = new Guide(); readonly battle: BattleHud;
   constructor(private readonly loop: Loop, private readonly c: ClientState) {
+    this.battle = new BattleHud(loop, c);
     el('stock').innerHTML = RESOURCES.map(r => `<span class="rs" title="${r}">${GLYPH[r]}<b id="s-${r}"></b>${r === 'food' ? '<small id="s-eat" title="Eaten by soldiers out of supply"></small>' : ''}</span>`).join('') + `<span class="rs" title="Population">${PEOPLE}<b id="s-pop"></b></span>`;
     el('card').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest('button'), a = b && this.actions[Number(b.dataset['i'])]; e.preventDefault(); if (a?.unit) this.toggleAuto(a.unit); });
     el('auto').addEventListener('click', e => this.autoClick(e)); el('autobtn').addEventListener('click', () => this.openAuto());
-    el('card').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b) { this.actions[Number(b.dataset['i'])]?.run(); b.blur(); } });
+    el('card').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset['i']) { this.actions[Number(b.dataset['i'])]?.run(); b.blur(); } });
   }
-  reset(): void { this.signature = ''; this.autoSig = ''; el('auto').hidden = true; }
+  reset(): void { this.battle.reset(); this.signature = ''; this.autoSig = ''; el('auto').hidden = true; }
   private autoSig = '';
   openAuto(): void { el('auto').hidden = !el('auto').hidden; this.autoSig = ''; this.drawAuto(); }
   private toggleAuto(unit: UnitType): void { this.c.send({ type: 'auto', unit, on: !this.loop.sim.world.players[this.c.me].auto.units.includes(unit) }); }
@@ -43,14 +45,16 @@ export class Hud {
   /** One switch per unit for the whole town, so nothing has to be set building by building. */
   private drawAuto(): void {
     const w = this.loop.sim.world, me = this.c.me, a = w.players[me].auto, n = a.units.length; el('autobtn').textContent = n ? `Auto-train ${n}` : 'Auto-train'; el('autobtn').classList.toggle('act', n > 0); if (el('auto').hidden) return;
-    const own = [...units(w, me)], list = (Object.keys(UNITS) as UnitType[]).filter(t => canTrain(w, me, t)), sites = [...buildings(w, me)].filter(b => b.complete && b.type === 'barracks').length, sig = JSON.stringify([a, w.players[me].level, list.map(t => own.filter(u => u.type === t).length), sites]);
+    const own = [...units(w, me)], list = TOWNSPEOPLE.filter(t => canTrain(w, me, t)), sites = [...buildings(w, me)].filter(b => b.complete && b.type === 'barracks').length, sig = JSON.stringify([a, w.players[me].level, list.map(t => own.filter(u => u.type === t).length), sites]);
     if (sig === this.autoSig) return; this.autoSig = sig; const box = el('auto'), focus = (document.activeElement as HTMLElement | null)?.dataset['k'];
     const sw = (k: string, label: string, note: string, on: boolean, t?: UnitType): string => `<button data-k="${k}" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}"${t ? ` data-t="${t}"` : ''}><span><b>${label}</b><small>${note}</small></span><i></i></button>`;
     box.innerHTML = `<div class="hd"><h2>Auto-train</h2><button data-k="close" aria-label="Close">Close</button></div>` + list.map(t => sw(t, UNITS[t].name, t === 'villager' ? `${own.filter(u => u.type === t).length} of ${a.villagers}` : `You have ${own.filter(u => u.type === t).length}`, a.units.includes(t), t)).join('') + `<div class="st"><span>Stop at ${a.villagers} villagers</span><button data-k="less" aria-label="5 fewer villagers">−5</button><button data-k="more" aria-label="5 more villagers">+5</button></div>` + sw('save', 'Save for the next era', 'Soldiers wait until you can still afford it', a.saving) + `<p>${sites ? `Every Castra follows this, new ones too. Turn on several soldiers for an even mix.` : 'Soldiers need a Castra first.'}</p>${n ? '<button data-k="off" class="big">Turn all off</button>' : ''}`;
     box.querySelectorAll<HTMLElement>('[data-t]').forEach(b => b.prepend(icon(b.dataset['t'] as UnitType, w.players[me].level - 1))); if (focus) box.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus();
   }
-  hotkey(letter: string): boolean { const a = this.actions.find(a => a.key === letter); a?.run(); return !!a; }
+  hotkey(letter: string): boolean { if (this.loop.sim.world.battle) return this.battle.hotkey(letter); const a = this.actions.find(a => a.key === letter); a?.run(); return !!a; }
   update(): void {
+    const battle = this.loop.sim.world.battle !== null; el('armies').hidden = !battle; el('stock').hidden = battle; for (const id of ['idle', 'autobtn']) el(id).hidden = battle;
+    if (battle) { for (const id of ['truce', 'guide', 'auto']) el(id).hidden = true; return this.battle.update(); }
     const { c } = this, w = this.loop.sim.world, p = w.players[c.me], pop = population(w, c.me);
     for (const r of RESOURCES) el(`s-${r}`).textContent = String(p.stock[r]);
     const away = [...units(w, c.me)].filter(u => !inSupply(w, u)).length, starving = away > 0 && p.stock.food === 0; el('s-eat').textContent = away ? `−${Math.round((away * 60 * TICK_RATE) / MEAL_TICKS)}/min` : ''; el('s-food').classList.toggle('low', starving);

@@ -15,7 +15,7 @@ export function readSnapshot(raw: unknown): { config: SimConfig; log: LoggedComm
   try {
     const s = JSON.parse(JSON.stringify(raw)) as Snapshot; if (s?.version !== 2 || s.world.terrain.length !== N * N || s.world.roads.length !== N * N || s.world.players.length !== 2) return null;
     const [a, b] = s.world.players.map(p => ({ ...p, vis: grid(p.vis), supply: grid(p.supply) })) as [Player, Player];
-    const w: World = { ...s.world, terrain: grid(s.world.terrain), roads: grid(s.world.roads), occupancy: new Int32Array(N * N), fields: new Int32Array(N * N), entities: new Map(s.world.entities.map(e => [e.id, e])), actors: new Map(), players: [a, b], events: [] };
+    const w: World = { ...s.world, battle: s.world.battle ?? null, terrain: grid(s.world.terrain), roads: grid(s.world.roads), occupancy: new Int32Array(N * N), fields: new Int32Array(N * N), entities: new Map(s.world.entities.map(e => [e.id, e])), actors: new Map(), players: [a, b], events: [] };
     for (const e of w.entities.values()) { if (e.kind !== 'unit') occupy(w, e, e.id); if (e.kind !== 'node') w.actors.set(e.id, e); }
     return { config: s.config, log: s.log, world: w };
   } catch { return null; }

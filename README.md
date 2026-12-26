@@ -1,6 +1,6 @@
 # Fordhold
 
-An original browser RTS about the growth of Rome. You lead one town on the Tiber and take Italy a province at a time.
+An original browser RTS about the growth of Rome. You lead one town on the Tiber and take Italy a province at a time, or fight its famous battles from either side.
 
     npm install
     npm run dev          # play at the printed address
@@ -12,6 +12,7 @@ Controls are on the start screen under How to play.
 ## What is in it
 - **A campaign, chapter one: Italy.** Latium first, then Etruria and Samnium in either order. Each province is one match, about 15 to 25 minutes
 - **Things that carry over:** a reward and a lesson from each province, all your research, and up to 10 surviving soldiers of your choice. Losing costs nothing
+- **Famous battles:** Sentinum 295 BC, Heraclea 280 BC, Cannae 216 BC and Zama 202 BC. Play Rome or its enemy with the troop numbers of the ancient authors, 1 figure for every 100 men. No towns, only two armies in blocks. At the end your losses stand beside the real ones
 - **Three eras:** Village, Kingdom and Early Republic, each with its own buildings, soldiers and research. Four later eras exist by name only
 - **Two different sides:** Rome fights in three lines, Hastati, Principes and Triarii. The peoples of Italy fight from the forest with hill fighters and javelin throwers
 - **Roads:** everyone moves 40% faster on them, 60% once paved. The enemy can use yours
@@ -19,7 +20,8 @@ Controls are on the start screen under How to play.
 - **Shield wall:** strong against missiles from the front, weak from behind, slow
 - Four resources, fields, fences, gates, Watchtowers, town-wide auto-train, optional prep time, three enemy strengths
 - Single matches, and a scenario builder with shareable codes
-- One saved campaign match and one saved single match per browser
+- One saved campaign match, one single match and one battle per browser
+- **Copies of your campaign progress:** as a file or as text, for another device or in case the browser data gets cleared. Starting over can be undone
 - Deterministic simulation with a replay check and a pathfinding overlay (F3)
 
 What the history rests on, and where the game bends it, is in [docs/history.md](docs/history.md). Architecture and rules for contributors are in [CLAUDE.md](CLAUDE.md).
@@ -33,9 +35,11 @@ Codes from the seven-age version still load. Footmen become Spear Militia, bowme
 - Touch controls are basic.
 - Balance has been measured by the computer playing both sides, not by people. The numbers are in [docs/balance.md](docs/balance.md).
 - Rewards add up without a limit. That is fine for three provinces, but a longer campaign will need a cap or a choice.
+- In a famous battle elephants never panic, there are no hills, and nobody is chased down after an army breaks. How well each unit fights is an assumption.
 
 ## Roadmap
 1. Chapters beyond Italy, with rivals of their own. A province is an entry in `src/sim/provinces.ts` plus a map and art
-2. Claude as the enemy leader: names its civilization, sets the plan, adapts and sends messages, with the scripted AI carrying out orders
-3. Heroes, and upgrade points per unit type
-4. Custom win conditions for scenarios
+2. More famous battles, such as Trebia, Trasimene, Carrhae, Alesia and Pharsalus. A battle is an entry in `src/sim/battles.ts`. Sea battles would need ships first
+3. Claude as the enemy leader: names its civilization, sets the plan, adapts and sends messages, with the scripted AI carrying out orders
+4. Heroes, and upgrade points per unit type
+5. Custom win conditions for scenarios

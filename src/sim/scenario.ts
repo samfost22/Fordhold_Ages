@@ -1,4 +1,4 @@
-import { BUILDINGS, LAST_ERA, NODES, SIDE_OF, unitFor, UNITS } from './data';
+import { BUILDINGS, LAST_ERA, NODES, SIDE_OF, TOWNSPEOPLE, unitFor, UNITS } from './data';
 import { emptyWorld, type WorldOptions } from './mapgen';
 import { findPath } from './pathfind';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
@@ -14,6 +14,7 @@ export interface Scenario extends ScenarioRules {
   buildings: [BuildingType, PlayerId, number, number][]; units: [UnitType, PlayerId, number, number][];
 }
 /** Only one building fits on a tile, so the map itself is the limit. People could be stacked up without end, so the builder stops at this many. */
+const TOWN = Object.fromEntries(TOWNSPEOPLE.map(t => [t, UNITS[t]])) as Partial<typeof UNITS> as typeof UNITS;
 export const MAX_BUILDINGS = N * N, MAX_UNITS = 200;
 const CODE = 'GWF', NODE_TYPES = Object.keys(NODES) as NodeType[];
 export const DEFAULT_RULES: ScenarioRules = { name: 'My scenario', difficulty: 1, prepSeconds: 180, era: 1, maxEra: LAST_ERA, stock: { food: 200, wood: 200, gold: 40, stone: 0 } };
@@ -89,7 +90,7 @@ export function readScenario(raw: unknown): Parsed {
   const era = Math.min(LAST_ERA, version === 1 ? int(r['era'], 1, 3, 1) + 1 : int(r['era'], 1, 7, 1)) as Era;
   return { refused: null, scenario: {
     version: 3, name: typeof r['name'] === 'string' ? r['name'].slice(0, 40) : 'Scenario', difficulty: int(r['difficulty'], 0, 2, 1) as Difficulty, prepSeconds: int(r['prepSeconds'], 0, 1800, 0), era, maxEra: Math.max(era, int(r['maxEra'], 1, LAST_ERA, LAST_ERA)) as Era,
-    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, roads: [gaps(laid[0]), gaps(laid[1])], buildings: list(r['buildings'], placeable, MAX_BUILDINGS), units: list(people, UNITS, MAX_UNITS).map(([t, p, x, y]) => [unitFor(t, SIDE_OF[p]), p, x, y]),
+    stock: Object.fromEntries(RESOURCES.map(k => [k, int(stock[k], 0, 9999, 200)])) as Record<ResourceKind, number>, terrain: r['terrain'].slice(0, 20000), nodes: packed, roads: [gaps(laid[0]), gaps(laid[1])], buildings: list(r['buildings'], placeable, MAX_BUILDINGS), units: list(people, TOWN, MAX_UNITS).map(([t, p, x, y]) => [unitFor(t, SIDE_OF[p]), p, x, y]),
   } };
 }
 /** `problems` for a scenario that has not been opened yet. */

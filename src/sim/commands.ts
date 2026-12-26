@@ -1,8 +1,9 @@
 import { AI_LEVELS, BUILDINGS, ERAS, MAX_QUEUE, MAX_RUN, NODES, POP_LIMIT, RAID_AFTER_TRUCE, TECHS, UNITS } from './data';
 import { clamp } from './math';
 import { farmFor, nearestSource } from './systems/gathering';
+import { directionTo, halt, march, middleOf, musters } from './systems/blocks';
 import { setOrder } from './systems/orders';
-import { MAP_SIZE as N, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
+import { MAP_SIZE as N, ONE, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, knows, queueCost, techsAt } from './upgrades';
 import { addBuilding, blockedAt, canAfford, canAttack, canPlace, clearFootprint, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
 
@@ -24,6 +25,10 @@ export type Command = { player: PlayerId } & (
   | { type: 'cancel'; building: number; index: number }
   | { type: 'rally'; building: number; x: number; y: number; target: number | null }
   | { type: 'endTruce' }
+  /** Famous battles. Several blocks keep their places toward each other. Without a heading they face the way they faced. */
+  | { type: 'march'; blocks: number[]; x: number; y: number; heading: number | null; mode: 'attack' | 'withdraw' }
+  | { type: 'charge'; blocks: number[]; target: number }
+  | { type: 'halt'; blocks: number[] }
   | { type: 'demolish'; building: number }
 );
 
@@ -33,10 +38,26 @@ function formation(w: World, count: number, x: number, y: number): [number, numb
     if (Math.max(Math.abs(i), Math.abs(j)) === r && !blockedAt(w, x + i, y + j)) out.push([x + i, y + j]);
   return out.length ? out : [[x, y]];
 }
+/** Blocks take four orders. Everything about towns or single soldiers is ignored in a battle. */
+function command(w: World, c: Command, own: (ids: number[]) => Unit[]): void {
+  const blocks = w.battle!.blocks; if (c.type === 'stance') { for (const u of own(c.units)) if (UNITS[u.type].heavy) u.shield = c.shield === true; return; }
+  if (c.type !== 'march' && c.type !== 'charge' && c.type !== 'halt') return;
+  const all = musters(w), mine = [...new Set(c.blocks)].filter(i => blocks[i]?.owner === c.player && all[i]!.length).sort((a, b) => a - b); if (!mine.length) return;
+  if (c.type === 'halt') { for (const i of mine) halt(blocks[i]!, all[i]!); return; }
+  if (c.type === 'charge') {
+    const foes = all[c.target]; if (!foes?.length || blocks[c.target]!.owner === c.player) return;
+    const [x, y] = middleOf(foes); for (const i of mine) march(w, blocks[i]!, all[i]!, x, y, directionTo(blocks[i]!, x, y), 'attack', c.target); return;
+  }
+  if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
+  const heading = c.heading !== null && Number.isInteger(c.heading) && c.heading >= 0 && c.heading < 8 ? c.heading : null;
+  const mx = Math.floor(mine.reduce((n, i) => n + blocks[i]!.x, 0) / mine.length), my = Math.floor(mine.reduce((n, i) => n + blocks[i]!.y, 0) / mine.length), x = clamp(Math.floor(c.x * ONE), 0, N * ONE - 1), y = clamp(Math.floor(c.y * ONE), 0, N * ONE - 1);
+  for (const i of mine) march(w, blocks[i]!, all[i]!, x + blocks[i]!.x - mx, y + blocks[i]!.y - my, heading, c.mode === 'withdraw' ? 'withdraw' : 'attack');
+}
 export function applyCommand(w: World, c: Command): void {
   const reject = (reason: string): void => { w.events.push({ type: 'rejected', owner: c.player, reason }); };
   const own = (ids: number[]): Unit[] => ids.map(i => getUnit(w, i)).filter((u): u is Unit => u !== null && u.owner === c.player);
   const site = (id: number) => { const b = getBuilding(w, id); return b && b.owner === c.player ? b : null; };
+  if (w.battle) return command(w, c, own);
   switch (c.type) {
     case 'move': {
       const us = own(c.units), spots = formation(w, us.length, clamp(Math.floor(c.x), 0, N - 1), clamp(Math.floor(c.y), 0, N - 1));

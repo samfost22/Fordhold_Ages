@@ -6,22 +6,37 @@ export interface UnitDef { name: string; hp: number; attack: number; vsBuilding:
   /** Extra armor while not marching. */ brace?: number;
   /** Only this side can train it. */ side?: SideId;
   /** Percent more damage and extra armor among trees, where these fighters also feed themselves. */ forest?: { damage: number; armor: number };
+  /** Fights only in famous battles. No town trains it and no scenario holds it. */ battle?: true;
+  /** Hits this far away in melee, in units. */ pike?: number;
+  /** Each blow also does this percent of its damage to every other enemy beside the target. */ sweep?: number;
+  /** Animals in one figure, for those that are not counted in men. */ beasts?: number;
   /** Damage in percent against particular units. */ versus?: Partial<Record<UnitType, number>>;
   blurb: string }
 export interface BuildingDef { name: string; size: number; hp: number; cost: Cost; buildTicks: number; pop: number; sight: number; accepts: readonly ResourceKind[]; trains: readonly UnitType[]; attack: number; range: number; level: number; blurb: string }
 
+/** What everyone who only fights in famous battles has in common. */
+const FIELD = { vsBuilding: 0, range: 0, sight: 7, cost: {}, trainTicks: 0, level: 1, battle: true } as const;
 /** range is in 1/1024 tiles, speed in 1/1024 tiles per tick, times in ticks (20 per second). */
 export const UNITS: Record<UnitType, UnitDef> = {
   villager: { name: 'Villager', hp: 35, attack: 3, vsBuilding: 1, range: 0, reload: 26, speed: 112, sight: 6, cost: { food: 50 }, trainTicks: 210, level: 1, armor: 0, blurb: 'Gathers, builds and repairs.' },
   militia: { name: 'Spear Militia', hp: 54, attack: 4, vsBuilding: 5, range: 0, reload: 22, speed: 108, sight: 7, cost: { food: 55, wood: 25 }, trainTicks: 250, level: 1, armor: 0, versus: { rider: 140 }, blurb: 'Citizens with spears. Costs no gold, so you can always raise more.' },
   slinger: { name: 'Slinger', hp: 36, attack: 7, vsBuilding: 2, range: 5 * 1024, reload: 30, speed: 110, sight: 8, cost: { food: 35, gold: 25 }, trainTicks: 270, level: 1, armor: 0, blurb: 'Fragile, but strikes from 5 tiles away.' },
-  rider: { name: 'Light Rider', hp: 105, attack: 10, vsBuilding: 5, range: 0, reload: 24, speed: 176, sight: 9, cost: { food: 70, gold: 45 }, trainTicks: 340, level: 2, armor: 1, versus: { slinger: 160 }, blurb: 'Fast. Best for raids and for catching slingers.' },
+  rider: { name: 'Light Rider', hp: 105, attack: 10, vsBuilding: 5, range: 0, reload: 24, speed: 176, sight: 9, cost: { food: 70, gold: 45 }, trainTicks: 340, level: 2, armor: 1, versus: { slinger: 160, archer: 160, veles: 160, elephant: 50 }, blurb: 'Fast. Best for raids and for catching slingers.' },
   hastatus: { name: 'Hastati', hp: 70, attack: 7, vsBuilding: 6, range: 0, reload: 22, speed: 106, sight: 7, cost: { food: 55, gold: 35 }, trainTicks: 270, level: 3, armor: 1, side: 'rome', heavy: true, volley: 13, blurb: 'The first line. Throws javelins just before contact, then draws swords. Opens a fight.' },
   princeps: { name: 'Principes', hp: 100, attack: 8, vsBuilding: 7, range: 0, reload: 22, speed: 100, sight: 7, cost: { food: 65, gold: 50 }, trainTicks: 320, level: 3, armor: 3, side: 'rome', heavy: true, blurb: 'The second line. The best armor in melee, so it wins long fights.' },
-  triarius: { name: 'Triarii', hp: 100, attack: 9, vsBuilding: 5, range: 0, reload: 26, speed: 88, sight: 7, cost: { food: 80, gold: 60 }, trainTicks: 380, level: 3, armor: 2, side: 'rome', heavy: true, brace: 2, versus: { rider: 220 }, blurb: 'The last line. Long spears beat riders, and the armor counts double while holding ground.' },
+  triarius: { name: 'Triarii', hp: 100, attack: 9, vsBuilding: 5, range: 0, reload: 26, speed: 88, sight: 7, cost: { food: 80, gold: 60 }, trainTicks: 380, level: 3, armor: 2, side: 'rome', heavy: true, brace: 2, versus: { rider: 220, numidian: 220, chariot: 220 }, blurb: 'The last line. Long spears beat riders, and the armor counts double while holding ground.' },
   hillman: { name: 'Hill Fighter', hp: 80, attack: 8, vsBuilding: 6, range: 0, reload: 22, speed: 112, sight: 7, cost: { food: 60, gold: 35 }, trainTicks: 290, level: 2, armor: 1, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Quick and tough. Hits 25% harder with 1 more armor among trees.' },
   javelineer: { name: 'Javelin Thrower', hp: 46, attack: 9, vsBuilding: 3, range: 4608, reload: 36, speed: 114, sight: 8, cost: { food: 45, gold: 25 }, trainTicks: 270, level: 2, armor: 0, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Strikes from 4 tiles away. Hits 25% harder with 1 more armor among trees.' },
   ram: { name: 'Ram', hp: 200, attack: 0, vsBuilding: 45, range: 0, reload: 46, speed: 66, sight: 6, cost: { wood: 150, gold: 60 }, trainTicks: 480, level: 3, armor: 4, blurb: 'Smashes walls, towers and halls. Cannot hit units.' },
+  veles: { ...FIELD, name: 'Light Infantry', hp: 48, attack: 8, range: 4608, reload: 36, speed: 122, sight: 8, armor: 0, versus: { elephant: 500 }, blurb: 'The youngest and poorest citizens. Javelins from 4 tiles away, and the best answer to elephants.' },
+  gaul: { ...FIELD, name: 'Gallic Swordsman', hp: 78, attack: 9, reload: 26, speed: 114, armor: 0, blurb: 'Hits hard with a long sword, but wears no armor.' },
+  chariot: { ...FIELD, name: 'Gallic Chariot', hp: 150, attack: 15, reload: 34, speed: 170, sight: 9, armor: 1, versus: { rider: 180 }, blurb: 'Horses that never saw one run from it. Weak against long spears.' },
+  pikeman: { ...FIELD, name: 'Greek Pikeman', hp: 88, attack: 9, reload: 24, speed: 82, armor: 2, brace: 2, pike: 1900, versus: { rider: 200, numidian: 200 }, blurb: 'The pike strikes before a sword can. Slow, and lost once someone gets behind it.' },
+  archer: { ...FIELD, name: 'Archer', hp: 38, attack: 6, range: 6 * 1024, reload: 34, speed: 108, sight: 9, armor: 0, blurb: 'Shoots 6 tiles far. Keep others in front.' },
+  elephant: { ...FIELD, name: 'War Elephant', hp: 380, attack: 26, reload: 44, speed: 118, sight: 9, armor: 4, sweep: 60, beasts: 5, versus: { rider: 200, numidian: 150 }, blurb: 'Strikes everyone around its target. Horses fear it, javelins bring it down.' },
+  libyan: { ...FIELD, name: 'Libyan Spearman', hp: 98, attack: 8, reload: 22, speed: 100, armor: 3, heavy: true, versus: { rider: 150 }, blurb: 'The core of the army, many of them in armor taken from Romans.' },
+  spaniard: { ...FIELD, name: 'Spanish Swordsman', hp: 82, attack: 9, reload: 22, speed: 110, armor: 1, blurb: 'Quick with a short, curved sword.' },
+  numidian: { ...FIELD, name: 'Numidian Rider', hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, blurb: 'The fastest on the field. Throws javelins and is gone.' },
 };
 /** `roads` and `woods` are habits of the computer: it lays a road toward its enemy, or gathers and strikes from the forest. */
 export interface SideDef { name: string; roads: boolean; woods: boolean; army: Partial<Record<UnitType, number>> }
@@ -29,6 +44,8 @@ export const SIDES: Record<SideId, SideDef> = {
   rome: { name: 'Rome', roads: true, woods: false, army: { militia: 4, slinger: 3, rider: 3, hastatus: 4, princeps: 3, triarius: 2 } },
   italic: { name: 'The peoples of Italy', roads: false, woods: true, army: { militia: 3, slinger: 2, rider: 2, hillman: 5, javelineer: 4 } },
 };
+/** Everyone a town, a scenario or the campaign can have. */
+export const TOWNSPEOPLE = (Object.keys(UNITS) as UnitType[]).filter(t => !UNITS[t].battle);
 export const SIDE_OF: Record<PlayerId, SideId> = { 0: 'rome', 1: 'italic' };
 /** What a unit becomes when a map hands it to a side that cannot train it. */
 export const COUNTERPART: Partial<Record<UnitType, UnitType>> = { hastatus: 'javelineer', princeps: 'hillman', triarius: 'hillman', hillman: 'princeps', javelineer: 'hastatus' };
@@ -90,6 +107,14 @@ export const MAX_RUN = 40;
 /** Soldiers are fed for free within `depot` tiles of these buildings, and within `road` tiles of a road leading there. */
 export const SUPPLY: { from: readonly BuildingType[]; depot: number; road: number } = { from: ['townCenter', 'mill', 'barracks'], depot: 12, road: 3 };
 /** Shield wall, in percent: missile damage by the side it comes from, speed, and time between blows. */
+/**
+ * Rules that only count in famous battles. `toughness`: health in percent, so that a battle lasts minutes and orders matter.
+ * `behind`: damage in percent when struck from behind. `volley`: the same for the javelins thrown before contact, which are thrown only once. `pace` and `withdraw`: speed of a block compared with its slowest soldier.
+ * A block stops when one in `stopAt` of its people is fighting. `reach` and `leash` are tiles from the soldier and from his place.
+ */
+export const BATTLE = { toughness: 4000, behind: 150, volley: 2000, pace: 85, withdraw: 45, stopAt: 6, /** A blow does this percent more or less than usual, by chance. */ luck: 25, reach: { hold: 2, attack: 3, march: 1, withdraw: 1, volley: 5 }, leash: { hold: 4, attack: 7, march: 3, withdraw: 2 } };
+/** Men that one figure stands for in a famous battle. */
+export const MEN = 100;
 export const SHIELD_WALL = { front: 30, behind: 150, speed: 50, reload: 150 };
 /** Everywhere else each soldier eats 1 food this often. */
 export const MEAL_TICKS = 15 * 20;

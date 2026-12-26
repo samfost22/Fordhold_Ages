@@ -1,4 +1,4 @@
-import { MAX_VETERANS, SIDE_OF, TECHS, UNITS } from '../sim/data';
+import { MAX_VETERANS, SIDE_OF, TECHS, TOWNSPEOPLE, UNITS } from '../sim/data';
 import { defended, HOME, ITALY, type ProvinceDef } from '../sim/provinces';
 import type { SimConfig } from '../sim/sim';
 import type { BoonId, Difficulty, TechId, UnitType, World } from '../sim/types';
@@ -19,9 +19,9 @@ export const lessonsOf = (p: Progress, map: Map_ = ITALY): TechId[] => held(p, m
 export const available = (p: Progress, map: Map_ = ITALY): ProvinceDef[] => map.filter(d => !p.won.includes(d.id) && d.borders.some(b => b === HOME || p.won.includes(b)));
 
 /** Soldiers of Rome who can march on. Villagers stay to farm, and rams are built anew. */
-export const canFollow = (t: unknown): t is UnitType => typeof t === 'string' && Object.hasOwn(UNITS, t) && t !== 'villager' && t !== 'ram' && [undefined, SIDE_OF[0]].includes(UNITS[t as UnitType].side);
+export const canFollow = (t: unknown): t is UnitType => typeof t === 'string' && TOWNSPEOPLE.includes(t as UnitType) && t !== 'villager' && t !== 'ram' && [undefined, SIDE_OF[0]].includes(UNITS[t as UnitType].side);
 const worth = (t: UnitType): number => Object.values(UNITS[t].cost).reduce((a, b) => a + b, 0);
-const ORDER = Object.keys(UNITS) as UnitType[];
+const ORDER = TOWNSPEOPLE;
 /** Most valuable first, so the front of the list is the best pick. */
 export const byWorth = (list: readonly UnitType[]): UnitType[] => [...list].sort((a, b) => worth(b) - worth(a) || ORDER.indexOf(a) - ORDER.indexOf(b));
 export const survivors = (w: World): UnitType[] => byWorth([...units(w, 0)].map(u => u.type).filter(canFollow));
@@ -49,4 +49,18 @@ const KEY = 'fordhold.campaign', OLD = 'fordhold.campaign.old';
 /** `lost` means something is stored that cannot be opened. It is set aside, not deleted, when the next save is written. */
 export function loadCampaign(): { progress: Progress; lost: boolean } { const p = readProgress(read(KEY)); return { progress: p ?? fresh(), lost: p === null && raw(KEY) !== null }; }
 export function saveCampaign(p: Progress): boolean { const before = raw(KEY); if (before !== null && loadCampaign().lost) keep(OLD, before); return write(KEY, p); }
-export const clearCampaign = (): void => remove(KEY);
+/** Progress as text to keep outside the browser: in a file, a note or a mail. */
+const PREFIX = 'FHC1.';
+export const progressCode = (p: Progress): string => PREFIX + btoa(JSON.stringify(p));
+/** Progress from such a text, or null if it is not one. It comes from outside, so it goes through `readProgress` like any save. */
+export function fromProgressCode(text: string): Progress | null {
+  const t = text.replace(/\s+/g, ''); if (!t.startsWith(PREFIX) || t.length > 20000) return null;
+  try { return readProgress(JSON.parse(atob(t.slice(PREFIX.length)))); } catch { return null; }
+}
+/** Keeps what is stored now as the earlier progress. An empty campaign is not worth losing the last good one for. */
+function setAside(): void { const before = raw(KEY), { progress, lost } = loadCampaign(); if (before !== null && (lost || progress.won.length)) keep(OLD, before); }
+/** The progress from before the last "Start over" or loaded copy, if it holds any victory. */
+export const earlierCampaign = (): Progress | null => { const p = readProgress(read(OLD)); return p?.won.length ? p : null; };
+/** Puts a copy in place of the progress in this browser. What was there is set aside, not deleted. */
+export function restoreCampaign(p: Progress): boolean { setAside(); return write(KEY, p); }
+export const clearCampaign = (): void => { setAside(); remove(KEY); };

@@ -10,7 +10,8 @@ import { say, type ClientState } from './state';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const add = <K extends keyof HTMLElementTagNameMap>(to: HTMLElement, tag: K, text = '', cls = ''): HTMLElementTagNameMap[K] => { const e = document.createElement(tag); e.textContent = text; e.className = cls; to.append(e); return e; };
-export const people = (n: number): string => (n * MEN).toLocaleString('en-US');
+/** How many a group stands for: men, or the animals themselves if it has nobody else. */
+export function people(us: Iterable<{ type: UnitType }>): string { let men = 0, beasts = 0; for (const u of us) { const b = UNITS[u.type].beasts; if (b) beasts += b; else men += MEN; } return (men || beasts).toLocaleString('en-US'); }
 /** My blocks in the order of their numbers, as indices into Battle.blocks. */
 export const mine = (w: World, me: PlayerId): number[] => w.battle!.blocks.flatMap((b, i) => (b.owner === me ? [i] : []));
 export const blockAt = (w: World, u: Unit): number | null => (w.battle && u.block !== undefined ? u.block : null);
@@ -48,9 +49,9 @@ export class BattleHud {
     const ids = mine(w, c.me), sig = `${t.id}/${c.me}/${ids.map(i => (all[i]!.length ? 1 : 0)).join('')}/${c.blocks.join()}`; if (sig !== this.sig) { this.sig = sig; this.rebuild(all, ids); }
     for (const p of [c.me, foe]) {
       const left = t.start[p] - w.players[p].stats.lost, edge = 100 - t.breaks[p], box = el(p === c.me ? 'army-me' : 'army-foe'); box.style.setProperty('--team', TEAMS[p].base); box.style.setProperty('--left', `${(left * 100) / t.start[p]}%`); box.style.setProperty('--edge', `${edge}%`);
-      box.querySelector('b')!.textContent = people(left); box.title = `This army runs when fewer than ${edge}% of its men are left`;
+      box.querySelector('b')!.textContent = people(all.flatMap((us, i) => (t.blocks[i]!.owner === p ? us : []))); box.title = `This army runs when fewer than ${edge}% of its men are left`;
     }
-    for (const b of el('card').querySelectorAll<HTMLElement>('[data-block]')) { const i = Number(b.dataset['block']), n = all[i]!.length; b.querySelector('small')!.textContent = n ? people(n) : 'Gone'; b.querySelector('em')!.textContent = n ? this.doing(i, all[i]!) : ''; b.querySelector<HTMLElement>('i')!.style.width = `${(n * 100) / t.blocks[i]!.start}%`; }
+    for (const b of el('card').querySelectorAll<HTMLElement>('[data-block]')) { const i = Number(b.dataset['block']), n = all[i]!.length; b.querySelector('small')!.textContent = n ? people(all[i]!) : 'Gone'; b.querySelector('em')!.textContent = n ? this.doing(i, all[i]!) : ''; b.querySelector<HTMLElement>('i')!.style.width = `${(n * 100) / t.blocks[i]!.start}%`; }
     for (const b of el('card').querySelectorAll<HTMLElement>('[data-deed]')) b.classList.toggle('act', this.deeds[Number(b.dataset['deed'])]!.on());
     const f = c.blocks[0]; if (f !== undefined && c.blocks.length === 1) el('hp').style.width = `${(all[f]!.length * 100) / t.blocks[f]!.start}%`;
   }
@@ -62,13 +63,13 @@ export class BattleHud {
     const { c } = this, w = this.loop.sim.world, card = el('card'), info = el('info'), t = w.battle!; card.textContent = ''; info.textContent = '';
     ids.forEach((i, n) => {
       const b = add(card, 'button', '', 'blk'), d = t.blocks[i]!; b.dataset['block'] = String(i); b.classList.toggle('act', c.blocks.includes(i)); b.setAttribute('aria-pressed', String(c.blocks.includes(i))); b.disabled = !all[i]!.length;
-      b.append(icon(all[i]![0]?.type ?? d.lines[0]!, 2)); const s = add(b, 'span'); add(s, 'b', d.name); const line = add(s, 'span', '', 'does'); add(line, 'small'); add(line, 'em'); add(add(s, 'span', '', 'bar'), 'i'); if (n < 9) add(b, 'kbd', String(n + 1));
+      b.append(icon(all[i]![0]?.type ?? d.lines[0]!, 2, c.me)); const s = add(b, 'span'); add(s, 'b', d.name); const line = add(s, 'span', '', 'does'); add(line, 'small'); add(line, 'em'); add(add(s, 'span', '', 'bar'), 'i'); if (n < 9) add(b, 'kbd', String(n + 1));
     });
     this.deeds.forEach((d, i) => { const b = add(card, 'button', '', 'deed'); b.dataset['deed'] = String(i); b.title = d.hint; add(add(b, 'span'), 'b', d.name); add(b, 'kbd', d.key); });
     if (!c.blocks.length) { add(info, 'h2', 'No block chosen'); add(info, 'p', 'Click your soldiers, a block below, or press its number. Then right-click the ground to march or an enemy to charge. Drag with the right button to choose which way they face.'); return; }
     const us = this.chosen(), kinds = [...new Set(us.map(u => u.type))], one = c.blocks.length === 1 ? t.blocks[c.blocks[0]!]! : null;
     add(info, 'h2', one ? one.name : `${c.blocks.length} blocks`); if (one) add(add(info, 'div', '', 'bar'), 'i').id = 'hp';
-    add(info, 'p', kinds.map((k: UnitType) => `${people(us.filter(u => u.type === k).length)} ${UNITS[k].name}`).join(', '));
+    add(info, 'p', kinds.map((k: UnitType) => `${people(us.filter(u => u.type === k))} ${UNITS[k].name}`).join(', '));
     const f = us[0]!; if (one && kinds.length === 1) add(info, 'p', `${unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor. ${UNITS[f.type].blurb}`);
   }
 }

@@ -17,10 +17,11 @@ export function drawBattleMap(canvas: HTMLCanvasElement, f: Battlefield, side: P
   const k = Math.min(r.width / (2 * wide), r.height / (2 * high)), to = (q: readonly [number, number]): Pt => [r.width / 2 + q[0] * k, r.height / 2 + q[1] * k];
   g.scale(d, d); g.lineJoin = 'round'; g.lineCap = 'round'; g.fillStyle = '#93b069'; g.fillRect(0, 0, r.width, r.height);
   for (let i = 0; i < 260; i++) { const x = (i * 7919) % r.width, y = (i * 104729) % r.height; p.line([[x, y], [x + 5, y - 2]], '#84a05c', 2); }
+  const river = new Path2D(); for (const s of f.ground) if (s.kind === 'water') { const a = to(flat(s.from)), b = to(flat(s.to)), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = ((b[1] - a[1]) / l) * (s.wide / 2) * k, ny = ((a[0] - b[0]) / l) * (s.wide / 2) * k; river.moveTo(a[0] + nx, a[1] + ny); river.lineTo(b[0] + nx, b[1] + ny); river.lineTo(b[0] - nx, b[1] - ny); river.lineTo(a[0] - nx, a[1] - ny); river.closePath(); }
   for (const s of f.ground) {
     const a = to(flat(s.from)), b = to(flat(s.to));
     if (s.kind === 'water') { p.line([a, b], '#e3cf9b', (s.wide + 1.4) * k); p.line([a, b], '#3f7da3', s.wide * k); }
-    else if (s.kind === 'ford') p.line([a, b], '#86b7cb', s.wide * k);
+    else if (s.kind === 'ford') { g.save(); g.clip(river); g.lineCap = 'butt'; p.line([a, b], '#a9cdd6', s.wide * k); g.restore(); }
     else if (s.kind === 'trees') { const n = Math.max(3, Math.floor(Math.hypot(b[0] - a[0], b[1] - a[1]) / 13)); for (let i = 0; i <= n; i++) for (const o of [-1, 0, 1]) { const x = a[0] + ((b[0] - a[0]) * i) / n + o * 11, y = a[1] + ((b[1] - a[1]) * i) / n + ((i * 5 + o * 7) % 9); p.dot(x, y + 3, 8, '#3f5c34'); p.dot(x - 1, y, 7, '#5f8547'); } }
   }
   for (const b of f.blocks) {

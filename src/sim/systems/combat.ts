@@ -52,13 +52,13 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
     if (u.cooldown > 0) return;
     u.cooldown = unitReload(w, u);
-    const usual = strike(w, u, t), dmg = w.battle ? Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1))) / 100)) : usual;
+    const dmg = blow(w, u, strike(w, u, t));
     if (range) launch(w, u, t, dmg);
     else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); if (d.sweep && t.kind === 'unit') sweep(w, u, t, Math.floor((dmg * d.sweep) / 100)); }
     return;
   }
   if (u.volley === 0 && t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE) {
-    const dmg = volleyDamage(w, u);
+    const dmg = blow(w, u, volleyDamage(w, u));
     if (dmg) { u.volley = volleyTicks(w); u.cooldown = 8; face(u, t.x, t.y); return launch(w, u, t, dmg); }
   }
   u.state = 'chasing';
@@ -68,6 +68,11 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   const wall = obstacle(w, u, goal);
   if (wall && wall.id !== t.id && (t.kind === 'building' || distanceTo(u.x, u.y, wall) < 2.5 * ONE)) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
   else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) { setOrder(u, o.resume); u.think = 60; } // Out of reach for good, so march on a while before looking again.
+}
+/** In a battle, chance and the training of the block count too. What is left over after rounding decides by chance, or small differences would vanish. */
+function blow(w: World, u: Unit, usual: number): number {
+  if (!w.battle || !usual) return usual;
+  return Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1)) * w.battle.blocks[u.block!]!.skill + randInt(w, 10000)) / 10000));
 }
 /** An elephant does not pick one man out of a crowd. */
 function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }

@@ -118,7 +118,7 @@ export type BlockMode = 'hold' | 'attack' | 'withdraw';
 export interface Block {
   owner: PlayerId; name: string;
   /** Kinds of soldiers from front to back, how many stand side by side, and how many there were at first. */
-  lines: UnitType[]; files: number; start: number; /** Room for each, in units. */ gap: number;
+  lines: UnitType[]; files: number; start: number; /** Room for each, in units. */ gap: number; /** Training and spirit: how hard they hit, in percent. */ skill: number;
   x: number; y: number; heading: number; mode: BlockMode;
   goal: { x: number; y: number } | null;
   /** Block to go after, or null. */ target: number | null;

@@ -84,7 +84,7 @@ export function hashWorld(w: World): number {
   if (w.battle) {
     text(w.battle.id); add(w.battle.breaks[0]); add(w.battle.breaks[1]); add(w.battle.start[0]); add(w.battle.start[1]);
     for (const m of w.battle.minds) { add(m.step); add(m.due ?? -1); }
-    for (const b of w.battle.blocks) { add(b.owner); text(b.lines.join()); add(b.files); add(b.gap); add(b.x); add(b.y); add(b.heading); text(b.mode); add(b.goal?.x ?? -1); add(b.goal?.y ?? -1); add(b.target ?? -1); add(b.path.length); for (const t of b.path) add(t); }
+    for (const b of w.battle.blocks) { add(b.owner); text(b.lines.join()); add(b.files); add(b.gap); add(b.skill); add(b.x); add(b.y); add(b.heading); text(b.mode); add(b.goal?.x ?? -1); add(b.goal?.y ?? -1); add(b.target ?? -1); add(b.path.length); for (const t of b.path) add(t); }
   }
   return h >>> 0;
 }

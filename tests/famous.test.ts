@@ -7,12 +7,12 @@ import { UNITS } from '../src/sim/data';
 import { Sim, type Replay } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { musters } from '../src/sim/systems/blocks';
-import { MAP_SIZE, ONE, Terrain } from '../src/sim/types';
-import { units } from '../src/sim/world';
+import { MAP_SIZE, ONE, Terrain, type World } from '../src/sim/types';
+import { removeEntity, units } from '../src/sim/world';
 import { run } from './helpers';
 
 /** What the cards promise: men on each side, and elephants. */
-const PROMISED: Record<string, [number, number, number]> = { sentinum: [40000, 38000, 0] };
+const PROMISED: Record<string, [number, number, number]> = { sentinum: [40000, 38000, 0], heraclea: [25000, 25500, 20], cannae: [86000, 50000, 0], zama: [34500, 50000, 80] };
 const block = (owner: 0 | 1, name: string, at: [number, number], o: Partial<BlockDef> = {}): BlockDef => ({ owner, name, ranks: [['princeps', 12]], at, heading: owner ? 2 : 6, files: 6, ...o });
 const field = (...blocks: BlockDef[]): Battlefield => ({ id: 'test', ground: [], breaks: [90, 90], blocks });
 
@@ -35,6 +35,10 @@ describe('the famous battles', () => {
     const left = musters(w); b.field.blocks.forEach((o, i) => { if (left[i]!.length * 5 > w.battle!.blocks[i]!.start) expect(w.battle!.minds[i]!.step, o.name).toBeGreaterThan(0); });
   }, 90000);
 });
+it('Heraclea: the river can only be crossed at the fords, and they stay within the river', () => {
+  const w = new Sim(battleConfig(BATTLES.find(b => b.field.id === 'heraclea')!, 0, 1, 1)).world, at = (right: number, up: number): number => w.terrain[Math.floor(31.5 - (right + up) * 0.7071) * MAP_SIZE + Math.floor(31.5 + (right - up) * 0.7071)]!;
+  for (const r of [-25, 0, 25]) expect(at(r, -13)).toBe(Terrain.Ford); for (const r of [-14, 14]) expect(at(r, -13)).toBe(Terrain.Water); for (const up of [-9, -17]) expect(at(0, up)).toBe(Terrain.Grass);
+});
 describe('the commander', () => {
   it('orders only blocks of the side it leads, and leaves the other alone', () => {
     const f = BATTLES[0]!.field, s = new Sim({ seed: 2, ai: [false, true], battle: f }), w = s.world; let given = 0;
@@ -56,6 +60,9 @@ describe('the commander', () => {
   it('nobody waits forever for a moment that never comes', () => {
     const f = field(block(0, 'A', [30, 45]), block(1, 'B', [30, 15], { plan: [{ when: { lost: ['A', 99] }, do: 'charge', target: 'A' }] })), s = new Sim({ seed: 1, ai: [false, true], battle: f }); s.world.tick = PATIENCE * 20 - 200; run(s, 180); expect(s.world.battle!.blocks[1]!.goal).toBeNull(); run(s, 400); expect(s.world.battle!.blocks[1]!.target).toBe(0);
   });
+  it('a well trained block beats the same number of raw men', () => {
+    let won = 0; for (let seed = 1; seed <= 6; seed++) { const s = new Sim({ seed, ai: [true, true], battle: { ...field(block(0, 'A', [30, 36], { skill: 120, plan: [{ when: { after: 0 }, do: 'charge', target: 'B' }] }), block(1, 'B', [30, 28], { skill: 80, plan: [{ when: { after: 0 }, do: 'charge', target: 'A' }] })), breaks: [50, 50] } }); while (s.world.winner === null && s.world.tick < 12000) s.tick(); if (s.world.winner === 0) won++; } expect(won).toBe(6);
+  });
   it('looks for the next enemy once the first is gone', () => {
     const f = field(block(0, 'A', [30, 45]), block(0, 'C', [10, 50]), block(1, 'B', [30, 15], { plan: [{ when: { after: 0 }, do: 'charge', target: 'A' }] })), s = new Sim({ seed: 1, ai: [false, true], battle: f }), w = s.world, b = w.battle!.blocks[2]!;
     run(s, 300); expect(b.target).toBe(0); for (const u of musters(w)[0]!) { w.entities.delete(u.id); w.actors.delete(u.id); } run(s, 400); expect(b.target).toBe(1);
@@ -72,10 +79,12 @@ describe('the commander', () => {
     const h = s.hash(), m = s.world.battle!.minds[0]!; m.step++; expect(s.hash()).not.toBe(h); m.step--; m.due = 5; expect(s.hash()).not.toBe(h);
   }, 30000);
 });
+const fell = (w: World, p: 0 | 1, n: number): void => { for (const u of [...units(w, p)].slice(0, n)) removeEntity(w, u); };
 describe('playing either side', () => {
+  it('counts elephants as animals, not as men', () => { const w = new Sim(battleConfig(BATTLES.find(b => b.field.id === 'zama')!, 0, 1, 1)).world; for (const u of [...units(w, 1)].filter(u => u.type === 'elephant').slice(0, 3)) removeEntity(w, u); w.winner = 0; expect(outcome(w, 0)!.rows[2]![1]).toBe('0 of 50,000, 15 of 80 elephants'); });
   it('the computer leads the other army, and a save knows whose side you are on', () => { for (const side of [0, 1] as const) { const c = battleConfig(BATTLES[0]!, side, 1, 1); expect(c.ai[side]).toBe(false); expect(c.ai[side ? 0 : 1]).toBe(true); expect(sideOf(c)).toBe(side); } expect(sideOf({ seed: 1, ai: [true, false] })).toBe(0); });
   it('the end compares your losses with the real ones', () => {
-    const b = BATTLES[0]!, w = new Sim(battleConfig(b, 1, 1, 1)).world; expect(outcome(w, 1)).toBeNull(); w.players[0].stats.lost = 87; w.players[1].stats.lost = 190; w.winner = 0; const o = outcome(w, 1)!;
+    const b = BATTLES[0]!, w = new Sim(battleConfig(b, 1, 1, 1)).world; expect(outcome(w, 1)).toBeNull(); fell(w, 0, 87); fell(w, 1, 190); w.winner = 0; const o = outcome(w, 1)!;
     expect(o.title).toBe('Defeat'); expect(o.lead).toContain('as it really happened'); expect(o.rows[1]).toEqual([b.sides[1], '19,000 of 38,000', b.losses[1]]); expect(o.rows[2]![1]).toBe('8,700 of 40,000'); w.winner = 1; expect(outcome(w, 1)!.title).toBe('Victory'); expect(outcome(w, 1)!.lead).toContain('another course');
   });
 });

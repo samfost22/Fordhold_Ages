@@ -5,7 +5,7 @@ import { startInEra } from './upgrades';
 import { addNode, addUnit, blockedAt, inMap, removeEntity } from './world';
 import { GAP, placeOf, slotOf } from './systems/blocks';
 
-/** A strip of ground from one tile to another, `wide` tiles across. Later strips go over earlier ones. */
+/** A strip of ground from one tile to another, `wide` tiles across. Later strips go over earlier ones. A ford only changes water. */
 export interface Strip { kind: 'water' | 'ford' | 'grass' | 'trees'; from: [number, number]; to: [number, number]; wide: number }
 /** When a commander gives an order. Any one of these is enough. Without any, he waits until the last march is done. */
 export interface When { /** Seconds into the battle. */ after?: number; /** A block has lost this percent. */ lost?: [block: string, percent: number]; /** A block is in a fight. */ fighting?: string; /** The last march is done. */ arrived?: true }
@@ -18,6 +18,7 @@ export interface BlockDef {
   at: [number, number]; heading: number; files: number;
   /** What the computer does with it, if it leads this side. */ plan?: Step[];
   /** Room for each in 1/1024 tiles, 512 if left out. Horses, elephants and skirmishers need more. */ gap?: number;
+  /** Training and spirit, in percent of the usual: how hard they hit. */ skill?: number;
 }
 /** What the rules need to know about a battle. It is part of SimConfig, so replays and saves carry it. */
 export interface Battlefield {
@@ -31,7 +32,7 @@ export function worldFromBattle(f: Battlefield, o: WorldOptions): World {
   const w = emptyWorld({ ...o, prepSeconds: 0, startEra: 3, maxEra: 3 }, Math.imul(o.seed + 1, 2654435761) | 0);
   for (const s of f.ground) paint(w, s);
   for (const p of [0, 1] as const) { startInEra(w, p, 3); w.players[p].vis.fill(Vis.Visible); w.players[p].supply.fill(1); }
-  const blocks: Block[] = f.blocks.map(b => ({ owner: b.owner, name: b.name, lines: b.ranks.map(r => r[0]), files: b.files, start: b.ranks.reduce((n, r) => n + r[1], 0), x: b.at[0] * ONE + ONE / 2, y: b.at[1] * ONE + ONE / 2, heading: b.heading, gap: b.gap ?? GAP, mode: 'hold', goal: null, target: null, path: [] }));
+  const blocks: Block[] = f.blocks.map(b => ({ owner: b.owner, name: b.name, lines: b.ranks.map(r => r[0]), files: b.files, start: b.ranks.reduce((n, r) => n + r[1], 0), x: b.at[0] * ONE + ONE / 2, y: b.at[1] * ONE + ONE / 2, heading: b.heading, gap: b.gap ?? GAP, skill: b.skill ?? 100, mode: 'hold', goal: null, target: null, path: [] }));
   w.battle = { id: f.id, blocks, minds: blocks.map(() => ({ step: 0, due: null })), breaks: ([0, 1] as const).map(p => f.breaks[p] + (o.ai[p] ? NERVE[o.difficulty] : 0)) as [number, number], start: [0, 0] };
   f.blocks.forEach((d, i) => {
     const b = blocks[i]!; let slot = 0;
@@ -50,6 +51,7 @@ function paint(w: World, s: Strip): void {
     if (4 * (ex * ex + ey * ey) > s.wide * s.wide * l2 * l2) continue;
     const t = y * N + x, old = w.entities.get(w.occupancy[t]!);
     if (s.kind === 'trees') { if (inMap(x, y) && !blockedAt(w, x, y) && (x * 7 + y * 13 + x * y) % 3 !== 0) addNode(w, 'tree', x, y); continue; }
+    if (s.kind === 'ford' && w.terrain[t] !== Terrain.Water) continue;
     if (old) removeEntity(w, old); w.terrain[t] = s.kind === 'water' ? Terrain.Water : s.kind === 'ford' ? Terrain.Ford : Terrain.Grass;
   }
 }

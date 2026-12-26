@@ -49,6 +49,6 @@ export class BattleScreen {
       col.append(rows, make('p', b.numbers[p], 'src')); box.append(col);
     }
     const real = make('section'), links = make('p', 'Sources: ', 'src'); b.sources.forEach((s, i) => { const a = make('a', s.name); a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(i ? ', ' : '', a); });
-    const told = make('details'); told.ontoggle = () => this.map(); told.append(make('summary', 'What really happened'), make('p', b.story), make('p', `${b.sides[0]}: ${b.losses[0]}. ${b.sides[1]}: ${b.losses[1]}.`)); real.append(make('h3', 'History'), told, make('p', `${b.assumed} How well each unit fights is our assumption too, chosen so that repeated battles usually end as the real one did.`, 'src'), links); box.append(real); this.map();
+    const told = make('details'); told.ontoggle = () => this.map(); told.append(make('summary', 'What really happened'), make('p', b.story), make('p', `${b.sides[0]}: ${b.losses[0]}. ${b.sides[1]}: ${b.losses[1]}.`)); real.append(make('h3', 'History'), told, make('p', `${b.assumed} How well each kind of soldier fights is our assumption too. The same soldier is equally strong in every battle, and nobody gets a bonus, so the day can end differently than it did.`, 'src'), links); box.append(real); this.map();
   }
 }

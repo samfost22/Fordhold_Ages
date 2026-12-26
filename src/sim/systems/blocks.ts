@@ -117,7 +117,8 @@ function heldBy(w: World, i: number, us: readonly Unit[], f: Files): Holdup {
   const b = w.battle!.blocks[i]!;
   const strikes = us.filter(u => u.state === 'attacking').length;
   if (loose(us) ? b.mode === 'attack' && strikes * 3 > us.length : b.mode === 'attack' && f.engaged * BATTLE.stopAt > f.filled) return 'enemy';
-  let late = 0; for (const u of us) if (u.state !== 'attacking') { const [x, y] = postOf(w, i, u); if (Math.max(Math.abs(x - u.x), Math.abs(y - u.y)) > 2 * ONE) late++; }
+  // Whoever is held up by a fight counts too, or the block would leave its own people behind. Only on the way back they strike between two steps.
+  let late = 0; for (const u of us) if (b.mode !== 'withdraw' || u.state !== 'attacking') { const [x, y] = postOf(w, i, u); if (Math.max(Math.abs(x - u.x), Math.abs(y - u.y)) > 2 * ONE) late++; }
   return late * (b.target !== null ? 3 : 2) > us.length ? 'late' : b.wait ? 'friends' : null;
 }
 export const holdup = (w: World, i: number, us: readonly Unit[]): Holdup => heldBy(w, i, us, filesOf(w, i));

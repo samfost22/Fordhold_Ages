@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockDef } from '../src/sim/battlefield';
+import { BATTLES } from '../src/sim/battles';
 import type { Command } from '../src/sim/commands';
 import { BATTLE } from '../src/sim/data';
 import { Sim } from '../src/sim/sim';
-import { filesOf, middleOf, musters } from '../src/sim/systems/blocks';
+import { filesOf, middleOf, musters, postOf } from '../src/sim/systems/blocks';
 import { ONE, type Unit, type UnitType } from '../src/sim/types';
 import { removeEntity } from '../src/sim/world';
 import { run } from './helpers';
@@ -30,6 +31,9 @@ describe('battle lines', () => {
       expect(a!.filter(u => Math.abs(u.x - 30.5 * ONE) < 2.5 * ONE && inside(u, b!)).length).toBe(0); for (const u of a!) for (const e of b!) near = Math.min(near, Math.hypot(u.x - e.x, u.y - e.y));
     }
     expect(near).toBeGreaterThan(400);
+  });
+  it('nobody walks through an enemy, not even on the way to somewhere else', () => {
+    const s = fight(3, block(0, 'A', 6, 6, [30, 34]), block(1, 'Wall', 60, 20, [30, 30])), w = s.world; s.tick([march(0, 30, 20, 'withdraw')]); for (let i = 0; i < 80; i++) { run(s, 10); const front = Math.max(...musters(w)[1]!.map(u => u.y)); for (const u of musters(w)[0]!) expect(u.y).toBeGreaterThan(front - ONE); }
   });
   it('only those in reach strike, three ranks of pikes and two of swords, and the rest stand ready', () => {
     for (const [type, deep] of [['princeps', 2], ['pikeman', 3]] as const) {
@@ -60,10 +64,17 @@ describe('orders in a fight', () => {
     const turned = lost('attack'), facing = lost('withdraw'); expect(turned, `${turned} against ${facing}`).toBeGreaterThan(facing);
   });
   it('archers on the march do not stop to shoot', () => {
-    const s = fight(3, block(0, 'A', 24, 12, [20, 50], { type: 'archer' }), block(1, 'B', 40, 10, [30, 30])), w = s.world; s.tick([march(0, 20, 20)]); run(s, 700); expect(w.battle!.blocks[0]!.y).toBeLessThan(24 * ONE);
+    const s = fight(3, block(0, 'A', 24, 6, [20, 50], { type: 'archer' }), block(1, 'B', 40, 6, [25, 30])), w = s.world; s.tick([march(0, 20, 20)]); run(s, 700); expect(w.battle!.blocks[0]!.y).toBeLessThan(24 * ONE);
   });
   it('whoever stands in the way is fought, and the march goes on once he is gone', () => {
     const s = frail(fight(3, block(0, 'A', 75, 15, [30, 36]), block(1, 'B', 10, 10, [30, 28]), block(1, 'Far', 20, 10, [55, 55]))), w = s.world, b = w.battle!.blocks[0]!; s.tick([march(0, 30, 12)]); let fought = 0; for (let i = 0; i < 100 && b.goal; i++) { run(s, 20); fought += striking(musters(w)[0]!); } expect(fought).toBeGreaterThan(10); expect(musters(w)[1]!.length).toBe(0); expect(b.y).toBe(12 * ONE);
+  });
+  it('a charge held up on the way stays with its people instead of running ahead', () => {
+    const s = new Sim({ seed: 3, ai: [true, true], battle: BATTLES.find(b => b.field.id === 'heraclea')!.field }), w = s.world;
+    for (let i = 0; i < 40; i++) { run(s, 60); musters(w).forEach((us, k) => { if (us.length < 6) return; const [x, y] = middleOf(us), at = us.map(u => postOf(w, k, u)), n = us.length; expect(Math.hypot(at.reduce((a, p) => a + p[0], 0) / n - x, at.reduce((a, p) => a + p[1], 0) / n - y), `${w.battle!.blocks[k]!.name} at ${w.tick}`).toBeLessThan(4 * ONE); }); }
+  });
+  it('a wall of people hemmed in from two sides takes every blow as if from behind', () => {
+    const s = locked(), w = s.world; expect(filesOf(w, 0).hemmed).toBe(false); const t = fight(3, block(0, 'A', 60, 15, [30, 30]), block(1, 'Front', 30, 15, [30, 25]), block(1, 'Back', 30, 15, [30, 38], { heading: 6 })); t.tick([charge(1, 0, 1), charge(2, 0, 1)]); run(t, 300); expect(filesOf(t.world, 0).hemmed).toBe(true); expect(filesOf(t.world, 1).hemmed).toBe(false);
   });
 });
 describe('friends', () => {

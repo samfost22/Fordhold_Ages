@@ -122,7 +122,7 @@ export interface Block {
   x: number; y: number; heading: number; mode: BlockMode;
   goal: { x: number; y: number } | null;
   /** Block to go after, or null. */ target: number | null;
-  path: number[];
+  path: number[]; /** Point beside friends to go round by, and how long it has waited behind them. */ round: { x: number; y: number } | null; wait: number;
 }
 /** How far the commander of a computer side has come with the plan of a block, and the tick at which he acts next. */
 export interface Mind { step: number; due: number | null }

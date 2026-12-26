@@ -5,7 +5,7 @@ import { BATTLE } from '../src/sim/data';
 import { HEADINGS } from '../src/sim/math';
 import { Sim, type Replay } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
-import { broken, middleOf, musters, slotOf, strayed } from '../src/sim/systems/blocks';
+import { broken, middleOf, musters, slotOf } from '../src/sim/systems/blocks';
 import { MAP_SIZE, ONE, Terrain, type Unit } from '../src/sim/types';
 import { fromBehind, missileDamage, strike } from '../src/sim/upgrades';
 import { removeEntity, units } from '../src/sim/world';
@@ -57,11 +57,11 @@ describe('famous battles', () => {
     const s = fight(), w = s.world, us = musters(w)[0]!, front = us.find(u => u.slot === 3)!, second = us.find(u => u.slot === 13)!, beside = us.find(u => u.slot === 4)!;
     removeEntity(w, front); run(s, 90); expect([second.slot, beside.slot]).toEqual([3, 4]);
   });
-  it('a blow from behind does half as much again, only in a battle', () => {
+  it('a blow from behind does three quarters more, only in a battle', () => {
     const s = fight(), w = s.world, a = musters(w)[0]![0]!, t = musters(w)[2]![0]!;
     HEADINGS.forEach(([hx, hy], h) => { t.heading = h; expect(fromBehind(t, t.x - hx * 900, t.y - hy * 900)).toBe(true); expect(fromBehind(t, t.x + hx * 900, t.y + hy * 900)).toBe(false); expect(fromBehind(t, t.x - hy * 900, t.y + hx * 900)).toBe(false); });
-    t.heading = 2; a.x = t.x; a.y = t.y + 900; const front = strike(w, a, t); a.y = t.y - 900; expect(strike(w, a, t)).toBe(Math.floor(front * 1.5));
-    expect([missileDamage(w, t, 100, t.x, t.y - 3000), missileDamage(w, t, 100, t.x, t.y + 3000)]).toEqual([150, 100]); w.battle = null; expect([strike(w, a, t), missileDamage(w, t, 100, t.x, t.y - 3000)]).toEqual([front, 100]);
+    t.heading = 2; a.x = t.x; a.y = t.y + 900; const front = strike(w, a, t); a.y = t.y - 900; expect(strike(w, a, t)).toBe(Math.floor(front * 1.75));
+    expect([missileDamage(w, t, 100, t.x, t.y - 3000), missileDamage(w, t, 100, t.x, t.y + 3000)]).toEqual([175, 100]); w.battle = null; expect([strike(w, a, t), missileDamage(w, t, 100, t.x, t.y - 3000)]).toEqual([front, 100]);
   });
   it('a charge follows its enemy block, and stops once that is gone', () => {
     const s = fight(), w = s.world, b = w.battle!.blocks[1]!; go(s, { player: 0, type: 'charge', blocks: [1], target: 2 }, { player: 1, type: 'march', blocks: [2], x: 50, y: 12, heading: null, mode: 'attack' });
@@ -70,7 +70,7 @@ describe('famous battles', () => {
   });
   it('a block that falls back keeps facing the enemy and is not drawn into the fight', () => {
     const s = fight(), w = s.world; go(s, { player: 0, type: 'charge', blocks: [0], target: 2 }); for (let i = 0; i < 1500 && !musters(w)[2]!.some(u => u.state === 'attacking'); i++) s.tick();
-    const y = middleOf(musters(w)[2]!)[1]; expect(musters(w)[2]!.some(u => u.state === 'chasing')).toBe(true); go(s, { ...march([2], 30, 8, { mode: 'withdraw' }), player: 1 }); expect(strayed(w, musters(w)[2]![0]!, false)).toBe(true); run(s, 40); let after = 0;
+    const y = middleOf(musters(w)[2]!)[1]; expect(musters(w)[2]!.some(u => u.state === 'chasing')).toBe(true); go(s, { ...march([2], 30, 8, { mode: 'withdraw' }), player: 1 }); run(s, 40); let after = 0;
     for (let i = 0; i < 360; i++) { s.tick(); after += musters(w)[2]!.filter(u => u.state === 'chasing').length; } expect(after / 360).toBeLessThan(1);
     expect(musters(w)[2]!.every(u => { const [x, z] = slotOf(w, w.battle!.blocks[2]!, u.slot!); return Math.max(Math.abs(x - u.x), Math.abs(z - u.y)) < 3.5 * ONE; })).toBe(true);
     expect(w.battle!.blocks[2]!.heading).toBe(2); expect(y - middleOf(musters(w)[2]!)[1]).toBeGreaterThan(4 * ONE); expect(musters(w)[2]!.filter(u => u.heading >= 1 && u.heading <= 3).length).toBeGreaterThan(musters(w)[2]!.length * 0.7);

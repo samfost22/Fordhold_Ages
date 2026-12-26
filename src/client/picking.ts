@@ -16,6 +16,11 @@ export function pick(sim: Sim, view: Renderer, cam: Camera, sx: number, sy: numb
   }
   return null;
 }
+/** Battles: the block under a point. A standard counts before the crowd below it. */
+export function pickBlock(sim: Sim, view: Renderer, cam: Camera, sx: number, sy: number): number | null {
+  const [a, b] = cam.toPlane(sx, sy), hit = view.banners().reverse().find(o => Math.abs(a - o.x) < 16 * o.k && b > o.y - 50 * o.k && b < o.y - 4 * o.k); if (hit) return hit.block;
+  const e = pick(sim, view, cam, sx, sy); return e?.kind === 'unit' && e.block !== undefined ? e.block : null;
+}
 export function unitsInBox(sim: Sim, view: Renderer, cam: Camera, owner: number, b: { x0: number; y0: number; x1: number; y1: number }): Unit[] {
   const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
   return [...units(sim.world)].filter(u => { if (u.owner !== owner) return false; const [x, y] = cam.toScreen(...view.position(u), 14); return x >= x0 && x <= x1 && y >= y0 && y <= y1; });

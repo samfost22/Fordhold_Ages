@@ -34,6 +34,14 @@ export function nearestFoe(w: World, u: Unit, tiles: number): Unit | null {
   return best;
 }
 
+/** The closest enemy whose center is nearer than `reach` units, for less than a tile. Reads where people are now, not where they stood when sorted. */
+export function foeWithin(w: World, u: Unit, reach: number): Unit | null {
+  let s = squares.get(w); if (!s || s.tick !== w.tick) s = sortUnits(w);
+  const cells = s.cells[u.owner === 0 ? 1 : 0], R = reach + ONE / 4, x1 = cellOf(u.x + R), y1 = cellOf(u.y + R); let best: Unit | null = null, bd = reach;
+  for (let y = cellOf(u.y - R); y <= y1; y++) for (let x = cellOf(u.x - R); x <= x1; x++) for (const e of cells[y * SIDE + x]!) { const d = len(e.x - u.x, e.y - u.y); if ((d < bd || (d === bd && best && e.id < best.id)) && w.entities.get(e.id) === e) { bd = d; best = e; } }
+  return best;
+}
+
 const head = new Int32Array(N * N), next: number[] = [], at: number[] = [];
 /**
  * Visits all pairs in which both coordinates are less than `reach` apart, in the order of two nested loops over `list`.

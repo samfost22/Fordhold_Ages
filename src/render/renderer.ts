@@ -114,22 +114,30 @@ export class Renderer {
     if (b.complete && b.type !== 'farm' && b.size > 1 && b.hp < maxHp(w, b) * 0.55) for (let i = 0; i < 3; i++) { const k = (now / 900 + i * 0.33) % 1, [x, y] = iso(b.tx + b.size / 2 + (i - 1) * 0.45, b.ty + b.size / 2, 30); p.dot(x + k * 9, y - k * 42, 3 + k * 9, `rgba(50,48,56,${0.5 * (1 - k)})`); p.poly([[x - 6, y + 4], [x + Math.sin(now / 90 + i) * 3, y - 13], [x + 6, y + 4]], i % 2 ? '#ffc04a' : '#ff6f3d'); }
   }
   private unit(u: Unit, now: number): void {
-    const { g } = this, [x, y] = iso(...this.position(u)), z = this.cam.zoom * this.dpr, reload = unitReload(this.loop.sim.world, u), moving = u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
+    const { g } = this, [x, y] = iso(...this.position(u)), z = this.cam.zoom * this.dpr, reload = unitReload(this.loop.sim.world, u), moving = u.block !== undefined ? this.walks(u) : u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
     this.poses.draw(g, { type: u.type, owner: u.owner, facing: u.facing, walk: moving ? now / 85 + u.id : 0, swing: work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, carry: u.carry?.resource ?? null, era: this.loop.sim.world.players[u.owner].level - 1, wall: u.shield }, (x - this.cam.x) * z + this.canvas.width / 2, (y - this.cam.y) * z + this.canvas.height / 2, z);
   }
+  /** In a block people follow their place, not a path of their own, so what counts is whether they really move. */
+  private walks(u: Unit): boolean { const q = this.loop.previous.get(u.id); return !!q && Math.abs(q.x - u.x) + Math.abs(q.y - u.y) > 20; }
   /** Battles: a ring under everyone in a chosen block, as one stroke because it can be hundreds. */
   private feet(drawn: readonly [number, Entity][]): void {
     const g = this.g, c = this.client; if (!c.blocks.length) return; const on = new Set(c.blocks); g.beginPath();
     for (const [, e] of drawn) if (e.kind === 'unit' && e.block !== undefined && on.has(e.block)) { const [x, y] = iso(...this.position(e)), r = (GIRTH[e.type] ?? 8) + 3; g.moveTo(x + r, y); g.ellipse(x, y, r, r * 0.55, 0, 0, 7); }
     g.strokeStyle = '#ffffff'; g.lineWidth = 1.8; g.stroke();
   }
+  /** Battles: where the standard of each block stands, on the plane of the ground. They step aside for each other so that every one can be read and clicked. */
+  banners(): { block: number; x: number; y: number; k: number }[] {
+    const all = musters(this.loop.sim.world), k = Math.max(1, 0.8 / this.cam.zoom), out: { block: number; x: number; y: number; k: number }[] = [];
+    all.forEach((us, block) => { if (!us.length) return; let [x, y] = iso(...this.midst(us)); y -= 34; const [dx, dy] = [[0, 0], [1, 0], [-1, 0], [0, -1], [1, -1], [-1, -1], [2, 0], [-2, 0]].find(([i, j]) => !out.some(o => Math.abs(o.x - x - i! * 32 * k) < 31 * k && Math.abs(o.y - y - j! * 50 * k) < 49 * k)) ?? [0, 0]; x += dx! * 32 * k; y += dy! * 50 * k; out.push({ block, x, y, k }); });
+    return out;
+  }
   /** Battles: a standard over every block with its number and what is left of it, where it is going, and the way it will face. */
   private standards(): void {
-    const { g, pen: p, client: c } = this, w = this.loop.sim.world, all = musters(w), blocks = w.battle!.blocks, count = [0, 0], k = Math.max(1, 0.8 / this.cam.zoom);
+    const { g, pen: p, client: c } = this, w = this.loop.sim.world, all = musters(w), blocks = w.battle!.blocks, count = [0, 0], at = new Map(this.banners().map(b => [b.block, b]));
     for (const i of c.blocks) { const b = blocks[i]; if (!b?.goal || !all[i]!.length) continue; const from = iso(...this.midst(all[i]!)), to = iso(b.goal.x / ONE, b.goal.y / ONE); g.setLineDash([9, 7]); p.line([from, to], b.target !== null ? '#ff9d8a' : '#ffffffc0', 2.5); g.setLineDash([]); this.arrow(to, b.heading, b.files, '#ffffffc0'); }
     blocks.forEach((b, i) => {
-      const n = ++count[b.owner]!, us = all[i]!; if (!us.length) return; const [x, y] = iso(...this.midst(us)), own = b.owner === c.me, t = TEAMS[b.owner];
-      g.save(); g.translate(x, y - 34); g.scale(k, k); p.line([[0, 6], [0, -46]], '#4d3b30', 3); p.poly([[-13, -46], [13, -46], [13, -20], [0, -14], [-13, -20]], t.base, c.blocks.includes(i) ? '#ffffff' : t.dark); p.line([[-15, -47], [15, -47]], '#4d3b30', 3.5);
+      const n = ++count[b.owner]!, us = all[i]!, place = at.get(i); if (!place) return; const { x, y, k } = place, own = b.owner === c.me, t = TEAMS[b.owner];
+      g.save(); g.translate(x, y); g.scale(k, k); p.line([[0, 6], [0, -46]], '#4d3b30', 3); p.poly([[-13, -46], [13, -46], [13, -20], [0, -14], [-13, -20]], t.base, c.blocks.includes(i) ? '#ffffff' : t.dark); p.line([[-15, -47], [15, -47]], '#4d3b30', 3.5);
       if (own) { g.fillStyle = '#ffffff'; g.font = '700 19px Barlow, sans-serif'; g.textAlign = 'center'; g.fillText(String(n), 0, -26); } else p.dot(0, -32, 5, t.light);
       this.bar(0, -8, 34, us.length / b.start); g.restore();
     });

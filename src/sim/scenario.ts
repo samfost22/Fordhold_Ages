@@ -3,7 +3,7 @@ import { emptyWorld, type WorldOptions } from './mapgen';
 import { findPath } from './pathfind';
 import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
 import { startInEra } from './upgrades';
-import { addBuilding, addNode, addUnit, blockedAt, buildings, inMap, nodes, pathGrid, tileOf, units } from './world';
+import { addBuilding, addNode, addUnit, blockedAt, buildings, inMap, isEdge, nodes, pathGrid, tileOf, units } from './world';
 
 export interface ScenarioRules { name: string; difficulty: Difficulty; prepSeconds: number; era: Era; maxEra: Era; stock: Record<ResourceKind, number> }
 /** Plain JSON. Terrain is run-length text, resources are base-36 gaps between tile indices. */
@@ -36,7 +36,8 @@ export function worldFromScenario(s: Scenario, o: WorldOptions): World {
   const each = (gaps: string, f: (i: number) => void): void => { let i = 0; if (gaps) for (const d of gaps.split('.')) f((i += parseInt(d, 36))); };
   for (const t of NODE_TYPES) each(s.nodes[t], i => { if (fits(w, i % N, Math.floor(i / N), 1, false)) addNode(w, t, i % N, Math.floor(i / N)); });
   for (const p of [0, 1] as const) each(s.roads[p], i => { if (canPave(w, i)) w.roads[i] = p + 1; });
-  for (const [t, p, x, y] of s.units) if (!blockedAt(w, x, y)) addUnit(w, t, p, x * ONE + ONE / 2, y * ONE + ONE / 2);
+  // Older scenarios may have people on the edge, where nobody can stand any more. They move in by a tile.
+  for (const [t, p, a, b] of s.units) { const x = Math.max(1, Math.min(N - 2, a)), y = Math.max(1, Math.min(N - 2, b)); if (!blockedAt(w, x, y)) addUnit(w, t, p, x * ONE + ONE / 2, y * ONE + ONE / 2); }
   return w;
 }
 /** Where a finished road can lie: dry or shallow ground with nothing on it but a wall or gate. */
@@ -102,7 +103,7 @@ export function problems(w: World): string[] {
   if (![...units(w, 0)].some(u => u.type === 'villager')) out.push('Give yourself at least 1 villager');
   if (tc[0] && tc[1]) {
     // Fences do not count as a barrier: they can be broken. Water does.
-    const land = { size: N, blocked: (t: number) => w.terrain[t] === Terrain.Water };
+    const land = { size: N, blocked: (t: number) => w.terrain[t] === Terrain.Water || isEdge(t) };
     if (!findPath(land, (tc[0].ty + 2) * N + tc[0].tx + 2, { x: tc[1].tx + 2, y: tc[1].ty + 2, size: 0 }).reached) out.push('Water cuts the two towns apart. Add a ford');
     else if (!findPath(pathGrid(w, 0), Math.min(N - 2, tc[0].ty + 4) * N + tc[0].tx + 2, { x: tc[1].tx, y: tc[1].ty, size: 4 }).reached && ![...buildings(w)].some(b => b.type === 'wall')) out.push('Trees or rocks block every route between the towns');
   }

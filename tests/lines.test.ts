@@ -93,6 +93,12 @@ describe('orders in a fight', () => {
 });
 describe('friends', () => {
   const inside = (s: Sim): number => { const [a, b] = musters(s.world); return a!.filter(u => b!.some(e => Math.abs(e.x - u.x) < 400 && Math.abs(e.y - u.y) < 400)).length; };
+  it('a march waits for friends once, a few seconds, and then goes all the way through', () => {
+    // A friendly line from edge to edge, with no way round it.
+    const s = fight(3, block(0, 'Leaving', 30, 10, [30, 40]), block(0, 'Wall', 770, 110, [31, 32]), block(1, 'Far', 1, 1, [5, 5])), w = s.world, b = w.battle!.blocks[0]!; s.tick([march(0, 30, 22)]);
+    let stops = 0, still = 0, longest = 0, last = b.y; for (let i = 0; i < 120 && b.goal; i++) { run(s, 10); if (b.y === last) { if (!still) stops++; still++; longest = Math.max(longest, still); } else still = 0; last = b.y; }
+    expect(b.goal).toBeNull(); expect(stops).toBe(1); expect(longest).toBeLessThanOrEqual(10);
+  });
   it('a second line goes round the first, only people who throw or shoot slip through', () => {
     for (const [type, through] of [['princeps', false], ['veles', true]] as const) {
       const s = fight(3, block(0, 'Rear', 30, 10, [30, 44], { type }), block(0, 'Front', 30, 10, [30, 36]), block(1, 'Far', 1, 1, [5, 5])), w = s.world, b = w.battle!.blocks[0]!; s.tick([march(0, 30, 24)]); let most = 0, aside = 0; for (let i = 0; i < 120 && b.goal; i++) { run(s, 10); most = Math.max(most, inside(s)); aside = Math.max(aside, Math.abs(b.x - 30.5 * ONE)); }

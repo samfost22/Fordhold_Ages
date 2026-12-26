@@ -124,8 +124,10 @@ function heldBy(w: World, i: number, us: readonly Unit[], f: Files): Holdup {
   if (loose(us) ? b.mode === 'attack' && strikes * 3 > us.length : b.mode === 'attack' && f.engaged * BATTLE.stopAt > f.filled) return 'enemy';
   // On a charge, whoever is four tiles behind counts twice. Whoever is held up by a fight counts too, or the block would leave its own people behind. Only on the way back they strike between two steps.
   let late = 0; for (const u of us) if (b.mode !== 'withdraw' || u.state !== 'attacking') { const [x, y] = postOf(w, i, u), off = Math.max(Math.abs(x - u.x), Math.abs(y - u.y)); if (off > 2 * ONE) late += b.target !== null && off > 4 * ONE ? 2 : 1; }
-  return late * (b.target !== null ? 3 : 2) > us.length ? 'late' : b.wait ? 'friends' : null;
+  return late * (b.target !== null ? 3 : 2) > us.length ? 'late' : b.wait && b.wait < patience(b) ? 'friends' : null;
 }
+/** Seconds a block waits for friends in its way. Shorter on a march, because whoever is told to leave should leave. */
+const patience = (b: Block): number => (b.target === null ? BATTLE.patience >> 1 : BATTLE.patience);
 export const holdup = (w: World, i: number, us: readonly Unit[]): Holdup => heldBy(w, i, us, filesOf(w, i));
 
 /** Half the width of a block and half its depth, seen along a direction 1024 long. */
@@ -164,8 +166,8 @@ export function stepBlocks(w: World): void {
     const next = b.path[0], [gx, gy] = b.round ? [b.round.x, b.round.y] : next === undefined ? [b.goal.x, b.goal.y] : [(next % N) * ONE + ONE / 2, Math.floor(next / N) * ONE + ONE / 2];
     if (beat && !b.round) {
       const way = friendsAhead(w, i, all, gx, gy); if (way && way !== 'wait') { b.round = way; b.wait = 0; return; }
-      // Two blocks could wait for each other forever, so after a while they squeeze past.
-      b.wait = way === 'wait' ? (b.wait + 1) % BATTLE.patience : 0;
+      // Two blocks could wait for each other forever, so after a while they squeeze past, and do not stop again until they are through.
+      b.wait = way === 'wait' ? Math.min(b.wait + 1, patience(b)) : 0;
     }
     if (heldBy(w, i, us, counted[i]!)) return;
     let pace = Infinity; for (const u of us) pace = Math.min(pace, unitSpeed(w, u)); pace = Math.floor((pace * (b.mode === 'withdraw' ? BATTLE.withdraw : BATTLE.pace)) / 100);

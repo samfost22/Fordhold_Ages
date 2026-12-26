@@ -35,7 +35,7 @@ Codes from the seven-age version still load. Footmen become Spear Militia, bowme
 - Touch controls are basic.
 - Balance has been measured by the computer playing both sides, not by people. The numbers are in [docs/balance.md](docs/balance.md).
 - Rewards add up without a limit. That is fine for three provinces, but a longer campaign will need a cap or a choice.
-- In a famous battle elephants never panic, there are no hills, and nobody is chased down after an army breaks. How well each unit fights is an assumption.
+- In a famous battle elephants never panic, there are no hills, and nobody is chased down after an army breaks. How well each kind of soldier fights is an assumption, the same for both sides. Some battles are therefore much harder from one side, and the battle page says which.
 
 ## Roadmap
 1. Chapters beyond Italy, with rivals of their own. A province is an entry in `src/sim/provinces.ts` plus a map and art

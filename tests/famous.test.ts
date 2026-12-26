@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { battleConfig, outcome, sideOf } from '../src/client/battleScreen';
+import { chances, battleConfig, outcome, sideOf } from '../src/client/battleScreen';
 import { commandBattle, PATIENCE } from '../src/sim/battleAi';
 import type { Battlefield, BlockDef } from '../src/sim/battlefield';
-import { BATTLES, men } from '../src/sim/battles';
+import { BATTLES, harder, men } from '../src/sim/battles';
 import { UNITS } from '../src/sim/data';
 import { Sim, type Replay } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
@@ -30,6 +30,10 @@ describe('the famous battles', () => {
     for (const o of b.field.blocks) { expect(o.name.length, o.name).toBeLessThanOrEqual(15); expect(o.plan?.length, o.name).toBeGreaterThan(0);
       for (const s of o.plan!) { if (s.target) { expect(names).toContain(s.target); expect(owner(s.target)).not.toBe(o.owner); } for (const n of [s.when?.lost?.[0], s.when?.fighting]) if (n) expect(names).toContain(n); if (s.to) expect(Math.min(...s.to, ...s.to.map(v => 63 - v)), o.name).toBeGreaterThan(0); if (s.do === 'march' || s.do === 'back') expect(s.to).toBeDefined(); } }
     for (const s of b.sources) expect(s.url).toMatch(/^https:/);
+  });
+  it('the page says openly which side is harder', () => {
+    for (const b of BATTLES) { expect(b.odds[0] + b.odds[1], b.name).toBe(40); const hard = harder(b), text = chances(b); if (hard === null) expect(text).toContain('Either side can win'); else { expect(b.odds[hard]).toBeLessThan(b.odds[1 - hard]!); expect(text).toContain(`The harder side is ${b.sides[hard]}.`); } }
+    const b = BATTLES[0]!; expect(harder({ ...b, odds: [20, 20] })).toBeNull(); expect(harder({ ...b, odds: [27, 13] })).toBe(1); expect(harder({ ...b, odds: [13, 27] })).toBe(0); expect(harder({ ...b, odds: [26, 14] })).toBeNull();
   });
   it.each(BATTLES.map(b => [b.name, b] as const))('%s: fought by two computers, it ends in time and every block carries out its plan', (_n, b) => {
     const s = new Sim({ seed: 4, ai: [true, true], battle: b.field }), w = s.world; while (w.winner === null && w.tick < 20 * 60 * 16) s.tick(); expect(w.winner).not.toBeNull(); expect(w.tick).toBeGreaterThan(20 * 60 * 3);

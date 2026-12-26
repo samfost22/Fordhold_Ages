@@ -10,7 +10,10 @@ export interface FamousBattle {
   /** Where the size of each army comes from, and what we had to assume. */ numbers: [string, string]; assumed: string;
   /** The real losses, as told. */ losses: [string, string];
   sources: { name: string; url: string }[];
+  /** How many of 40 games each side won with the computer leading both armies at Even. Measured, see docs/balance.md: measure again when the rules, the plans or the general change. */ odds: [number, number];
 }
+/** The side that has a harder day, or null if the armies are about even: neither wins more than two games of three. */
+export const harder = (b: FamousBattle): PlayerId | null => { const [r, e] = b.odds; return r * 3 > (r + e) * 2 ? 1 : e * 3 > (r + e) * 2 ? 0 : null; };
 /** Tiles right of the middle and up from it, as the player sees the field, to map tiles in steps of an eighth. */
 const at = (right: number, up: number): [number, number] => [Math.round((31.5 + (right - up) * 0.7071) * 8) / 8, Math.round((31.5 - (right + up) * 0.7071) * 8) / 8];
 /** Rome stands at the bottom and looks up, the enemy at the top looks down. */
@@ -24,6 +27,7 @@ const SENTINUM: FamousBattle = {
   intro: 'Samnites and Gauls have joined forces to stop Rome. Whoever wins here will lead Italy.',
   story: 'Fabius on the right held back and let the Samnites tire. On the left Decius attacked at once, until Gallic chariots scattered his horsemen. He gave his life in a sacred vow to save the day. Then Fabius sent riders around the enemy, and both armies broke.',
   numbers: ['Livy names four legions, 1,000 Campanian horsemen, and allies who outnumbered the citizens. The total of 40,000 is a modern estimate.', 'Livy counts 25,000 dead, 8,000 captured and 5,000 who got away: 38,000. He himself does not believe the 1,000,000 that others reported.'],
+  odds: [15, 25],
   assumed: 'How the armies split into units is our assumption. Livy gives no numbers for that.',
   losses: ['8,700 dead: 7,000 under Decius, 1,700 under Fabius', '25,000 dead, 8,000 captured'],
   sources: [{ name: 'Livy 10.26 to 10.30', url: 'https://www.perseus.tufts.edu/hopper/text?doc=Liv.+10.27' }, { name: 'Overview', url: 'https://en.wikipedia.org/wiki/Battle_of_Sentinum' }],
@@ -52,6 +56,7 @@ const HERACLEA: FamousBattle = {
   intro: 'A Greek king has landed to help Tarentum. For the first time Romans meet the pike, and an animal they have never seen.',
   story: 'The Roman infantry crossed by a ford, the horsemen at many places. Pyrrhus charged at once, then brought up his pikemen. The fight went back and forth seven times. When he sent in the elephants, the Roman horses bolted, and Thessalian riders finished the day. After his next victory over Rome he said that one more like it would ruin him.',
   numbers: ['No ancient author gives a number. Modern estimates run from 20,000 to 45,000. This is one consul\'s army.', 'Plutarch lists what Pyrrhus shipped: 20,000 foot, 3,000 horse, 2,000 archers, 500 slingers and 20 elephants.'],
+  odds: [0, 40],
   assumed: 'A storm scattered some of the ships and 3,000 men had gone ahead. The army stands here in full, without the men of Tarentum, who are not counted anywhere.',
   losses: ['15,000 dead by one ancient account, 7,000 by another', '13,000 dead by the first account, under 4,000 by the other'],
   sources: [{ name: 'Plutarch, Pyrrhus 15 to 17', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Plutarch/Lives/Pyrrhus*.html' }, { name: 'Overview', url: 'https://en.wikipedia.org/wiki/Battle_of_Heraclea' }],
@@ -79,6 +84,7 @@ const CANNAE: FamousBattle = {
   intro: 'Rome has raised the largest army in its history to crush Hannibal. He has little more than half as many men, and a plan.',
   story: 'Hannibal pushed his weakest men forward and let them give ground. The legions pressed after them, closer and closer together, until his Libyans turned in from both sides. Hasdrubal had meanwhile destroyed the Roman horse by the river. He rode around the whole army and closed the ring from behind.',
   numbers: ['Polybius: 80,000 foot and a little over 6,000 horse. Livy knew smaller numbers too.', 'Polybius: about 40,000 foot, Celts included, and 10,000 horse.'],
+  odds: [40, 0],
   assumed: 'Neither author says how many Gauls, Spaniards and Libyans there were. The 10,000 men who guarded the Roman camp are on the field here, because Polybius does not say if he counted them.',
   losses: ['About 70,000 dead (Polybius) or 48,200 (Livy)', '5,700 dead (Polybius) or about 8,000 (Livy)'],
   sources: [{ name: 'Polybius 3.107 to 3.117', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/3*.html' }, { name: 'Livy 22.45 to 22.49', url: 'https://www.perseus.tufts.edu/hopper/text?doc=Liv.+22.47' }, { name: 'Overview', url: 'https://en.wikipedia.org/wiki/Battle_of_Cannae' }],
@@ -106,6 +112,7 @@ const ZAMA: FamousBattle = {
   intro: 'Scipio has carried the war to Africa. Hannibal is called home to save Carthage. This battle decides the war.',
   story: 'Scipio left lanes between his units, and light infantry drew the elephants through them. Laelius and Masinissa chased the enemy horse off the field. Hannibal\'s first two lines broke one after the other, but his veterans stood firm against tired Romans. Then the horsemen came back and struck them from behind.',
   numbers: ['Appian: 23,000 foot and 1,500 horse. Polybius: Masinissa brought 6,000 foot and about 4,000 horse. Appian adds 1,600 more riders under Dacamas, who are not here.', 'Appian: 50,000 men and 80 elephants. Polybius: 12,000 hired soldiers in front. Many historians today prefer 40,000 men in all.'],
+  odds: [0, 40],
   assumed: 'How large the second and third lines were is our assumption. In the real battle many elephants panicked and ran. Here they fight until they fall.',
   losses: ['Over 1,500 dead (Polybius) or 2,500 and more Numidians (Appian)', 'Over 20,000 dead and nearly as many captured (Polybius), 25,000 dead and 8,500 captured (Appian)'],
   sources: [{ name: 'Polybius 15.5 to 15.14', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/15*.html' }, { name: 'Appian, Punic Wars 40 to 48', url: 'https://www.perseus.tufts.edu/hopper/text?doc=App.+Pun.+8.40' }, { name: 'Overview', url: 'https://en.wikipedia.org/wiki/Battle_of_Zama' }],

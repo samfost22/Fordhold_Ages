@@ -1,5 +1,6 @@
 import { think } from './ai';
 import { applyCommand, type Command } from './commands';
+import { commandBattle } from './battleAi';
 import { hashWorld } from './math';
 import { sortUnits } from './near';
 import { worldFromBattle, type Battlefield } from './battlefield';
@@ -56,7 +57,8 @@ export class Sim {
   }
   /** A tick of a famous battle: only soldiers, in blocks. */
   private fight(): void {
-    const w = this.world; sortUnits(w); stepBlocks(w);
+    const w = this.world; for (const p of [0, 1] as const) if (w.players[p].ai && w.tick % 20 === p * 7) for (const c of commandBattle(w, this.config.battle!, p)) applyCommand(w, c);
+    sortUnits(w); stepBlocks(w);
     for (const u of [...units(w)]) if (w.entities.has(u.id)) stepUnit(w, u);
     projectiles(w); separate(w); if (w.tick % 20 === 0) w.winner = broken(w); w.tick++;
   }

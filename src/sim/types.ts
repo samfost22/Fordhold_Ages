@@ -124,7 +124,9 @@ export interface Block {
   /** Block to go after, or null. */ target: number | null;
   path: number[];
 }
-export interface Battle { id: string; blocks: Block[]; /** Percent of each army that has to fall before the rest runs, and its figures at the start. */ breaks: [number, number]; start: [number, number] }
+/** How far the commander of a computer side has come with the plan of a block, and the tick at which he acts next. */
+export interface Mind { step: number; due: number | null }
+export interface Battle { id: string; blocks: Block[]; /** One for each block. */ minds: Mind[]; /** Percent of each army that has to fall before the rest runs, and its figures at the start. */ breaks: [number, number]; start: [number, number] }
 
 export interface World {
   seed: number; rng: number; tick: number; nextId: number;

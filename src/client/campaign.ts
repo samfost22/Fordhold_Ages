@@ -49,4 +49,18 @@ const KEY = 'fordhold.campaign', OLD = 'fordhold.campaign.old';
 /** `lost` means something is stored that cannot be opened. It is set aside, not deleted, when the next save is written. */
 export function loadCampaign(): { progress: Progress; lost: boolean } { const p = readProgress(read(KEY)); return { progress: p ?? fresh(), lost: p === null && raw(KEY) !== null }; }
 export function saveCampaign(p: Progress): boolean { const before = raw(KEY); if (before !== null && loadCampaign().lost) keep(OLD, before); return write(KEY, p); }
-export const clearCampaign = (): void => remove(KEY);
+/** Progress as text to keep outside the browser: in a file, a note or a mail. */
+const PREFIX = 'FHC1.';
+export const progressCode = (p: Progress): string => PREFIX + btoa(JSON.stringify(p));
+/** Progress from such a text, or null if it is not one. It comes from outside, so it goes through `readProgress` like any save. */
+export function fromProgressCode(text: string): Progress | null {
+  const t = text.replace(/\s+/g, ''); if (!t.startsWith(PREFIX) || t.length > 20000) return null;
+  try { return readProgress(JSON.parse(atob(t.slice(PREFIX.length)))); } catch { return null; }
+}
+/** Keeps what is stored now as the earlier progress. An empty campaign is not worth losing the last good one for. */
+function setAside(): void { const before = raw(KEY), { progress, lost } = loadCampaign(); if (before !== null && (lost || progress.won.length)) keep(OLD, before); }
+/** The progress from before the last "Start over" or loaded copy, if it holds any victory. */
+export const earlierCampaign = (): Progress | null => { const p = readProgress(read(OLD)); return p?.won.length ? p : null; };
+/** Puts a copy in place of the progress in this browser. What was there is set aside, not deleted. */
+export function restoreCampaign(p: Progress): boolean { setAside(); return write(KEY, p); }
+export const clearCampaign = (): void => { setAside(); remove(KEY); };

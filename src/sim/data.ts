@@ -112,7 +112,7 @@ export const SUPPLY: { from: readonly BuildingType[]; depot: number; road: numbe
  * `behind`: damage in percent when struck from behind. `volley`: the same for the javelins thrown before contact, which are thrown only once. `pace` and `withdraw`: speed of a block compared with its slowest soldier.
  * A block stops when one in `stopAt` of its people is fighting. `reach` and `leash` are tiles from the soldier and from his place.
  */
-export const BATTLE = { toughness: 4000, behind: 150, volley: 2000, pace: 85, withdraw: 45, stopAt: 6, /** A blow does this percent more or less than usual, by chance. */ luck: 25, reach: { hold: 2, attack: 3, withdraw: 1, volley: 5 }, leash: { hold: 4, attack: 7, withdraw: 2 } };
+export const BATTLE = { toughness: 4000, behind: 150, volley: 2000, pace: 85, withdraw: 45, stopAt: 6, /** A blow does this percent more or less than usual, by chance. */ luck: 25, reach: { hold: 2, attack: 3, march: 1, withdraw: 1, volley: 5 }, leash: { hold: 4, attack: 7, march: 3, withdraw: 2 } };
 /** Men that one figure stands for in a famous battle. */
 export const MEN = 100;
 export const SHIELD_WALL = { front: 30, behind: 150, speed: 50, reload: 150 };

@@ -65,7 +65,7 @@ export class BattleHud {
       b.append(icon(all[i]![0]?.type ?? d.lines[0]!, 2)); const s = add(b, 'span'); add(s, 'b', d.name); const line = add(s, 'span', '', 'does'); add(line, 'small'); add(line, 'em'); add(add(s, 'span', '', 'bar'), 'i'); if (n < 9) add(b, 'kbd', String(n + 1));
     });
     this.deeds.forEach((d, i) => { const b = add(card, 'button', '', 'deed'); b.dataset['deed'] = String(i); b.title = d.hint; add(add(b, 'span'), 'b', d.name); add(b, 'kbd', d.key); });
-    if (!c.blocks.length) { add(info, 'h2', 'No block chosen'); add(info, 'p', 'Click your soldiers, a block below, or press its number.'); return; }
+    if (!c.blocks.length) { add(info, 'h2', 'No block chosen'); add(info, 'p', 'Click your soldiers, a block below, or press its number. Then right-click the ground to march or an enemy to charge. Drag with the right button to choose which way they face.'); return; }
     const us = this.chosen(), kinds = [...new Set(us.map(u => u.type))], one = c.blocks.length === 1 ? t.blocks[c.blocks[0]!]! : null;
     add(info, 'h2', one ? one.name : `${c.blocks.length} blocks`); if (one) add(add(info, 'div', '', 'bar'), 'i').id = 'hp';
     add(info, 'p', kinds.map((k: UnitType) => `${people(us.filter(u => u.type === k).length)} ${UNITS[k].name}`).join(', '));

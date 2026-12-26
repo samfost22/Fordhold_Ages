@@ -85,8 +85,10 @@ export function stepBlocks(w: World): void {
     b.x = tx; b.y = ty; if (next !== undefined) b.path.shift(); else if (b.target === null) { b.goal = null; b.mode = 'hold'; }
   });
 }
+/** On a march people only fight whoever stands in the way. Only a charge goes looking for the enemy. */
+const manner = (b: Block): BlockMode | 'march' => (b.mode === 'attack' && b.target === null ? 'march' : b.mode);
 /** How far a soldier looks for a fight without leaving his place for long. */
-function reach(w: World, u: Unit, b: Block): number { const d = UNITS[u.type]; if (d.range) return Math.ceil(d.range / ONE) + (b.mode === 'attack' ? 1 : 0); return b.mode === 'withdraw' ? BATTLE.reach.withdraw : d.volley && u.volley === 0 ? BATTLE.reach.volley : BATTLE.reach[b.mode]; }
+function reach(w: World, u: Unit, b: Block): number { const d = UNITS[u.type], as = manner(b); if (as === 'march') return BATTLE.reach.march; if (d.range) return Math.ceil(d.range / ONE) + (b.mode === 'attack' ? 1 : 0); return as === 'withdraw' ? BATTLE.reach.withdraw : d.volley && u.volley === 0 ? BATTLE.reach.volley : BATTLE.reach[as]; }
 
 /** What a soldier does as part of a block: fight whoever comes close, otherwise be where he belongs. */
 export function keepRank(w: World, u: Unit): void {
@@ -102,7 +104,7 @@ export function keepRank(w: World, u: Unit): void {
 /** Too far from his place, or told to fall back: let the enemy go. */
 export function strayed(w: World, u: Unit, near: boolean): boolean {
   const b = w.battle!.blocks[u.block!]!, [x, y] = slotOf(w, b, u.slot!);
-  return (b.mode === 'withdraw' && !near) || len(x - u.x, y - u.y) > BATTLE.leash[b.mode] * ONE;
+  return (b.mode === 'withdraw' && !near) || len(x - u.x, y - u.y) > BATTLE.leash[manner(b)] * ONE;
 }
 /** The side whose army has broken loses. If both do at once, the one that lost more of its men. */
 export function broken(w: World): PlayerId | null {

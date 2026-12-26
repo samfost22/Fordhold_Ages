@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { afterWin, available, boonsOf, byWorth, clearCampaign, configFor, fresh, lessonsOf, loadCampaign, readProgress, saveCampaign, survivors, type Progress } from '../src/client/campaign';
+import { afterWin, available, boonsOf, byWorth, clearCampaign, configFor, earlierCampaign, fresh, fromProgressCode, lessonsOf, loadCampaign, progressCode, readProgress, restoreCampaign, saveCampaign, survivors, type Progress } from '../src/client/campaign';
 import { clearMatch, loadMatch, saveMatch, staleMatch } from '../src/client/library';
 import { BUILDINGS, MAX_VETERANS, TECHS, UNITS } from '../src/sim/data';
 import { hashWorld } from '../src/sim/math';
@@ -111,5 +111,14 @@ describe('campaign saves', () => {
     const snap = (id: string) => { const s = start(id); return takeSnapshot(s.world, s.config, s.log); }; saveMatch(snap('etruria'), 'campaign'); expect(loadMatch('menu')).toBeNull(); saveMatch(takeSnapshot(new Sim({ seed: 1, ai: [false, true] }).world, { seed: 1, ai: [false, true] }, []), 'menu');
     expect(loadMatch('campaign')!.config.campaign!.province).toBe('etruria'); expect(loadMatch('menu')!.config.campaign).toBeUndefined(); clearMatch('menu'); expect(loadMatch('campaign')).not.toBeNull(); box.set('fordhold.campaign.match', '{"version":1}'); expect(staleMatch('campaign')).toBe(true); expect(staleMatch('menu')).toBe(false);
   });
+  it('a copy of the progress brings it back on another device', () => {
+    saveCampaign(good); const text = progressCode(loadCampaign().progress); box.clear(); expect(loadCampaign().progress).toEqual(fresh()); const back = fromProgressCode(` ${text.slice(0, 30)}\n${text.slice(30)} \n`)!; expect(back).toEqual(good); expect(restoreCampaign(back)).toBe(true); expect(loadCampaign()).toEqual({ progress: good, lost: false });
+  });
+  it('a wrong or damaged copy changes nothing, and a copy that replaces progress sets the old one aside', () => {
+    const code = (v: unknown): string => 'FHC1.' + btoa(JSON.stringify(v)); for (const bad of ['', 'hello', 'FH1.abc', 'FHC1.', 'FHC1.%%%', code(7), code({ version: 9 }), 'FHC1.' + btoa(' '.repeat(30000) + JSON.stringify(good))]) expect(fromProgressCode(bad), bad.slice(0, 20)).toBeNull();
+    expect(fromProgressCode(code({ version: 1, won: ['atlantis', 'latium'], known: ['nonsense'], veterans: ['elephant', 'princeps'] }))).toEqual({ ...fresh(), won: ['latium'], veterans: ['princeps'] });
+    saveCampaign(good); restoreCampaign(fresh()); expect(earlierCampaign()).toEqual(good);
+  });
+  it('starting over can be undone, and an empty campaign never replaces the earlier one', () => { expect(earlierCampaign()).toBeNull(); saveCampaign(good); clearCampaign(); clearCampaign(); saveCampaign(fresh()); clearCampaign(); expect(earlierCampaign()).toEqual(good); restoreCampaign(earlierCampaign()!); expect(loadCampaign().progress).toEqual(good); });
   it('blocked storage never throws', () => { vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => { throw new Error('blocked'); } }); expect(loadCampaign().progress).toEqual(fresh()); expect(saveCampaign(good)).toBe(false); clearCampaign(); expect(loadMatch('campaign')).toBeNull(); });
 });

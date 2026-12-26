@@ -5,8 +5,9 @@ import { callUp, ITALY, type ProvinceDef } from '../sim/provinces';
 import type { SimConfig } from '../sim/sim';
 import type { Difficulty, TechId, UnitType, World } from '../sim/types';
 import { eraOf } from '../sim/upgrades';
-import { afterWin, available, clearCampaign, configFor, loadCampaign, lessonsOf, provinceOf, saveCampaign, survivors, type Progress } from './campaign';
+import { afterWin, available, clearCampaign, configFor, earlierCampaign, fromProgressCode, loadCampaign, lessonsOf, progressCode, provinceOf, restoreCampaign, saveCampaign, survivors, type Progress } from './campaign';
 import { clearMatch, loadMatch, staleMatch } from './library';
+import { persist } from './storage';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] { const e = document.createElement(tag); e.textContent = text; e.className = className; return e; }
@@ -19,11 +20,17 @@ export class CampaignScreen {
   constructor(go: { start(c: SimConfig): void; resume(): void; menu(): void; seed(): number }) {
     el('cmenu').onclick = () => { this.close(); go.menu(); }; el('cresume').onclick = () => { this.close(); go.resume(); };
     el('cmarch').onclick = () => { const c = configFor(this.progress, this.picked, go.seed(), Number(el<HTMLSelectElement>('cdiff').value) as Difficulty); if (c) { this.close(); go.start(c); } };
-    el('creset').onclick = () => { if (!this.sure) { this.sure = true; el('creset').textContent = 'Click again to erase progress'; return; } clearCampaign(); clearMatch('campaign'); this.picked = 'latium'; this.open(); };
+    el('creset').onclick = () => { if (!this.sure) { this.sure = true; el('creset').textContent = 'Click again to start over'; return; } clearCampaign(); clearMatch('campaign'); this.picked = 'latium'; this.open(); };
     addEventListener('resize', () => { if (!el('camp').hidden) this.draw(); });
+    const code = el<HTMLTextAreaElement>('ccode'), pick = el<HTMLInputElement>('cpick'), tell = (t: string): void => { el('ckept').textContent = t; };
+    el('cfile').onclick = () => { this.toFile(); tell('Saved as a file. It is in your downloads.'); };
+    el('cload').onclick = () => pick.click(); pick.onchange = () => { const f = pick.files?.[0]; pick.value = ''; if (f) void f.text().then(t => this.restore(t), () => tell('This file could not be read.')); };
+    el('ccopy').onclick = () => { code.value = progressCode(this.progress); code.select(); const done = (): void => tell('Copied. Paste it somewhere safe.'), by = (): void => tell('Press Ctrl+C to copy the marked text.'); try { navigator.clipboard.writeText(code.value).then(done, by); } catch { by(); } };
+    el('cback').onclick = () => { const p = earlierCampaign(); if (p) this.restore(progressCode(p)); };
+    el('cpaste').onclick = () => this.restore(code.value);
   }
   open(): void {
-    const { progress, lost } = loadCampaign(), next = available(progress); this.progress = progress; this.sure = false; el('creset').textContent = 'Start over'; el('creset').hidden = !progress.won.length;
+    const { progress, lost } = loadCampaign(), next = available(progress); this.progress = progress; this.sure = false; el('creset').textContent = 'Start over'; el('creset').hidden = !progress.won.length; const back = earlierCampaign(); el('cback').hidden = !back; el('ckept').textContent = ''; if (back) el('cback').textContent = `Bring back earlier progress (${back.won.length} of ${ITALY.length} provinces)`;
     if (!next.some(p => p.id === this.picked)) this.picked = next[0]?.id ?? this.picked;
     const m = loadMatch('campaign'), at = provinceOf(m?.config.campaign?.province); el('cresume').hidden = !m; if (m) el('cresume').textContent = `Continue the fight for ${at?.name ?? 'a province'} (${Math.floor(m.world.tick / 1200)} min)`;
     if (m && at && next.includes(at)) this.picked = at.id;
@@ -31,6 +38,12 @@ export class CampaignScreen {
     el('camp').hidden = false; el('panel').hidden = true; this.draw();
   }
   close(): void { el('camp').hidden = true; }
+  private toFile(): void { const a = make('a'), url = URL.createObjectURL(new Blob([progressCode(this.progress) + '\n'], { type: 'text/plain' })); a.href = url; a.download = `fordhold-campaign-${this.progress.won.length}-provinces.txt`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000); }
+  private restore(text: string): void {
+    const p = fromProgressCode(text); if (!p) { el('ckept').textContent = 'This is not a copy of a campaign. Nothing was changed.'; return; }
+    const kept = restoreCampaign(p); this.open(); el('ckept').textContent = `${p.won.length} of ${ITALY.length} provinces loaded.${kept ? '' : ' This browser does not store data, so keep your copy.'}`;
+    if (!kept) { this.progress = p; this.draw(); }
+  }
   private standing = (p: ProvinceDef): Standing => (this.progress.won.includes(p.id) ? 'held' : available(this.progress).includes(p) ? 'open' : 'locked');
   private draw(): void {
     this.card(); this.timeline(); // Text first: it decides how much room the map gets.
@@ -68,7 +81,7 @@ export class CampaignScreen {
   spoils(w: World, id: string): void {
     const p = provinceOf(id), before = loadCampaign().progress; if (!p) return;
     const pool = survivors(w), have = many(pool), take = new Map(many(pool.slice(0, MAX_VETERANS))), chosen = (): UnitType[] => [...take].flatMap(([t, n]) => Array<UnitType>(n).fill(t));
-    const save = (): void => { this.progress = afterWin(before, id, w, chosen()); saveCampaign(this.progress); }; save(); clearMatch('campaign');
+    let kept = true; const save = (): void => { this.progress = afterWin(before, id, w, chosen()); kept = saveCampaign(this.progress); }; save(); persist(); clearMatch('campaign');
     const box = el('spoils'); box.textContent = ''; box.hidden = false;
     for (const [head, title, text] of [['Reward', BOONS[p.reward].name, BOONS[p.reward].blurb], ['You learn', TECHS[p.lesson].name, TECHS[p.lesson].blurb]] as const) { const d = make('div', '', 'gain'); d.append(make('small', head), make('b', title), make('span', text)); box.append(d); }
     const title = make('h3'), rows = make('div', '', 'vets'), full = (): number => [...take.values()].reduce((a, b) => a + b, 0), show: (() => void)[] = [];
@@ -77,6 +90,6 @@ export class CampaignScreen {
       show.push(() => { const k = take.get(t) ?? 0; count.textContent = `${k} of ${n}`; less.disabled = k === 0; more.disabled = k === n || full() >= MAX_VETERANS; }); d.append(icon(t, w.players[0].level - 1), make('b', UNITS[t].name), less, count, more); rows.append(d);
     }
     show.push(() => { title.textContent = have.length ? `Who marches on? ${full()} of ${Math.min(MAX_VETERANS, pool.length)} chosen` : 'No soldiers survived to march on'; }); show.forEach(f => f());
-    const on = make('button', 'Continue to the map', 'hot big'); on.onclick = () => { box.hidden = true; this.open(); }; box.append(title, rows, on); on.focus();
+    const on = make('button', 'Continue to the map', 'hot big'); on.onclick = () => { box.hidden = true; this.open(); }; const note = make('p', kept ? 'Saved in this browser.' : 'This browser does not store data. Save your progress as a file, or it is lost when you close the page.', 'kept'), file = make('button', 'Save progress as file'); file.onclick = () => this.toFile(); box.append(title, rows, note, file, on); on.focus();
   }
 }

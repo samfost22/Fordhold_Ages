@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { battleConfig, outcome, sideOf } from '../src/client/battleScreen';
 import { commandBattle, PATIENCE } from '../src/sim/battleAi';
-import { NERVE, type Battlefield, type BlockDef } from '../src/sim/battlefield';
+import type { Battlefield, BlockDef } from '../src/sim/battlefield';
 import { BATTLES, men } from '../src/sim/battles';
 import { UNITS } from '../src/sim/data';
 import { Sim, type Replay } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { musters } from '../src/sim/systems/blocks';
+import { maxUnitHp } from '../src/sim/upgrades';
 import { MAP_SIZE, ONE, Terrain, type World } from '../src/sim/types';
 import { removeEntity, units } from '../src/sim/world';
 import { run } from './helpers';
@@ -60,15 +61,13 @@ describe('the commander', () => {
   it('nobody waits forever for a moment that never comes', () => {
     const f = field(block(0, 'A', [30, 45]), block(1, 'B', [30, 15], { plan: [{ when: { lost: ['A', 99] }, do: 'charge', target: 'A' }] })), s = new Sim({ seed: 1, ai: [false, true], battle: f }); s.world.tick = PATIENCE * 20 - 200; run(s, 180); expect(s.world.battle!.blocks[1]!.goal).toBeNull(); run(s, 400); expect(s.world.battle!.blocks[1]!.target).toBe(0);
   });
-  it('a well trained block beats the same number of raw men', () => {
-    let won = 0; for (let seed = 1; seed <= 6; seed++) { const s = new Sim({ seed, ai: [true, true], battle: { ...field(block(0, 'A', [30, 36], { skill: 120, plan: [{ when: { after: 0 }, do: 'charge', target: 'B' }] }), block(1, 'B', [30, 28], { skill: 80, plan: [{ when: { after: 0 }, do: 'charge', target: 'A' }] })), breaks: [50, 50] } }); while (s.world.winner === null && s.world.tick < 12000) s.tick(); if (s.world.winner === 0) won++; } expect(won).toBe(6);
-  });
   it('looks for the next enemy once the first is gone', () => {
     const f = field(block(0, 'A', [30, 45]), block(0, 'C', [10, 50]), block(1, 'B', [30, 15], { plan: [{ when: { after: 0 }, do: 'charge', target: 'A' }] })), s = new Sim({ seed: 1, ai: [false, true], battle: f }), w = s.world, b = w.battle!.blocks[2]!;
     run(s, 300); expect(b.target).toBe(0); for (const u of musters(w)[0]!) { w.entities.delete(u.id); w.actors.delete(u.id); } run(s, 400); expect(b.target).toBe(1);
   });
-  it('difficulty changes how much the enemy bears, never how many he has', () => {
-    const b = BATTLES[0]!, at = (d: 0 | 1 | 2, side: 0 | 1): Sim => new Sim(battleConfig(b, side, d, 1)); for (const d of [0, 1, 2] as const) { expect(at(d, 0).world.battle!.start).toEqual(at(1, 0).world.battle!.start); expect(at(d, 0).world.battle!.breaks).toEqual([b.field.breaks[0], b.field.breaks[1] + NERVE[d]]); expect(at(d, 1).world.battle!.breaks).toEqual([b.field.breaks[0] + NERVE[d], b.field.breaks[1]]); }
+  it('nobody gets a bonus: not a side, not a unit, not the computer at any difficulty', () => {
+    for (const b of BATTLES) { expect(Object.keys(b.field).sort()).toEqual(['blocks', 'ground', 'id']); for (const o of b.field.blocks) for (const k of Object.keys(o)) expect(['owner', 'name', 'ranks', 'at', 'heading', 'files', 'plan', 'gap']).toContain(k);
+      for (const side of [0, 1] as const) for (const d of [0, 1, 2] as const) { const w = new Sim(battleConfig(b, side, d, 1)).world; expect(w.battle!.breaks).toEqual([50, 50]); for (const u of units(w)) expect(u.hp).toBe(maxUnitHp(w, { type: u.type, owner: 0 })); } }
   });
   it('a march goes past an enemy beside the way, a charge does not', () => {
     const go = (type: 'march' | 'charge', who: 'princeps' | 'archer'): number => { const s = new Sim({ seed: 1, ai: [false, false], battle: field(block(0, 'A', [30, 45], { files: 2, ranks: [[who, 12]] }), block(1, 'B', [33, 32], { files: 2 })) }), a = s.world.battle!.blocks[0]!; s.tick([type === 'march' ? { player: 0, type, blocks: [0], x: 30, y: 15, heading: null, mode: 'attack' } : { player: 0, type, blocks: [0], target: 1 }]); run(s, 900); return a.y / ONE; };

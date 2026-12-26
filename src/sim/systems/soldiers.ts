@@ -4,13 +4,13 @@ import { foeWithin, nearestFoe } from '../near';
 import { ONE, type Block, type Unit, type World } from '../types';
 import { unitSpeed } from '../upgrades';
 import { blockedAt, getUnit, tileOf } from '../world';
-import { axes, closeUp, filesOf, manner, postOf } from './blocks';
+import { armsReach, axes, closeUp, filesOf, manner, postOf } from './blocks';
 import { hit, throwJavelin, VOLLEY_RANGE } from './combat';
 import { travel, turn } from './movement';
 import { setOrder } from './orders';
 
-/** From how far a soldier in a block can strike. */
-export const weapon = (u: Unit): number => UNITS[u.type].range || UNITS[u.type].pike || BATTLE.melee;
+/** From how far a soldier in a block can strike or shoot. */
+export const weapon = (w: World, u: Unit): number => UNITS[u.type].range || armsReach(w.battle!.blocks[u.block!]!, u);
 
 /** One tick of a soldier in a block: strike whoever is in reach, step out if his place in the block allows it, otherwise be where he belongs. */
 export function soldier(w: World, u: Unit): void {
@@ -22,13 +22,13 @@ export function soldier(w: World, u: Unit): void {
   if (t) {
     const d = len(t.x - u.x, t.y - u.y);
     // Falling back: a blow when the arm is ready, and another step back in between.
-    if (d <= weapon(u) && !(b.mode === 'withdraw' && u.cooldown > 0)) {
+    if (d <= weapon(w, u) && !(b.mode === 'withdraw' && u.cooldown > 0)) {
       // The front rank presses on until those behind it can strike too.
       if (b.mode === 'attack' && u.slot! < b.files && !UNITS[u.type].range && d > closeUp(u)) step(w, u, t.x, t.y, null);
       return hit(w, u, t);
     }
     if (d <= VOLLEY_RANGE && throwJavelin(w, u, t)) return;
-    if (d > weapon(u) && stepsOut(w, u, b, t, d)) { u.state = 'chasing'; return step(w, u, t.x, t.y, null); }
+    if (d > weapon(w, u) && stepsOut(w, u, b, t, d)) { u.state = 'chasing'; return step(w, u, t.x, t.y, null); }
   }
   const [x, y] = postOf(w, u.block!, u), d = len(x - u.x, y - u.y);
   if (d < (b.goal ? 40 : 200)) { u.state = 'idle'; u.path = []; u.goal = null; u.heading = b.heading; const [hx, hy] = HEADINGS[b.heading]!; if (hx !== hy) u.facing = hx > hy ? 1 : -1; return; }
@@ -36,12 +36,12 @@ export function soldier(w: World, u: Unit): void {
 }
 /** Whom to fight, if anyone. */
 function choose(w: World, u: Unit, b: Block): Unit | null {
-  const javelin = u.volley === 0 && !!UNITS[u.type].volley, reach = Math.max(weapon(u), javelin ? VOLLEY_RANGE : 0, UNITS[u.type].range ? 0 : BATTLE.look[manner(b)] * ONE);
+  const javelin = u.volley === 0 && !!UNITS[u.type].volley, reach = Math.max(weapon(w, u), javelin ? VOLLEY_RANGE : 0, UNITS[u.type].range ? 0 : BATTLE.look[manner(b)] * ONE);
   const t = nearestFoe(w, u, Math.ceil(reach / ONE)); if (!t) return null;
   const dx = t.x - u.x, dy = t.y - u.y, d = len(dx, dy);
   // On a march people only strike whoever stands in the way, and archers do not stop to shoot. An order to go would mean nothing otherwise.
-  if (manner(b) === 'march') { const gx = b.goal!.x - b.x, gy = b.goal!.y - b.y; return d <= Math.min(weapon(u), UNITS[u.type].range ? BATTLE.melee : Infinity) && 10 * (dx * gx + dy * gy) > 7 * d * len(gx, gy) ? t : null; }
-  return d <= weapon(u) || (javelin && d <= VOLLEY_RANGE) || stepsOut(w, u, b, t, d) ? t : null;
+  if (manner(b) === 'march') { const gx = b.goal!.x - b.x, gy = b.goal!.y - b.y; return d <= Math.min(weapon(w, u), UNITS[u.type].range ? BATTLE.melee : Infinity) && 10 * (dx * gx + dy * gy) > 7 * d * len(gx, gy) ? t : null; }
+  return d <= weapon(w, u) || (javelin && d <= VOLLEY_RANGE) || stepsOut(w, u, b, t, d) ? t : null;
 }
 /** Who may leave his place: the front rank for the last steps, and the rear rank to meet someone at its back. */
 function stepsOut(w: World, u: Unit, b: Block, t: Unit, d: number): boolean {

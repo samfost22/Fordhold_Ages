@@ -59,6 +59,8 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (wall && wall.id !== t.id && (t.kind === 'building' || distanceTo(u.x, u.y, wall) < 2.5 * ONE)) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
   else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) { setOrder(u, o.resume); u.think = 60; } // Out of reach for good, so march on a while before looking again.
 }
+/** Riders and chariots, not elephants. */
+const mounted = (u: Unit): boolean => UNITS[u.type].speed > 150;
 /** Strikes or shoots at someone in reach, as soon as the arm is ready again. */
 export function hit(w: World, u: Unit, t: Target): void {
   const range = unitRange(w, u), sweeps = UNITS[u.type].sweep; u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
@@ -66,6 +68,8 @@ export function hit(w: World, u: Unit, t: Target): void {
   u.cooldown = unitReload(w, u); let force = strike(w, u, t);
   // Hemmed in from both sides nobody covers his neighbor: every blow does as much as one from behind.
   if (t.kind === 'unit' && t.block !== undefined && !fromBehind(t, u.x, u.y) && filesOf(w, t.block).hemmed) force = Math.floor((force * BATTLE.behind) / 100);
+  if (u.block !== undefined && filesOf(w, u.block).hemmed) force = Math.floor((force * BATTLE.cramped) / 100);
+  if (t.kind === 'unit' && t.block !== undefined && mounted(u) && mounted(t)) force = Math.floor((force * BATTLE.horse) / 100);
   const dmg = blow(w, force);
   if (range) return launch(w, u, t, dmg);
   w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); if (sweeps && t.kind === 'unit') sweep(w, u, t, Math.floor((dmg * sweeps) / 100));

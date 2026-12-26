@@ -40,9 +40,12 @@ function closeRanks(b: Block, us: readonly Unit[]): void {
 }
 /** Turns a block, keeping the middle of its people where it is. */
 function wheel(b: Block, us: readonly Unit[], heading: number): void {
-  if (heading === b.heading) return;
-  const [mx, my] = middleOf(us), deep = Math.floor(((Math.ceil(us.length / b.files) - 1) * b.gap) / 2); b.heading = heading; const [fx, fy] = axes(heading);
-  b.x = mx + Math.trunc((fx * deep) / 1024); b.y = my + Math.trunc((fy * deep) / 1024);
+  if (heading !== b.heading) { b.heading = heading; [b.x, b.y] = head(b, us); }
+}
+/** Where the middle of the first rank would be if the block stood in order around the middle of its people. */
+function head(b: Block, us: readonly Unit[]): [number, number] {
+  const [mx, my] = middleOf(us), deep = Math.floor(((Math.ceil(us.length / b.files) - 1) * b.gap) / 2), [fx, fy] = axes(b.heading);
+  return [mx + Math.trunc((fx * deep) / 1024), my + Math.trunc((fy * deep) / 1024)];
 }
 const inside = (v: number): number => Math.max(ONE / 2, Math.min(N * ONE - ONE / 2, v));
 /** Sends a block to a point. Give a heading to have it face that way, otherwise it keeps the one it has. */
@@ -70,6 +73,8 @@ export const manner = (b: Block): BlockMode | 'march' => (b.mode === 'attack' &&
 
 /** How near the front rank goes: so far that the ranks behind it reach the enemy as well, one with swords and two with pikes. */
 export const closeUp = (u: Unit): number => (UNITS[u.type].pike ? UNITS[u.type].pike! - 2 * GAP : BATTLE.melee - GAP) - 60;
+/** How far a blow reaches. Where people stand with more room, so do their weapons, up to a point: a horse's length for riders. */
+export const armsReach = (b: Block, u: Unit): number => UNITS[u.type].pike || BATTLE.melee + Math.min(300, Math.max(0, b.gap - GAP));
 /** For each file of a block: how many stand in it, and whether anyone at its head is striking. Worked out anew every tick from what is in World, so it is not part of it. */
 interface Files { depth: number[]; busy: boolean[]; /** Files with people in them, and those whose head strikes. */ filled: number; engaged: number; fighting: boolean; /** The body of enemies a charge has met, if its own line is longer. */ round: Extent | null; /** Struck from the front and from the rear at once, by at least a tenth of its own number on each side. */ hemmed: boolean }
 /** Where a group stands, seen along a direction: from side to side, and from its nearest to its farthest. */
@@ -117,8 +122,8 @@ function heldBy(w: World, i: number, us: readonly Unit[], f: Files): Holdup {
   const b = w.battle!.blocks[i]!;
   const strikes = us.filter(u => u.state === 'attacking').length;
   if (loose(us) ? b.mode === 'attack' && strikes * 3 > us.length : b.mode === 'attack' && f.engaged * BATTLE.stopAt > f.filled) return 'enemy';
-  // Whoever is held up by a fight counts too, or the block would leave its own people behind. Only on the way back they strike between two steps.
-  let late = 0; for (const u of us) if (b.mode !== 'withdraw' || u.state !== 'attacking') { const [x, y] = postOf(w, i, u); if (Math.max(Math.abs(x - u.x), Math.abs(y - u.y)) > 2 * ONE) late++; }
+  // On a charge, whoever is four tiles behind counts twice. Whoever is held up by a fight counts too, or the block would leave its own people behind. Only on the way back they strike between two steps.
+  let late = 0; for (const u of us) if (b.mode !== 'withdraw' || u.state !== 'attacking') { const [x, y] = postOf(w, i, u), off = Math.max(Math.abs(x - u.x), Math.abs(y - u.y)); if (off > 2 * ONE) late += b.target !== null && off > 4 * ONE ? 2 : 1; }
   return late * (b.target !== null ? 3 : 2) > us.length ? 'late' : b.wait ? 'friends' : null;
 }
 export const holdup = (w: World, i: number, us: readonly Unit[]): Holdup => heldBy(w, i, us, filesOf(w, i));
@@ -151,6 +156,8 @@ export function stepBlocks(w: World): void {
       const foes = all[b.target]!; if (!foes.length) return halt(b, us);
       const [x, y] = middleOf(foes), h = directionTo(b, x, y); b.goal = { x, y };
       if (h !== b.heading && !b.round && !counted[i]!.fighting && len(x - b.x, y - b.y) > 5 * ONE) { wheel(b, us, h); form(b, us); }
+      // A fight wanders. When most of a block has been carried away by it, the ranks form again where the people are.
+      if (us.filter(u => u.state === 'attacking').length * 2 > us.length) { const [hx, hy] = head(b, us); if (len(hx - b.x, hy - b.y) > 3 * ONE) { b.x = inside(hx); b.y = inside(hy); b.round = null; b.heading = directionTo(b, x, y); form(b, us); } }
       route(w, b);
     }
     if (!b.goal) return;

@@ -4,7 +4,9 @@ import { BATTLES } from '../src/sim/battles';
 import type { Command } from '../src/sim/commands';
 import { BATTLE } from '../src/sim/data';
 import { Sim } from '../src/sim/sim';
-import { filesOf, middleOf, musters, postOf } from '../src/sim/systems/blocks';
+import { filesOf, holdup, middleOf, musters, postOf } from '../src/sim/systems/blocks';
+import { hit } from '../src/sim/systems/combat';
+import { strike, unitArmor } from '../src/sim/upgrades';
 import { ONE, type Unit, type UnitType } from '../src/sim/types';
 import { removeEntity } from '../src/sim/world';
 import { run } from './helpers';
@@ -70,11 +72,23 @@ describe('orders in a fight', () => {
     const s = frail(fight(3, block(0, 'A', 75, 15, [30, 36]), block(1, 'B', 10, 10, [30, 28]), block(1, 'Far', 20, 10, [55, 55]))), w = s.world, b = w.battle!.blocks[0]!; s.tick([march(0, 30, 12)]); let fought = 0; for (let i = 0; i < 100 && b.goal; i++) { run(s, 20); fought += striking(musters(w)[0]!); } expect(fought).toBeGreaterThan(10); expect(musters(w)[1]!.length).toBe(0); expect(b.y).toBe(12 * ONE);
   });
   it('a charge held up on the way stays with its people instead of running ahead', () => {
-    const s = new Sim({ seed: 3, ai: [true, true], battle: BATTLES.find(b => b.field.id === 'heraclea')!.field }), w = s.world;
-    for (let i = 0; i < 40; i++) { run(s, 60); musters(w).forEach((us, k) => { if (us.length < 6) return; const [x, y] = middleOf(us), at = us.map(u => postOf(w, k, u)), n = us.length; expect(Math.hypot(at.reduce((a, p) => a + p[0], 0) / n - x, at.reduce((a, p) => a + p[1], 0) / n - y), `${w.battle!.blocks[k]!.name} at ${w.tick}`).toBeLessThan(4 * ONE); }); }
+    for (const difficulty of [1, 2] as const) { const s = new Sim({ seed: 3, ai: [true, true], difficulty, battle: BATTLES.find(b => b.field.id === 'heraclea')!.field }), w = s.world;
+    for (let i = 0; i < 40; i++) { run(s, 60); musters(w).forEach((us, k) => { if (us.length < 6) return; const [x, y] = middleOf(us), at = us.map(u => postOf(w, k, u)), n = us.length; expect(Math.hypot(at.reduce((a, p) => a + p[0], 0) / n - x, at.reduce((a, p) => a + p[1], 0) / n - y), `${w.battle!.blocks[k]!.name} at ${w.tick}`).toBeLessThan(4 * ONE); }); } }
+  }, 30000);
+  it('a charge waits when a third of its people are far behind', () => {
+    const s = fight(3, block(0, 'A', 30, 10, [30, 34]), block(1, 'Foe', 30, 10, [30, 14])), w = s.world; s.tick([charge(0, 1)]); run(s, 40); const us = musters(w)[0]!; expect(holdup(w, 0, us)).toBeNull();
+    for (const u of us.slice(20)) u.y += 6 * ONE; s.tick(); expect(holdup(w, 0, musters(w)[0]!)).toBe('late');
   });
   it('a wall of people hemmed in from two sides takes every blow as if from behind', () => {
     const s = locked(), w = s.world; expect(filesOf(w, 0).hemmed).toBe(false); const t = fight(3, block(0, 'A', 60, 15, [30, 30]), block(1, 'Front', 30, 15, [30, 25]), block(1, 'Back', 30, 15, [30, 38], { heading: 6 })); t.tick([charge(1, 0, 1), charge(2, 0, 1)]); run(t, 300); expect(filesOf(t.world, 0).hemmed).toBe(true); expect(filesOf(t.world, 1).hemmed).toBe(false);
+  });
+  it('horse against horse is decided quickly, and whoever is hemmed in has no room to strike', () => {
+    /** What a blow takes on average, before armor, in percent of a usual one, for the same two people over and over. */
+    const share = (s: Sim, u: Unit, t: Unit): number => { let n = 0; for (let i = 0; i < 300; i++) { const hp = t.hp; u.cooldown = 0; hit(s.world, u, t); n += hp - t.hp + unitArmor(s.world, t); t.hp = hp; } return (n * 100) / (300 * strike(s.world, u, t)); };
+    const s = fight(3, block(0, 'Horse', 6, 6, [30, 34], { type: 'rider' }), block(0, 'Foot', 6, 6, [40, 34]), block(1, 'Their horse', 6, 6, [30, 30], { type: 'rider' }), block(1, 'Their foot', 6, 6, [40, 30])), [horse, foot, theirs, others] = musters(s.world).map(us => us[0]!) as [Unit, Unit, Unit, Unit];
+    expect(share(s, horse, theirs)).toBeGreaterThan(230); for (const [a, b] of [[horse, others], [foot, theirs], [foot, others]] as const) expect(Math.abs(share(s, a, b) - 100), `${a.type} against ${b.type}`).toBeLessThan(8);
+    const t = fight(3, block(0, 'A', 60, 15, [30, 30]), block(1, 'Front', 30, 15, [30, 25]), block(1, 'Back', 30, 15, [30, 38], { heading: 6 })); t.tick([charge(1, 0, 1), charge(2, 0, 1)]); run(t, 300); const [inside, front] = musters(t.world); expect(filesOf(t.world, 0).hemmed).toBe(true);
+    const cramped = share(t, inside![0]!, front![0]!); expect(cramped).toBeGreaterThan(50); expect(cramped).toBeLessThan(70);
   });
 });
 describe('friends', () => {

@@ -15,6 +15,9 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - New state read by a later tick must be added to `hashWorld`.
 - The world changes only through `Command` objects passed to `Sim.tick`. The AI uses the same type.
 - Add and remove entities only with `addUnit`, `addBuilding`, `addNode` and `removeEntity`. They keep `World.actors` and the occupancy grids in step.
+- A map is `World.size` tiles wide. `TOWN_SIZE` (64) belongs only to the makers of town, scenario and battle maps.
+- A match has 2 to 16 sides in `World.players`. Ask `hostile`, `foes` and `foeBuildings` who is an enemy, never `1 - me`. `defeat` takes a side out.
+- Roads change only through `setRoad`, which keeps `World.paved` in step.
 - Viewer state (selection, camera, debug, speed) must never reach the sim. `World.events` flows outward only.
 
 ## Scenarios

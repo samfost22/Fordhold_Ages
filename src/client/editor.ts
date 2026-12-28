@@ -4,8 +4,8 @@ import type { Renderer } from '../render/renderer';
 import { BUILDINGS, NODES, SIDE_OF, TOWNSPEOPLE, unitFor, UNITS } from '../sim/data';
 import { canPave, DEFAULT_RULES, exportScenario, fits, MAX_UNITS, problems, type Scenario, type ScenarioRules } from '../sim/scenario';
 import { Sim } from '../sim/sim';
-import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type UnitType, type World } from '../sim/types';
-import { addBuilding, addNode, addUnit, buildings, lineTiles, nodes, removeEntity, tileOf, units } from '../sim/world';
+import { TOWN_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type UnitType, type World } from '../sim/types';
+import { addBuilding, addNode, addUnit, buildings, lineTiles, nodes, removeEntity, tileOf, units, setRoad } from '../sim/world';
 import { blankMap, fromCode, randomMap, saveDraft, saveScenario, toCode } from './library';
 import type { Loop } from './loop';
 import { say, type ClientState } from './state';
@@ -82,7 +82,7 @@ export class Editor {
     for (const p of this.area(at)) {
       const [x, y] = turn(p), i = y * N + x;
       if (t === 'erase') this.erase(x, y);
-      else if (t === 'road') { if (canPave(w, i)) w.roads[i] = owner + 1; }
+      else if (t === 'road') { if (canPave(w, i)) setRoad(w, i, owner); }
       else if (isNode(t)) { if ((this.brush === 1 || Math.random() < 0.6) && w.terrain[i] === Terrain.Grass && fits(w, x, y, 1, true) && !this.unitAt(x, y)) addNode(w, t, x, y); }
       else if (ground !== undefined && w.terrain[i] !== ground) { const on = w.entities.get(w.occupancy[i]! || w.fields[i]!); if (on?.kind === 'building') continue; if (ground !== Terrain.Grass) this.erase(x, y); w.terrain[i] = ground; this.c.stroke.set(i, ground); this.touchedGround = true; }
     }
@@ -98,7 +98,7 @@ export class Editor {
   }
   private clear(tx: number, ty: number, size: number): void { for (let y = ty; y < ty + size; y++) for (let x = tx; x < tx + size; x++) this.erase(x, y); }
   private unitAt(x: number, y: number) { return [...units(this.w)].find(u => tileOf(u.x) === x && tileOf(u.y) === y); }
-  private erase(x: number, y: number): void { const w = this.w, i = y * N + x, u = this.unitAt(x, y), e = w.entities.get(w.occupancy[i]! || w.fields[i]!); w.roads[i] = 0; if (u) removeEntity(w, u); if (e) removeEntity(w, e); }
+  private erase(x: number, y: number): void { const w = this.w, i = y * N + x, u = this.unitAt(x, y), e = w.entities.get(w.occupancy[i]! || w.fields[i]!); setRoad(w, i, null); if (u) removeEntity(w, u); if (e) removeEntity(w, e); }
 
   private check(): void {
     const bad = problems(this.w), box = el('checks'); box.textContent = ''; for (const t of bad.length ? bad : ['Ready to play']) { const li = document.createElement('li'); li.textContent = t; box.append(li); }

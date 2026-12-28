@@ -3,7 +3,7 @@ import { clamp } from './math';
 import { farmFor, nearestSource } from './systems/gathering';
 import { directionTo, halt, march, middleOf, musters } from './systems/blocks';
 import { setOrder } from './systems/orders';
-import { MAP_SIZE as N, ONE, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
+import { ONE, type BuildingType, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, knows, queueCost, techsAt } from './upgrades';
 import { addBuilding, blockedAt, canAfford, canAttack, canPlace, clearFootprint, getBuilding, getNode, getUnit, inTruce, buildings, missing, pay, population, removeEntity } from './world';
 
@@ -43,14 +43,14 @@ function command(w: World, c: Command, own: (ids: number[]) => Unit[]): void {
   const blocks = w.battle!.blocks; if (c.type === 'stance') { for (const u of own(c.units)) if (UNITS[u.type].heavy) u.shield = c.shield === true; return; }
   if (c.type !== 'march' && c.type !== 'charge' && c.type !== 'halt') return;
   const all = musters(w), mine = [...new Set(c.blocks)].filter(i => blocks[i]?.owner === c.player && all[i]!.length).sort((a, b) => a - b); if (!mine.length) return;
-  if (c.type === 'halt') { for (const i of mine) halt(blocks[i]!, all[i]!); return; }
+  if (c.type === 'halt') { for (const i of mine) halt(w, blocks[i]!, all[i]!); return; }
   if (c.type === 'charge') {
     const foes = all[c.target]; if (!foes?.length || blocks[c.target]!.owner === c.player) return;
     const [x, y] = middleOf(foes); for (const i of mine) march(w, blocks[i]!, all[i]!, x, y, directionTo(blocks[i]!, x, y), 'attack', c.target); return;
   }
   if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
   const heading = c.heading !== null && Number.isInteger(c.heading) && c.heading >= 0 && c.heading < 8 ? c.heading : null;
-  const mx = Math.floor(mine.reduce((n, i) => n + blocks[i]!.x, 0) / mine.length), my = Math.floor(mine.reduce((n, i) => n + blocks[i]!.y, 0) / mine.length), x = clamp(Math.floor(c.x * ONE), 0, N * ONE - 1), y = clamp(Math.floor(c.y * ONE), 0, N * ONE - 1);
+  const mx = Math.floor(mine.reduce((n, i) => n + blocks[i]!.x, 0) / mine.length), my = Math.floor(mine.reduce((n, i) => n + blocks[i]!.y, 0) / mine.length), x = clamp(Math.floor(c.x * ONE), 0, w.size * ONE - 1), y = clamp(Math.floor(c.y * ONE), 0, w.size * ONE - 1);
   for (const i of mine) march(w, blocks[i]!, all[i]!, x + blocks[i]!.x - mx, y + blocks[i]!.y - my, heading, c.mode === 'withdraw' ? 'withdraw' : 'attack');
 }
 export function applyCommand(w: World, c: Command): void {
@@ -60,7 +60,7 @@ export function applyCommand(w: World, c: Command): void {
   if (w.battle) return command(w, c, own);
   switch (c.type) {
     case 'move': {
-      const us = own(c.units), spots = formation(w, us.length, clamp(Math.floor(c.x), 0, N - 1), clamp(Math.floor(c.y), 0, N - 1));
+      const us = own(c.units), spots = formation(w, us.length, clamp(Math.floor(c.x), 0, w.size - 1), clamp(Math.floor(c.y), 0, w.size - 1));
       us.forEach((u, i) => { const [x, y] = spots[i % spots.length]!; setOrder(u, { kind: 'move', x, y, aggressive: c.aggressive }); });
       break;
     }
@@ -95,7 +95,7 @@ export function applyCommand(w: World, c: Command): void {
       const lack = missing(w, c.player, cost); if (lack) return reject(`Not enough ${lack}`);
       if (!canPlace(w, c.building, c.tx, c.ty, c.player)) return reject('Cannot build there');
       pay(w, c.player, cost);
-      const old = w.entities.get(w.occupancy[c.ty * N + c.tx]!); if (old) removeEntity(w, old); // a gate replacing a wall piece
+      const old = w.entities.get(w.occupancy[c.ty * w.size + c.tx]!); if (old) removeEntity(w, old); // a gate replacing a wall piece
       const b = addBuilding(w, c.building, c.player, c.tx, c.ty, false);
       clearFootprint(w, b);
       for (const u of us) setOrder(u, { kind: 'build', target: b.id });

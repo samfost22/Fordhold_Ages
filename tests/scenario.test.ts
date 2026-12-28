@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { findPath } from '../src/sim/pathfind';
 import { DEFAULT_RULES, exportScenario, parseScenario, problems, readScenario } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
-import { MAP_SIZE } from '../src/sim/types';
+import { TOWN_SIZE } from '../src/sim/types';
 import { addBuilding, buildings, nodes, removeEntity, units } from '../src/sim/world';
 
 const run = (s: Sim, n: number): void => { for (let i = 0; i < n; i++) s.tick(); };
@@ -24,7 +24,7 @@ describe('scenarios', { timeout: 60000 }, () => {
   it('people on the edge of an older map move in by a tile, and a way along the edge does not count', () => {
     const s = parseScenario(exportScenario(human(5).world, rules))!, w = new Sim({ seed: 1, ai: [false, false], scenario: { ...s, units: [['villager', 0, 0, 40], ['militia', 1, 63, 20]] } }).world;
     expect([...units(w)].map(u => [Math.floor(u.x / 1024), Math.floor(u.y / 1024)])).toEqual([[1, 40], [62, 20]]);
-    const cut = human(5).world; for (const e of [...cut.entities.values()]) if (e.kind === 'node') removeEntity(cut, e); cut.terrain.fill(0); for (let i = 1; i < MAP_SIZE - 1; i++) cut.terrain[i * MAP_SIZE + i] = cut.terrain[i * MAP_SIZE + i + 1] = 1;
+    const cut = human(5).world; for (const e of [...cut.entities.values()]) if (e.kind === 'node') removeEntity(cut, e); cut.terrain.fill(0); for (let i = 1; i < TOWN_SIZE - 1; i++) cut.terrain[i * TOWN_SIZE + i] = cut.terrain[i * TOWN_SIZE + i + 1] = 1;
     expect(problems(cut)).toEqual(['Water cuts the two towns apart. Add a ford']);
   });
   const old = (version: number, more: object = {}) => ({ ...JSON.parse(JSON.stringify(exportScenario(human(5).world, { ...rules, era: 1 }))), version, ...more });
@@ -40,7 +40,7 @@ describe('scenarios', { timeout: 60000 }, () => {
   });
   it('explains what is missing', () => {
     const w = human(5).world; for (const e of [...w.entities.values()]) removeEntity(w, e); expect(problems(w)).toContain('Place your Forum');
-    addBuilding(w, 'townCenter', 0, 11, 49, true); addBuilding(w, 'townCenter', 1, 49, 11, true); w.terrain.fill(0); for (let i = 0; i < MAP_SIZE; i++) for (let k = 0; k < 2; k++) w.terrain[i * MAP_SIZE + Math.min(63, i + k)] = 1;
+    addBuilding(w, 'townCenter', 0, 11, 49, true); addBuilding(w, 'townCenter', 1, 49, 11, true); w.terrain.fill(0); for (let i = 0; i < TOWN_SIZE; i++) for (let k = 0; k < 2; k++) w.terrain[i * TOWN_SIZE + Math.min(63, i + k)] = 1;
     expect(problems(w)).toContain('Water cuts the two towns apart. Add a ford');
   });
 });

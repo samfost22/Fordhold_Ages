@@ -3,7 +3,7 @@ import type { Command } from './commands';
 import { BATTLE, UNITS } from './data';
 import { HEADINGS, headingOf, len, randInt } from './math';
 import { axes, filesOf, middleOf, musters } from './systems/blocks';
-import { MAP_SIZE, ONE, TICK_RATE, type PlayerId, type Unit, type World } from './types';
+import { TOWN_SIZE, ONE, TICK_RATE, type PlayerId, type Unit, type World } from './types';
 import { strike } from './upgrades';
 import { blockedAt, tileOf } from './world';
 
@@ -96,7 +96,7 @@ function react(w: World, v: View, i: number, level: number, planned: boolean): D
   }
   const side = skill.flanks && now < 0 && us.length > 4 ? around(w, v, i, best) : null; return side ? { do: 'march', x: side[0], y: side[1] } : { do: 'charge', target: best };
 }
-const inside = (p: number): number => Math.max(2 * ONE, Math.min((MAP_SIZE - 2) * ONE, p));
+const inside = (p: number): number => Math.max(2 * ONE, Math.min((TOWN_SIZE - 2) * ONE, p));
 const near = (v: View, a: number, b: number): number => len(v.mid[a]![0] - v.mid[b]![0], v.mid[a]![1] - v.mid[b]![1]);
 const friends = (w: World, v: View, i: number): number[] => w.battle!.blocks.flatMap((b, k) => (k !== i && b.owner === v.me && v.all[k]!.length ? [k] : []));
 const foes = (w: World, v: View): number[] => w.battle!.blocks.flatMap((b, k) => (b.owner !== v.me && v.all[k]!.length ? [k] : []));

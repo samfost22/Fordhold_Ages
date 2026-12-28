@@ -1,9 +1,9 @@
 import { BUILDINGS, LAST_ERA, NODES, SIDE_OF, TOWNSPEOPLE, unitFor, UNITS } from './data';
 import { emptyWorld, type WorldOptions } from './mapgen';
 import { findPath } from './pathfind';
-import { MAP_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
+import { TOWN_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
 import { startInEra } from './upgrades';
-import { addBuilding, addNode, addUnit, blockedAt, buildings, inMap, isEdge, nodes, pathGrid, tileOf, units } from './world';
+import { addBuilding, addNode, addUnit, blockedAt, buildings, isEdge, nodes, pathGrid, setRoad, tileOf, units } from './world';
 
 export interface ScenarioRules { name: string; difficulty: Difficulty; prepSeconds: number; era: Era; maxEra: Era; stock: Record<ResourceKind, number> }
 /** Plain JSON. Terrain is run-length text, resources are base-36 gaps between tile indices. */
@@ -35,7 +35,7 @@ export function worldFromScenario(s: Scenario, o: WorldOptions): World {
   for (const [t, p, x, y] of s.buildings) if (fits(w, x, y, BUILDINGS[t].size, true)) addBuilding(w, t, p, x, y, true);
   const each = (gaps: string, f: (i: number) => void): void => { let i = 0; if (gaps) for (const d of gaps.split('.')) f((i += parseInt(d, 36))); };
   for (const t of NODE_TYPES) each(s.nodes[t], i => { if (fits(w, i % N, Math.floor(i / N), 1, false)) addNode(w, t, i % N, Math.floor(i / N)); });
-  for (const p of [0, 1] as const) each(s.roads[p], i => { if (canPave(w, i)) w.roads[i] = p + 1; });
+  for (const p of [0, 1] as const) each(s.roads[p], i => { if (canPave(w, i)) setRoad(w, i, p); });
   // Older scenarios may have people on the edge, where nobody can stand any more. They move in by a tile.
   for (const [t, p, a, b] of s.units) { const x = Math.max(1, Math.min(N - 2, a)), y = Math.max(1, Math.min(N - 2, b)); if (!blockedAt(w, x, y)) addUnit(w, t, p, x * ONE + ONE / 2, y * ONE + ONE / 2); }
   return w;
@@ -83,7 +83,7 @@ export function readScenario(raw: unknown): Parsed {
   }
   const int = (v: unknown, lo: number, hi: number, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : or);
   const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
-  const list = <T extends string>(v: unknown[], known: Record<T, unknown>, max: number): [T, PlayerId, number, number][] => v.filter((e): e is [T, PlayerId, number, number] => Array.isArray(e) && typeof e[0] === 'string' && Object.hasOwn(known, e[0]) && (e[1] === 0 || e[1] === 1) && Number.isInteger(e[2]) && Number.isInteger(e[3]) && inMap(e[2] as number, e[3] as number)).slice(0, max).map(e => [e[0], e[1], e[2], e[3]]);
+  const list = <T extends string>(v: unknown[], known: Record<T, unknown>, max: number): [T, PlayerId, number, number][] => v.filter((e): e is [T, PlayerId, number, number] => Array.isArray(e) && typeof e[0] === 'string' && Object.hasOwn(known, e[0]) && (e[1] === 0 || e[1] === 1) && Number.isInteger(e[2]) && Number.isInteger(e[3]) && (e[2] as number) >= 0 && (e[3] as number) >= 0 && (e[2] as number) < N && (e[3] as number) < N).slice(0, max).map(e => [e[0], e[1], e[2], e[3]]);
   const gaps = (v: unknown): string => (typeof v === 'string' ? cleanGaps(v.slice(0, 20000)) : ''), { road: _site, ...placeable } = BUILDINGS, laid = Array.isArray(r['roads']) ? (r['roads'] as unknown[]) : [];
   const stock = obj(r['stock']), n = obj(r['nodes']), packed = {} as Record<NodeType, string>;
   for (const t of NODE_TYPES) packed[t] = gaps(n[t]);
@@ -103,7 +103,7 @@ export function problems(w: World): string[] {
   if (![...units(w, 0)].some(u => u.type === 'villager')) out.push('Give yourself at least 1 villager');
   if (tc[0] && tc[1]) {
     // Fences do not count as a barrier: they can be broken. Water does.
-    const land = { size: N, blocked: (t: number) => w.terrain[t] === Terrain.Water || isEdge(t) };
+    const land = { size: N, blocked: (t: number) => w.terrain[t] === Terrain.Water || isEdge(w, t) };
     if (!findPath(land, (tc[0].ty + 2) * N + tc[0].tx + 2, { x: tc[1].tx + 2, y: tc[1].ty + 2, size: 0 }).reached) out.push('Water cuts the two towns apart. Add a ford');
     else if (!findPath(pathGrid(w, 0), Math.min(N - 2, tc[0].ty + 4) * N + tc[0].tx + 2, { x: tc[1].tx, y: tc[1].ty, size: 4 }).reached && ![...buildings(w)].some(b => b.type === 'wall')) out.push('Trees or rocks block every route between the towns');
   }

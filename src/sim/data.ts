@@ -1,4 +1,4 @@
-import type { BoonId, BuildingType, Cost, Era, NodeType, PlayerId, ResourceKind, SideId, TechId, UnitType } from './types';
+import type { BoonId, BuildingType, Cost, Era, NodeType, ResourceKind, SideId, TechId, UnitType } from './types';
 
 export interface UnitDef { name: string; hp: number; attack: number; vsBuilding: number; range: number; reload: number; speed: number; sight: number; cost: Cost; trainTicks: number; level: number; armor: number;
   /** Carries the large shield, so it can form a shield wall. */ heavy?: boolean;
@@ -46,7 +46,7 @@ export const SIDES: Record<SideId, SideDef> = {
 };
 /** Everyone a town, a scenario or the campaign can have. */
 export const TOWNSPEOPLE = (Object.keys(UNITS) as UnitType[]).filter(t => !UNITS[t].battle);
-export const SIDE_OF: Record<PlayerId, SideId> = { 0: 'rome', 1: 'italic' };
+export const SIDE_OF: readonly SideId[] = ['rome', 'italic'];
 /** What a unit becomes when a map hands it to a side that cannot train it. */
 export const COUNTERPART: Partial<Record<UnitType, UnitType>> = { hastatus: 'javelineer', princeps: 'hillman', triarius: 'hillman', hillman: 'princeps', javelineer: 'hastatus' };
 export const unitFor = (t: UnitType, side: SideId): UnitType => (UNITS[t].side && UNITS[t].side !== side ? COUNTERPART[t] ?? 'militia' : t);

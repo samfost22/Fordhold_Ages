@@ -7,7 +7,7 @@ import { hashWorld } from '../src/sim/math';
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
 import { techsAt } from '../src/sim/upgrades';
-import { MAP_SIZE, ONE, Vis } from '../src/sim/types';
+import { TOWN_SIZE, ONE, Vis } from '../src/sim/types';
 import { addBuilding, addUnit, buildings, canPlace, isBlocked, nodes, pathGrid, removeEntity, units } from '../src/sim/world';
 import { field, run, townCenter } from './helpers';
 
@@ -35,7 +35,7 @@ describe('rules', () => {
     const s = human(), v = [...units(s.world, 0)].map(u => u.id); let at: [number, number] | null = null;
     for (let y = 44; y < 58 && !at; y++) for (let x = 6; x < 22 && !at; x++) if (canPlace(s.world, 'farm', x, y, 0)) at = [x, y];
     s.tick([{ player: 0, type: 'build', units: v, building: 'farm', tx: at![0], ty: at![1] }]); run(s, 500);
-    const f = [...buildings(s.world, 0)].find(b => b.type === 'farm')!; expect(f.complete).toBe(true); expect(s.world.occupancy[f.ty * MAP_SIZE + f.tx]).toBe(0);
+    const f = [...buildings(s.world, 0)].find(b => b.type === 'farm')!; expect(f.complete).toBe(true); expect(s.world.occupancy[f.ty * TOWN_SIZE + f.tx]).toBe(0);
     s.tick([{ player: 0, type: 'gather', units: v, target: f.id }]);
     const on = () => [...units(s.world, 0)].filter(u => (u.order?.kind === 'gather' && u.order.target === f.id) || (u.order?.kind === 'return' && u.order.resume === f.id)).length;
     expect(on()).toBe(2);
@@ -56,16 +56,16 @@ describe('rules', () => {
     const s = human(), W = s.world, cx = 32, cy = 44; for (const e of [...W.entities.values()]) if (e.kind === 'node' && Math.abs(e.tx - cx) < 9 && Math.abs(e.ty - cy) < 9) removeEntity(W, e);
     W.terrain.fill(0); // closed ring with one gate
     for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) if (Math.max(Math.abs(i), Math.abs(j)) === 3) addBuilding(W, i === 3 && j === 0 ? 'gate' : 'wall', 0, cx + i, cy + j, true);
-    const goal = { x: cx, y: cy, size: 0 }, start = cy * MAP_SIZE + cx + 7;
+    const goal = { x: cx, y: cy, size: 0 }, start = cy * TOWN_SIZE + cx + 7;
     expect(findPath(pathGrid(W, 0), start, goal).reached).toBe(true); expect(findPath(pathGrid(W, 1), start, goal).reached).toBe(false);
     const inside = addUnit(W, 'villager', 0, cx * ONE + 512, cy * ONE + 512), foe = addUnit(W, 'militia', 1, (cx + 7) * ONE, cy * ONE + 512);
     s.tick([{ player: 1, type: 'attack', units: [foe.id], target: inside.id }]); run(s, 1800);
     expect(W.entities.has(inside.id)).toBe(false);
   });
   it('a wall up to the last buildable tile leaves no way round, because nobody walks on the edge', () => {
-    const s = field(), W = s.world, top = addUnit(W, 'militia', 0, 32 * ONE + 512, 8 * ONE + 512), go = (): boolean => findPath(pathGrid(W, 0), 8 * MAP_SIZE + 32, { x: 32, y: 50, size: 0 }).reached;
-    for (let i = 0; i < MAP_SIZE; i++) for (const t of [i, i * MAP_SIZE, (MAP_SIZE - 1) * MAP_SIZE + i, i * MAP_SIZE + MAP_SIZE - 1]) expect(isBlocked(W, t)).toBe(true);
-    for (let x = 1; x < MAP_SIZE - 1; x++) { expect(go()).toBe(true); expect(canPlace(W, 'wall', x, 30, 0)).toBe(true); addBuilding(W, 'wall', 1, x, 30, true); }
+    const s = field(), W = s.world, top = addUnit(W, 'militia', 0, 32 * ONE + 512, 8 * ONE + 512), go = (): boolean => findPath(pathGrid(W, 0), 8 * TOWN_SIZE + 32, { x: 32, y: 50, size: 0 }).reached;
+    for (let i = 0; i < TOWN_SIZE; i++) for (const t of [i, i * TOWN_SIZE, (TOWN_SIZE - 1) * TOWN_SIZE + i, i * TOWN_SIZE + TOWN_SIZE - 1]) expect(isBlocked(W, t)).toBe(true);
+    for (let x = 1; x < TOWN_SIZE - 1; x++) { expect(go()).toBe(true); expect(canPlace(W, 'wall', x, 30, 0)).toBe(true); addBuilding(W, 'wall', 1, x, 30, true); }
     expect(go()).toBe(false); s.tick([{ player: 0, type: 'move', units: [top.id], x: 0, y: 63, aggressive: false }]); run(s, 1500); expect(top.y).toBeLessThan(30 * ONE); expect(top.x).toBeGreaterThanOrEqual(ONE);
   });
   it('nobody is pushed onto the edge or sent there', () => {
@@ -101,7 +101,7 @@ describe('rules', () => {
     const f = Array.from({ length: 6 }, (_, i) => addUnit(s.world, 'militia', 0, (tc.tx + i) * ONE, (tc.ty + 6) * ONE).id);
     s.tick([{ player: 0, type: 'attack', units: f, target: tc.id }]); run(s, 400); expect(s.world.winner).toBe(0);
   });
-  it('fog starts closed over the enemy base', () => expect(human().world.players[0].vis[12 * MAP_SIZE + 50]).toBe(Vis.Hidden));
+  it('fog starts closed over the enemy base', () => expect(human().world.players[0].vis[12 * TOWN_SIZE + 50]).toBe(Vis.Hidden));
   it('a side that lost everyone and cannot train anyone is defeated', () => {
     const lone = (food: number): Sim => { const s = field(), w = s.world; w.players[0].stock = { food, wood: 500, gold: 0, stone: 0 }; damage(w, addUnit(w, 'villager', 0, 30 * ONE, 30 * ONE), 999, 0); return s; }, cost = UNITS.villager.cost.food!;
     const poor = lone(cost - 1); run(poor, 25); expect(poor.world.winner).toBe(1);

@@ -1,12 +1,12 @@
 import { AI_LEVELS, RAID_AFTER_TRUCE, SIDE_OF } from './data';
 import { randInt, nextRandom, valueNoise } from './math';
 import { findPath } from './pathfind';
-import { MAP_SIZE as N, ONE, Terrain, TICK_RATE, type Difficulty, type Era, type NodeType, type Player, type PlayerId, type World } from './types';
+import { TOWN_SIZE as N, ONE, Terrain, TICK_RATE, type Difficulty, type Era, type NodeType, type Player, type PlayerId, type World } from './types';
 import type { Campaign } from './veterans';
 import { startInEra } from './upgrades';
 import { addBuilding, addNode, addUnit, blockedAt, isBlocked, nodes, pathGrid, removeEntity } from './world';
 
-const BASE: Record<PlayerId, [number, number]> = { 0: [11, 49], 1: [49, 11] };
+const BASE: readonly [number, number][] = [[11, 49], [49, 11]];
 const FORDS = [13, 32, 51];
 
 /** Distance to the river's middle, in tiles along the x-y axis. */
@@ -16,14 +16,14 @@ function riverDistance(river: Float64Array, x: number, y: number): number {
 }
 const fordDistance = (x: number, y: number): number => Math.min(...FORDS.map(f => Math.abs((x + y) / 2 - f)));
 
-export interface WorldOptions { seed: number; ai: [boolean, boolean]; difficulty: Difficulty; prepSeconds: number; startEra: Era; maxEra: Era; campaign?: Campaign }
+export interface WorldOptions { seed: number; ai: boolean[]; difficulty: Difficulty; prepSeconds: number; startEra: Era; maxEra: Era; campaign?: Campaign }
 
-/** Bare map: all grass, no entities, clocks and stockpiles set. */
-export function emptyWorld(o: WorldOptions, rng: number): World {
+/** Bare map: all grass, no entities, clocks and stockpiles set. As many sides as `o.ai` has entries. */
+export function emptyWorld(o: WorldOptions, rng: number, size = N): World {
   const truceUntil = o.prepSeconds * TICK_RATE;
   const nextWave = Math.max(AI_LEVELS[o.difficulty].firstWave, truceUntil ? truceUntil + RAID_AFTER_TRUCE : 0);
-  const player = (id: PlayerId): Player => ({ side: SIDE_OF[id], stock: { food: 200, wood: 200, gold: 40, stone: 0 }, vis: new Uint8Array(N * N), supply: new Uint8Array(N * N), level: 1, techs: [], boons: [...(id === 0 ? o.campaign?.boons ?? [] : [])], known: [...(id === 0 ? o.campaign?.known ?? [] : [])], lessons: [...(id === 0 ? o.campaign?.lessons ?? [] : [])], auto: { units: [], villagers: 20, saving: true }, ai: o.ai[id] ? { difficulty: o.difficulty, nextWave, waves: 0, alarm: null, staging: null } : null, stats: { trained: 0, lost: 0, killed: 0 } });
-  return { seed: o.seed, rng, tick: 0, truceUntil, maxEra: Math.max(o.startEra, o.maxEra), nextId: 1, terrain: new Uint8Array(N * N), occupancy: new Int32Array(N * N), fields: new Int32Array(N * N), roads: new Uint8Array(N * N), entities: new Map(), actors: new Map(), projectiles: [], battle: null, players: [player(0), player(1)], winner: null, events: [] };
+  const player = (id: PlayerId): Player => ({ side: SIDE_OF[Math.min(id, 1)]!, stock: { food: 200, wood: 200, gold: 40, stone: 0 }, vis: new Uint8Array(size * size), supply: new Uint8Array(size * size), level: 1, techs: [], boons: [...(id === 0 ? o.campaign?.boons ?? [] : [])], known: [...(id === 0 ? o.campaign?.known ?? [] : [])], lessons: [...(id === 0 ? o.campaign?.lessons ?? [] : [])], auto: { units: [], villagers: 20, saving: true }, ai: o.ai[id] ? { difficulty: o.difficulty, nextWave, waves: 0, alarm: null, staging: null } : null, out: false, stats: { trained: 0, lost: 0, killed: 0 } });
+  return { seed: o.seed, rng, tick: 0, truceUntil, maxEra: Math.max(o.startEra, o.maxEra), nextId: 1, size, terrain: new Uint8Array(size * size), occupancy: new Int32Array(size * size), fields: new Int32Array(size * size), roads: new Uint8Array(size * size), paved: o.ai.map(() => 0), entities: new Map(), actors: new Map(), projectiles: [], battle: null, players: o.ai.map((_, id) => player(id)), winner: null, events: [] };
 }
 /** Mirrored across the river so both sides get the same start. Retries until the bases are connected. */
 export function createWorld(o: WorldOptions): World {
@@ -58,9 +58,9 @@ function build(o: WorldOptions, attempt: number): World {
     for (const [a, b] of [[x, y], [y, x]] as const) for (const n of [...nodes(w)]) if (n.tx >= a - 1 && n.tx <= a + 3 && n.ty >= b - 1 && n.ty <= b + 3 && n.type === 'tree') removeEntity(w, n);
     cluster(kinds[k++ % 3]!, x, y, 5);
   }
-  for (const p of [0, 1] as const) {
+  for (const p of [0, 1]) {
     startInEra(w, p, o.startEra);
-    const [x, y] = BASE[p]; addBuilding(w, 'townCenter', p, x, y, true);
+    const [x, y] = BASE[p]!; addBuilding(w, 'townCenter', p, x, y, true);
     for (let i = 0; i < 4; i++) if (!isBlocked(w, (y + 4) * N + x + i)) addUnit(w, 'villager', p, (x + i) * ONE + ONE / 2, (y + 4) * ONE + ONE / 2);
   }
   return w;

@@ -42,13 +42,13 @@ export function worldFromBattle(f: Battlefield, o: WorldOptions): World {
   return w;
 }
 function paint(w: World, s: Strip): void {
-  const [x0, y0] = s.from, dx = s.to[0] - x0, dy = s.to[1] - y0, l2 = Math.max(1, dx * dx + dy * dy), N = Math.sqrt(w.terrain.length);
+  const [x0, y0] = s.from, dx = s.to[0] - x0, dy = s.to[1] - y0, l2 = Math.max(1, dx * dx + dy * dy), N = w.size;
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     // Nearest point on the line, scaled by l2 to stay with whole numbers.
     const k = Math.max(0, Math.min(l2, (x - x0) * dx + (y - y0) * dy)), ex = (x - x0) * l2 - k * dx, ey = (y - y0) * l2 - k * dy;
     if (4 * (ex * ex + ey * ey) > s.wide * s.wide * l2 * l2) continue;
     const t = y * N + x, old = w.entities.get(w.occupancy[t]!);
-    if (s.kind === 'trees') { if (inMap(x, y) && !blockedAt(w, x, y) && (x * 7 + y * 13 + x * y) % 3 !== 0) addNode(w, 'tree', x, y); continue; }
+    if (s.kind === 'trees') { if (inMap(w, x, y) && !blockedAt(w, x, y) && (x * 7 + y * 13 + x * y) % 3 !== 0) addNode(w, 'tree', x, y); continue; }
     if (s.kind === 'ford' && w.terrain[t] !== Terrain.Water) continue;
     if (old) removeEntity(w, old); w.terrain[t] = s.kind === 'water' ? Terrain.Water : s.kind === 'ford' ? Terrain.Ford : Terrain.Grass;
   }

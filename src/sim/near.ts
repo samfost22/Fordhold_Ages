@@ -1,56 +1,57 @@
 import { len } from './math';
-import { MAP_SIZE as N, ONE, type Unit, type World } from './types';
-import { units } from './world';
+import { ONE, type Unit, type World } from './types';
+import { hostile, units } from './world';
 
 /**
- * Everyone sorted into squares of 2 tiles, one set per player, so that a search looks at neighbors instead of at whole
- * armies. Derived from positions and rebuilt every tick, so it is not part of World and never hashed or saved.
+ * Everyone sorted into squares of 2 tiles, so that a search looks at neighbors instead of at whole armies. Derived from
+ * positions and rebuilt every tick, so it is not part of World and never hashed or saved.
  * It must give the same answer as looking at everyone in id order.
  */
-interface Squares { tick: number; nextId: number; cells: [Unit[][], Unit[][]] }
-const CELL = 2 * ONE, SIDE = N / 2, squares = new WeakMap<World, Squares>();
-const cellOf = (v: number): number => Math.max(0, Math.min(SIDE - 1, Math.floor(v / CELL)));
+interface Squares { tick: number; nextId: number; side: number; cells: (Unit[] | undefined)[]; used: Unit[][] }
+const CELL = 2 * ONE, squares = new WeakMap<World, Squares>();
+const cellOf = (v: number, side: number): number => Math.max(0, Math.min(side - 1, Math.floor(v / CELL)));
 
 /** Call once a tick, before anyone moves. */
 export function sortUnits(w: World): Squares {
   let s = squares.get(w);
-  if (s) { for (const side of s.cells) for (const c of side) if (c.length) c.length = 0; } else { s = { tick: 0, nextId: 0, cells: [Array.from({ length: SIDE * SIDE }, () => []), Array.from({ length: SIDE * SIDE }, () => [])] }; squares.set(w, s); }
+  if (s) { for (const c of s.used) c.length = 0; s.used.length = 0; } else { const side = Math.ceil(w.size / 2); s = { tick: 0, nextId: 0, side, cells: new Array<Unit[] | undefined>(side * side).fill(undefined), used: [] }; squares.set(w, s); }
   s.tick = w.tick; s.nextId = w.nextId;
-  for (const u of units(w)) s.cells[u.owner][cellOf(u.y) * SIDE + cellOf(u.x)]!.push(u);
+  for (const u of units(w)) { const c = (s.cells[cellOf(u.y, s.side) * s.side + cellOf(u.x, s.side)] ??= []); if (!c.length) s.used.push(c); c.push(u); }
   return s;
 }
 /** The closest enemy less than this many tiles away. Of two equally close ones, the older. */
 export function nearestFoe(w: World, u: Unit, tiles: number): Unit | null {
   let s = squares.get(w); if (!s || s.tick !== w.tick) s = sortUnits(w);
-  const foe = u.owner === 0 ? 1 : 0, cells = s.cells[foe], cx = cellOf(u.x), cy = cellOf(u.y); let best: Unit | null = null, bd = tiles * ONE;
-  const look = (e: Unit): void => { const d = len(e.x - u.x, e.y - u.y); if ((d < bd || (d === bd && best && e.id < best.id)) && w.entities.get(e.id) === e) { bd = d; best = e; } };
+  const { cells, side } = s, me = u.owner, cx = cellOf(u.x, side), cy = cellOf(u.y, side); let best: Unit | null = null, bd = tiles * ONE;
+  const look = (e: Unit): void => { if (!hostile(w, me, e.owner)) return; const d = len(e.x - u.x, e.y - u.y); if ((d < bd || (d === bd && best && e.id < best.id)) && w.entities.get(e.id) === e) { bd = d; best = e; } };
   // Rings of squares outward. Everyone in ring r stood at least r - 1 squares away when sorted, and nobody has moved a full tile since.
-  for (let r = 0; r < SIDE && (r - 1) * CELL - ONE <= bd; r++) for (let y = cy - r; y <= cy + r; y++) {
-    if (y < 0 || y >= SIDE) continue;
+  for (let r = 0; r < side && (r - 1) * CELL - ONE <= bd; r++) for (let y = cy - r; y <= cy + r; y++) {
+    if (y < 0 || y >= side) continue;
     const step = y === cy - r || y === cy + r ? 1 : 2 * r || 1;
-    for (let x = cx - r; x <= cx + r; x += step) if (x >= 0 && x < SIDE) for (const e of cells[y * SIDE + x]!) look(e);
+    for (let x = cx - r; x <= cx + r; x += step) if (x >= 0 && x < side) { const c = cells[y * side + x]; if (c) for (const e of c) look(e); }
   }
-  for (let id = s.nextId; id < w.nextId; id++) { const e = w.entities.get(id); if (e?.kind === 'unit' && e.owner === foe) look(e); } // Trained since.
+  for (let id = s.nextId; id < w.nextId; id++) { const e = w.entities.get(id); if (e?.kind === 'unit') look(e); } // Trained since.
   return best;
 }
 
 /** The closest enemy whose center is nearer than `reach` units, for less than a tile. Reads where people are now, not where they stood when sorted. */
 export function foeWithin(w: World, u: Unit, reach: number): Unit | null {
   let s = squares.get(w); if (!s || s.tick !== w.tick) s = sortUnits(w);
-  const cells = s.cells[u.owner === 0 ? 1 : 0], R = reach + ONE / 4, x1 = cellOf(u.x + R), y1 = cellOf(u.y + R); let best: Unit | null = null, bd = reach;
-  for (let y = cellOf(u.y - R); y <= y1; y++) for (let x = cellOf(u.x - R); x <= x1; x++) for (const e of cells[y * SIDE + x]!) { const d = len(e.x - u.x, e.y - u.y); if ((d < bd || (d === bd && best && e.id < best.id)) && w.entities.get(e.id) === e) { bd = d; best = e; } }
+  const { cells, side } = s, R = reach + ONE / 4, x1 = cellOf(u.x + R, side), y1 = cellOf(u.y + R, side); let best: Unit | null = null, bd = reach;
+  for (let y = cellOf(u.y - R, side); y <= y1; y++) for (let x = cellOf(u.x - R, side); x <= x1; x++) { const c = cells[y * side + x]; if (c) for (const e of c) { if (!hostile(w, u.owner, e.owner)) continue; const d = len(e.x - u.x, e.y - u.y); if ((d < bd || (d === bd && best && e.id < best.id)) && w.entities.get(e.id) === e) { bd = d; best = e; } } }
   return best;
 }
 
-const head = new Int32Array(N * N), next: number[] = [], at: number[] = [];
+let head = new Int32Array(0); const next: number[] = [], at: number[] = [];
 /**
  * Visits all pairs in which both coordinates are less than `reach` apart, in the order of two nested loops over `list`.
  * `visit` may move both and must return true if it did.
  */
-export function closePairs(list: readonly Unit[], reach: number, visit: (a: Unit, b: Unit) => boolean): void {
+export function closePairs(N: number, list: readonly Unit[], reach: number, visit: (a: Unit, b: Unit) => boolean): void {
   const tile = (u: Unit): number => Math.max(0, Math.min(N - 1, Math.floor(u.y / ONE))) * N + Math.max(0, Math.min(N - 1, Math.floor(u.x / ONE)));
   const put = (i: number, t: number): void => { at[i] = t; next[i] = head[t]!; head[t] = i; };
-  head.fill(-1); list.forEach((u, i) => put(i, tile(u)));
+  if (head.length !== N * N) head = new Int32Array(N * N).fill(-1);
+  list.forEach((u, i) => put(i, tile(u)));
   const drop = (i: number): void => { const t = at[i]!; let k = head[t]!; if (k === i) head[t] = next[i]!; else { while (next[k] !== i) k = next[k]!; next[k] = next[i]!; } };
   const moved = (i: number): void => { const t = tile(list[i]!); if (t !== at[i]) { drop(i); put(i, t); } };
   const near: number[] = [], SLACK = ONE / 4;
@@ -67,4 +68,6 @@ export function closePairs(list: readonly Unit[], reach: number, visit: (a: Unit
       }
     }
   }
+  // Only the tiles in use are cleaned up, because a big map has a quarter of a million.
+  for (let i = 0; i < list.length; i++) head[at[i]!] = -1;
 }

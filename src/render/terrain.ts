@@ -1,5 +1,5 @@
 import { valueNoise } from '../sim/math';
-import { MAP_SIZE as N, Terrain, type World } from '../sim/types';
+import { Terrain, type World } from '../sim/types';
 import { HX, HY, iso } from './camera';
 import { Pen } from './pen';
 
@@ -8,6 +8,7 @@ export interface Ground { image: HTMLCanvasElement; flat: HTMLCanvasElement; wat
 
 /** Blurs the tile grid into continuous fields: how wet a point is (0.5 = shoreline), and how much of that is ford. */
 function wetness(w: World): (x: number, y: number) => [number, number] {
+  const N = w.size;
   const blur = (test: (t: number) => boolean): Float32Array => {
     const out = new Float32Array(N * N);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0, k = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = Math.max(0, Math.min(N - 1, x + i)), b = Math.max(0, Math.min(N - 1, y + j)), g = (2 - Math.abs(i)) * (2 - Math.abs(j)); k += g; if (test(w.terrain[b * N + a]!)) s += g; } out[y * N + x] = s / k; }
@@ -18,7 +19,7 @@ function wetness(w: World): (x: number, y: number) => [number, number] {
   return (x, y) => { const v = at(wet, x, y); return [v, v > 0.02 ? at(ford, x, y) / v : 0]; };
 }
 export function paintGround(w: World): Ground {
-  const Q = 8, W = N * Q, flat = document.createElement('canvas'); flat.width = flat.height = W;
+  const N = w.size, Q = 8, W = N * Q, flat = document.createElement('canvas'); flat.width = flat.height = W;
   const g = flat.getContext('2d')!, im = g.createImageData(W, W), d = im.data, a = valueNoise(w.seed + 1), b = valueNoise(w.seed + 2), field = wetness(w);
   const cl = (v: number): number => Math.max(0, Math.min(1, v)), mix = (p: number[], q: number[], k: number): number[] => p.map((v, i) => v + (q[i]! - v) * k);
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {

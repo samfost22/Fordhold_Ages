@@ -7,7 +7,7 @@ import { DEFAULT_RULES, exportScenario, MAX_UNITS, parseScenario, scenarioProble
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
 import { maxHp, roomIn, strike, unitArmor } from '../src/sim/upgrades';
-import { MAP_SIZE, MAP_SIZE as N, ONE, type Projectile, type UnitType, type World } from '../src/sim/types';
+import { TOWN_SIZE, TOWN_SIZE as N, ONE, type Projectile, type UnitType, type World } from '../src/sim/types';
 import { addBuilding, addNode, addUnit, buildings, clearFootprint, distanceTo, nodes, population, removeEntity, tileOf } from '../src/sim/world';
 import { field, mid, run, townCenter } from './helpers';
 
@@ -137,7 +137,7 @@ describe('commands', () => {
   it('people under a new Castra step out of it and still take orders', () => {
     const s = field(), w = s.world, us = [0, 1, 2].map(() => addUnit(w, 'villager', 0, 30 * ONE + 512, 40 * ONE + 512)), foe = addUnit(w, 'villager', 1, 30 * ONE + 512, 40 * ONE + 512);
     s.tick([{ player: 0, type: 'build', units: [us[0]!.id], building: 'barracks', tx: 29, ty: 39 }]);
-    for (const u of [...us, foe]) expect(w.occupancy[tileOf(u.y) * MAP_SIZE + tileOf(u.x)]).toBe(0);
+    for (const u of [...us, foe]) expect(w.occupancy[tileOf(u.y) * TOWN_SIZE + tileOf(u.x)]).toBe(0);
     run(s, 600); expect([...buildings(w, 0)].some(b => b.type === 'barracks' && b.complete)).toBe(true);
     s.tick([{ player: 0, type: 'move', units: us.map(u => u.id), x: 20, y: 40, aggressive: false }]); run(s, 400);
     for (const u of us) expect(tileOf(u.x)).toBeLessThan(23);
@@ -155,7 +155,7 @@ describe('commands', () => {
   it('a new building never pushes anyone through a wall', () => {
     const s = field(), w = s.world; for (let i = 20; i < 44; i++) addBuilding(w, 'wall', 1, 32, i, true);
     const u = addUnit(w, 'villager', 0, 31 * ONE + 900, 30 * ONE + 512); clearFootprint(w, addBuilding(w, 'barracks', 0, 29, 29, false));
-    expect(tileOf(u.x)).toBeLessThan(32); expect(w.occupancy[tileOf(u.y) * MAP_SIZE + tileOf(u.x)]).toBe(0);
+    expect(tileOf(u.x)).toBeLessThan(32); expect(w.occupancy[tileOf(u.y) * TOWN_SIZE + tileOf(u.x)]).toBe(0);
   });
 });
 
@@ -201,7 +201,7 @@ describe('scenario codes', () => {
     const good = base(), trees = [...nodes(load(good))].filter(n => n.type === 'tree').length;
     for (const junk of ['..', '.zzzzzzzzzzzzzzzz', '.NaN.<b>', '.'.repeat(5000), '.0'.repeat(5000)]) {
       const w = load(parseScenario({ ...good, nodes: { ...good.nodes, tree: good.nodes.tree + junk } })!), found = [...nodes(w)];
-      expect(found.every(n => Number.isInteger(n.tx) && Number.isInteger(n.ty) && n.tx < MAP_SIZE && n.ty < MAP_SIZE)).toBe(true);
+      expect(found.every(n => Number.isInteger(n.tx) && Number.isInteger(n.ty) && n.tx < TOWN_SIZE && n.ty < TOWN_SIZE)).toBe(true);
       expect(found.filter(n => n.type === 'tree').length).toBe(trees);
       const again = parseScenario(JSON.parse(JSON.stringify(exportScenario(w, DEFAULT_RULES))))!;
       expect([...nodes(load(again))].filter(n => n.type === 'tree').length).toBe(trees);

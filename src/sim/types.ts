@@ -1,7 +1,10 @@
 /** Shared simulation types. Positions are integers: ONE units = 1 tile. */
 export const ONE = 1024;
 export const TICK_RATE = 20;
-export const MAP_SIZE = 64;
+/** Tiles along each edge of the maps for towns, scenarios and famous battles. Any other map has its own `World.size`, so nothing but the makers of those maps may use this. */
+export const TOWN_SIZE = 64;
+/** One tile and one road mark is a character in a save, and `Building.seenBy` holds one bit per side. */
+export const MAX_SIDES = 16;
 
 export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
@@ -17,7 +20,8 @@ export type TechId =
 /** A lasting reward for winning a province. */
 export type BoonId = 'stores' | 'builders' | 'levy';
 export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
-export type PlayerId = 0 | 1;
+/** Index into World.players. In a match of two sides 0 is Rome and 1 the rival. */
+export type PlayerId = number;
 /** Who a player leads. A key into SIDES, so later chapters can add rivals. */
 export type SideId = 'rome' | 'italic';
 export type Difficulty = 0 | 1 | 2;
@@ -97,6 +101,7 @@ export interface Player {
   ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null;
     /** Wood where a raid gathers before it strikes, and when it stops waiting for stragglers. */
     staging: { x: number; y: number; until: number } | null } | null;
+  /** Beaten: no Forum left, or nobody to go on with. */ out: boolean;
   stats: { trained: number; lost: number; killed: number };
 }
 
@@ -130,6 +135,7 @@ export interface Battle { id: string; blocks: Block[]; /** One for each block. *
 
 export interface World {
   seed: number; rng: number; tick: number; nextId: number;
+  /** Tiles along each edge. */ size: number;
   terrain: Uint8Array;
   /** Nobody can deal damage before this tick. */
   truceUntil: number;
@@ -141,11 +147,13 @@ export interface World {
   fields: Int32Array;
   /** Finished roads: 0 for none, otherwise 1 + the player who laid it. Part of the ground, open to both sides. */
   roads: Uint8Array;
+  /** How many road tiles each side has laid. Derived from `roads`: change those only with `setRoad`. */
+  paved: number[];
   entities: Map<number, Entity>;
   /** Units and buildings again, without the thousands of trees, so that searches stay quick. Derived from entities, like occupancy. */
   actors: Map<number, Unit | Building>;
   projectiles: Projectile[];
-  players: [Player, Player];
+  players: Player[];
   winner: PlayerId | null;
   /** Set in famous battles: two armies in blocks, no towns, no hunger and nothing hidden. */
   battle: Battle | null;

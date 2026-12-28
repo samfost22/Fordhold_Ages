@@ -3,11 +3,11 @@ import { findPath } from '../src/sim/pathfind';
 import { DEFAULT_RULES, exportScenario, parseScenario } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
-import { MAP_SIZE as N, ONE, Terrain, type World } from '../src/sim/types';
-import { addBuilding, addUnit, buildings, canPlace, lineTiles, pathGrid, removeEntity } from '../src/sim/world';
+import { TOWN_SIZE as N, ONE, Terrain, type World } from '../src/sim/types';
+import { addBuilding, addUnit, buildings, canPlace, lineTiles, pathGrid, removeEntity, setRoad } from '../src/sim/world';
 import { field, mid, run } from './helpers';
 
-const pave = (w: World, x0: number, y0: number, x1: number, y1: number, player: 0 | 1 = 0): void => { for (const [x, y] of lineTiles(x0, y0, x1, y1)) w.roads[y * N + x] = player + 1; };
+const pave = (w: World, x0: number, y0: number, x1: number, y1: number, player: 0 | 1 = 0): void => { for (const [x, y] of lineTiles(x0, y0, x1, y1)) setRoad(w, y * N + x, player); };
 /** Ticks a unit needs to get somewhere. */
 function walk(s: ReturnType<typeof field>, x: number, y: number, tx: number, ty: number): number {
   const u = addUnit(s.world, 'militia', 0, mid(x), mid(y)); s.tick([{ player: 0, type: 'move', units: [u.id], x: tx, y: ty, aggressive: false }]);
@@ -28,7 +28,7 @@ describe('roads', () => {
     w.players[1].techs.push('pavedRoads'); expect(walk(s, 20, 20, 40, 20)).toBe(gravel); w.players[0].techs.push('pavedRoads'); expect(open / walk(s, 20, 20, 40, 20)).toBeGreaterThan(1.5);
   });
   it('people take a road when it saves time and ignore it when it does not', () => {
-    const w = field().world, rides = (ry: number): number => { w.roads.fill(0); pave(w, 20, ry, 50, ry); return findPath(pathGrid(w, 0), 20 * N + 18, { x: 52, y: 20, size: 0 }).path.filter(t => w.roads[t]).length; };
+    const w = field().world, rides = (ry: number): number => { w.roads.forEach((r, t) => { if (r) setRoad(w, t, null); }); pave(w, 20, ry, 50, ry); return findPath(pathGrid(w, 0), 20 * N + 18, { x: 52, y: 20, size: 0 }).path.filter(t => w.roads[t]).length; };
     expect(rides(23)).toBeGreaterThan(20); expect(rides(35)).toBe(0);
   });
   it('always finds the quickest route, compared with checking every tile', () => {

@@ -1,7 +1,7 @@
 import { BATTLE, BUILDINGS, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
 import { HEADINGS } from './math';
 import { inCover } from './world';
-import { MAP_SIZE as N, ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
+import { ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
 export const hasTech = (w: World, p: PlayerId, t: TechId): boolean => w.players[p].techs.includes(t);
@@ -85,7 +85,7 @@ export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): nu
 /** Travel on a road compared with open ground, in percent. It depends on who laid the road, not on who walks it. */
 export const roadPercent = (w: World, builder: PlayerId): number => (hasTech(w, builder, 'pavedRoads') ? 160 : 140);
 export function unitSpeed(w: World, u: Unit): number {
-  const road = w.roads[Math.floor(u.y / ONE) * N + Math.floor(u.x / ONE)]!, speed = UNITS[u.type].speed;
+  const road = w.roads[Math.floor(u.y / ONE) * w.size + Math.floor(u.x / ONE)]!, speed = UNITS[u.type].speed;
   const pace = fed(u, road ? Math.floor((speed * roadPercent(w, (road - 1) as PlayerId)) / 100) : speed);
   return u.shield ? Math.floor((pace * SHIELD_WALL.speed) / 100) : pace;
 }

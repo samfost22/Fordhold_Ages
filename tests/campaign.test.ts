@@ -8,7 +8,7 @@ import { callUp, defended, ITALY, type ProvinceDef } from '../src/sim/provinces'
 import { parseScenario, scenarioProblems } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
-import { MAP_SIZE as N, type BoonId, type TechId, type UnitType } from '../src/sim/types';
+import { TOWN_SIZE as N, type BoonId, type TechId, type UnitType } from '../src/sim/types';
 import { buildTicks, completeTech, eraOf, hasTech, maxHp, queueCost, queueTicks, techsAt, volleyDamage } from '../src/sim/upgrades';
 import { addBuilding, addUnit, pathGrid, units } from '../src/sim/world';
 import { field, mid, run, townCenter } from './helpers';

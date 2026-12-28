@@ -1,5 +1,5 @@
 import { BUILDINGS, CARRY, FARM, NODES } from '../data';
-import { ONE, Vis, MAP_SIZE as N, type Building, type ResourceKind, type ResourceNode, type Unit, type World } from '../types';
+import { ONE, Vis, type Building, type ResourceKind, type ResourceNode, type Unit, type World } from '../types';
 import { buildings, distanceTo, getBuilding, getNode, nodes, removeEntity, units } from '../world';
 import { gatherTicks } from '../upgrades';
 import { face, travel } from './movement';
@@ -11,7 +11,7 @@ export function nearestNode(w: World, u: Unit, r: ResourceKind, maxTiles = 14): 
   let best: ResourceNode | null = null, bd = maxTiles * ONE;
   const p = w.players[u.owner];
   for (const n of nodes(w)) {
-    if (NODES[n.type].resource !== r || (!p.ai && p.vis[n.ty * N + n.tx] === Vis.Hidden)) continue;
+    if (NODES[n.type].resource !== r || (!p.ai && p.vis[n.ty * w.size + n.tx] === Vis.Hidden)) continue;
     const d = distanceTo(u.x, u.y, n); if (d < bd) { bd = d; best = n; }
   }
   return best;

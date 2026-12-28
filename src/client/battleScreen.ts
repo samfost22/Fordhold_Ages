@@ -1,6 +1,6 @@
 import { drawBattleMap } from '../render/battleMap';
 import { icon } from '../render/icons';
-import { BATTLES, beasts, men, type FamousBattle } from '../sim/battles';
+import { BATTLES, beasts, harder, men, type FamousBattle } from '../sim/battles';
 import { MEN, UNITS } from '../sim/data';
 import type { SimConfig } from '../sim/sim';
 import type { Difficulty, PlayerId, UnitType, World } from '../sim/types';
@@ -11,6 +11,12 @@ const el = <T extends HTMLElement>(id: string): T => document.getElementById(id)
 function make<K extends keyof HTMLElementTagNameMap>(tag: K, text = '', className = ''): HTMLElementTagNameMap[K] { const e = document.createElement(tag); e.textContent = text; e.className = className; return e; }
 const count = (n: number): string => n.toLocaleString('en-US');
 /** The side a person plays: the one the computer does not. */
+/** What the page says about the odds of a battle. It gives no side a bonus, so it says openly who has the harder day. */
+export function chances(b: FamousBattle): string {
+  const [r, e] = b.odds, hard = harder(b), won = `With the computer leading both armies equally well, ${b.sides[0]} won ${r} of ${r + e} games and ${b.sides[1]} ${e}.`;
+  if (hard === null) return `${won} Either side can win this.`;
+  return `${won} The harder side is ${b.sides[hard]}.${b.odds[hard] ? '' : ' The computer never found a way to win from there, so you would have to lead better than it does.'}`;
+}
 export const sideOf = (c: SimConfig): PlayerId => (c.battle && c.ai[0] && !c.ai[1] ? 1 : 0);
 export const battleOf = (id: string | undefined): FamousBattle | undefined => BATTLES.find(b => b.field.id === id);
 export const battleConfig = (b: FamousBattle, side: PlayerId, difficulty: Difficulty, seed: number): SimConfig => ({ seed, difficulty, ai: [side === 1, side === 0], battle: b.field });
@@ -39,9 +45,9 @@ export class BattleScreen {
   close(): void { el('wars').hidden = true; }
   private map(): void { drawBattleMap(el<HTMLCanvasElement>('wmap'), this.picked.field, this.side); }
   private draw(): void {
-    const b = this.picked, list = el('wlist'), sides = el('wsides'), box = el('wcard'); list.textContent = sides.textContent = box.textContent = '';
+    const b = this.picked, hard = harder(b), list = el('wlist'), sides = el('wsides'), box = el('wcard'); list.textContent = sides.textContent = box.textContent = '';
     for (const o of BATTLES) { const x = make('button'); x.append(make('b', o.name), make('small', o.date)); x.setAttribute('aria-pressed', String(o === b)); x.onclick = () => { this.picked = o; this.draw(); list.querySelectorAll('button')[BATTLES.indexOf(o)]?.focus(); }; list.append(x); }
-    for (const p of [0, 1] as const) { const x = make('button'); x.append(make('b', b.sides[p]), make('small', `${count(men(b.field, p))} men${beasts(b.field, p) ? `, ${beasts(b.field, p)} elephants` : ''}`)); x.setAttribute('aria-pressed', String(p === this.side)); x.onclick = () => { this.side = p; this.draw(); sides.querySelectorAll('button')[p]?.focus(); }; sides.append(x); }
+    for (const p of [0, 1] as const) { const x = make('button'); x.append(make('b', b.sides[p]), make('small', `${count(men(b.field, p))} men${beasts(b.field, p) ? `, ${beasts(b.field, p)} elephants` : ''}`)); if (hard !== null) x.append(make('small', p === hard ? 'The harder side' : 'The easier side')); x.setAttribute('aria-pressed', String(p === this.side)); x.onclick = () => { this.side = p; this.draw(); sides.querySelectorAll('button')[p]?.focus(); }; sides.append(x); }
     el('wintro').textContent = `${b.place}. ${b.intro}`; el('wstart').textContent = `Fight as ${b.sides[this.side]}`;
     for (const p of [0, 1] as const) {
       const col = make('section'), rows = make('ul'), kinds = [...new Set(b.field.blocks.filter(o => o.owner === p).flatMap(o => o.ranks.map(r => r[0])))]; col.append(make('h3', b.sides[p]), make('p', `Led by ${b.leaders[p]}`));
@@ -49,6 +55,6 @@ export class BattleScreen {
       col.append(rows, make('p', b.numbers[p], 'src')); box.append(col);
     }
     const real = make('section'), links = make('p', 'Sources: ', 'src'); b.sources.forEach((s, i) => { const a = make('a', s.name); a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; links.append(i ? ', ' : '', a); });
-    const told = make('details'); told.ontoggle = () => this.map(); told.append(make('summary', 'What really happened'), make('p', b.story), make('p', `${b.sides[0]}: ${b.losses[0]}. ${b.sides[1]}: ${b.losses[1]}.`)); real.append(make('h3', 'History'), told, make('p', `${b.assumed} How well each unit fights is our assumption too, chosen so that repeated battles usually end as the real one did.`, 'src'), links); box.append(real); this.map();
+    const told = make('details'); told.ontoggle = () => this.map(); told.append(make('summary', 'What really happened'), make('p', b.story), make('p', `${b.sides[0]}: ${b.losses[0]}. ${b.sides[1]}: ${b.losses[1]}.`)); real.append(make('h3', 'History'), told, make('p', `${b.assumed} How well each kind of soldier fights is our assumption too. The same soldier is equally strong in every battle, and nobody gets a bonus, so the day can end differently than it did.`, 'src'), links); real.append(make('h3', 'Your chances'), make('p', chances(b))); box.append(real); this.map();
   }
 }

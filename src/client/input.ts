@@ -3,9 +3,9 @@ import { ONE } from '../sim/types';
 import { maxHp } from '../sim/upgrades';
 import { buildings, lineTiles, units } from '../sim/world';
 import type { Loop } from './loop';
-import { blockAt, mine } from './battleHud';
+import { mine } from './battleHud';
 import { headingOf } from '../sim/math';
-import { pick, tilesOf, unitsInBox } from './picking';
+import { pick, pickBlock, tilesOf, unitsInBox } from './picking';
 import { isRun, myUnits, say, selected, type ClientState } from './state';
 import type { Camera } from '../render/camera';
 import type { Minimap } from '../render/minimap';
@@ -69,14 +69,14 @@ export class Input {
   }
   /** Battles: a click chooses a block. With a finger, a tap elsewhere also gives the order. */
   private tap(x: number, y: number, add: boolean, touch: boolean): void {
-    const { c } = this, w = this.loop.sim.world, e = pick(this.loop.sim, this.view, this.cam, x, y), i = e?.kind === 'unit' && e.owner === c.me ? blockAt(w, e) : null;
+    const { c } = this, w = this.loop.sim.world, hit = pickBlock(this.loop.sim, this.view, this.cam, x, y), i = hit !== null && w.battle!.blocks[hit]!.owner === c.me ? hit : null;
     if (i === null) { if (touch && c.blocks.length) this.lead(x, y, null); else if (!add) c.blocks = []; return; }
     c.blocks = add ? (c.blocks.includes(i) ? c.blocks.filter(b => b !== i) : [...c.blocks, i]) : [i];
   }
   /** Battles: an enemy means charge his block, open ground means march there. */
   private lead(sx: number, sy: number, heading: number | null): void {
-    const { c } = this, w = this.loop.sim.world, t = heading === null ? pick(this.loop.sim, this.view, this.cam, sx, sy) : null, [x, y] = this.cam.toTile(sx, sy); if (!c.blocks.length) return;
-    if (t?.kind === 'unit' && t.owner !== c.me) { c.send({ type: 'charge', blocks: [...c.blocks], target: blockAt(w, t)! }); this.view.mark(x, y, '#ff6a4a'); } else this.send(x, y, heading);
+    const { c } = this, w = this.loop.sim.world, t = heading === null ? pickBlock(this.loop.sim, this.view, this.cam, sx, sy) : null, [x, y] = this.cam.toTile(sx, sy); if (!c.blocks.length) return;
+    if (t !== null && w.battle!.blocks[t]!.owner !== c.me) { c.send({ type: 'charge', blocks: [...c.blocks], target: t }); this.view.mark(x, y, '#ff6a4a'); } else this.send(x, y, heading);
   }
   /** One block turns the way it goes, unless it only moves a little. Several keep facing as they do, so that the line stays a line. */
   private send(x: number, y: number, heading: number | null): void {

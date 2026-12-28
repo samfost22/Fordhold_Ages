@@ -20,6 +20,17 @@ None of the 420 games was undecided, no side wins more than 65%, and all five me
 
 With 84 games, a win rate can be off by about 10 points either way.
 
+## After the edge of the map was closed
+All numbers above come from before the outermost row of tiles was closed. Until then armies could walk around walls and past Samnium's forest. Games since then, both sides at Even:
+
+| Province | Games | Rome won |
+|---|---|---|
+| Latium | 50 | 30 (60%) |
+| Etruria | 30 | 16 (53%) |
+| Samnium | 30 | 23 (77%) |
+
+Samnium may have become easier for Rome. With 30 games a rate can be off by about 17 points either way, so nothing was changed for now.
+
 ## When the eras arrive
 Median minute in which Rome reaches the Early Republic. Latium starts in the Village era, the later provinces in the Kingdom.
 
@@ -52,32 +63,30 @@ Kept from the report before:
 - **A nearly beaten rival gathers food first**, instead of cutting wood with its last villager.
 
 # Famous battles
-372 games with the computer on both sides, each with its own seed. The goal was that the real winner wins 60 to 85% of the games at Even, that a battle takes 6 to 15 minutes, and that none stays undecided.
+240 games with the computer on both sides: 40 for each battle with both at Even, and 20 for each with Ruthless against Gentle. **Nothing here is tuned to history.** The same soldier is equally strong in every battle and on both sides, both armies break once half of their men have fallen, and difficulty changes only how the general leads. So these numbers show what the armies and positions are worth in this game, not who won in reality.
 
-| Battle, both at Even | Games | Real winner | Won by the real winner | Median length | Shortest and longest | Median losses, Rome and enemy |
-|---|---|---|---|---|---|---|
-| Sentinum | 45 | Rome | 31 (69%) | 6.7 min | 6.0 and 7.6 | 19,300 and 19,000 |
-| Heraclea | 45 | Pyrrhus | 29 (64%) | 8.7 min | 7.6 and 9.8 | 12,500 and 11,900 |
-| Cannae | 45 | Hannibal | 38 (84%) | 9.8 min | 7.9 and 11.5 | 38,700 and 23,300 |
-| Zama | 45 | Rome | 35 (78%) | 7.5 min | 6.8 and 8.4 | 15,600 and 23,300 |
+| Battle, both at Even | Games | Rome won | Enemy won | Really won by | Median length | Shortest and longest | Average losses, Rome and enemy |
+|---|---|---|---|---|---|---|---|
+| Sentinum | 40 | 12 | 28 | Rome | 8.1 min | 6.2 and 9.0 | 48% and 44% |
+| Heraclea | 40 | 0 | 40 | Pyrrhus | 6.0 min | 4.8 and 7.8 | 50% and 26% |
+| Cannae | 40 | 40 | 0 | Hannibal | 6.2 min | 4.9 and 7.1 | 12% and 50% |
+| Zama | 40 | 0 | 40 | Rome | 7.3 min | 6.2 and 8.8 | 50% and 19% |
 
-With 45 games, a win rate can be off by about 14 points either way.
+- **Only Sentinum can go either way**, with Rome the harder side. In the other three the same side won all 40 games. The battle page says so before you choose a side.
+- **Better leading did not turn them.** The weaker side also lost all 10 games each with a Ruthless general against a Gentle one, and all 24 games with other opening plans that were tried at Heraclea and Zama shortly before the final version.
+- **Whether a person can win from the weaker side has not been measured.** The computer does not find the way.
+- The reasons are assumptions of ours, not facts: how strong each kind of soldier is, and that elephants and hired troops never panic.
 
 ## Difficulty
-Wins of the side at Even against an enemy at Gentle or Ruthless, 12 games each. Troop numbers are always the same. Difficulty changes how fast the enemy reacts and how many losses his army bears.
+Two identical armies of 204 figures on open ground, sides swapped every game.
 
-| Battle | Rome against Gentle | Enemy side against Gentle | Rome against Ruthless | Enemy side against Ruthless |
-|---|---|---|---|---|
-| Sentinum | 12 | 12 | 0 | 1 |
-| Heraclea | 11 | 12 | 1 | 2 |
-| Cannae | 11 | 12 | 1 | 4 |
-| Zama | 12 | 12 | 0 | 0 |
+| Generals | Games | Won by the first | Figures lost by each |
+|---|---|---|---|
+| Ruthless against Even | 20 | 15 | 74 and 94 |
+| Even against Gentle | 20 | 14 | 80 and 95 |
+| Ruthless against Gentle | 20 | 17 | 62 and 101 |
 
-- **Gentle is for learning.** A very simple player, who only sends each block at the nearest enemy, won all eight battles on Gentle and five of eight on Even, one game each. Games on Gentle are shorter, some under 5 minutes.
-- **Ruthless is hard.** The computer at Even almost never beats it. Whether a person can has not been measured.
-
-## What was tuned
-Only how hard each block hits (`skill`), when an army breaks, and the plans. At equal skill Hannibal won 9 of 9 at Zama, Pyrrhus 9 of 9 at Heraclea, and Rome won the one game at Cannae.
+A test checks on every run that Ruthless beats Gentle in at least 5 of 6 such games.
 
 ## Speed
-Cannae has 1,360 figures. A step of the rules takes 1.2 ms on average, 33 ms at worst in these games, with 50 ms available. In Chromium without a graphics card the battle ran at 60 frames a second.
+Cannae has 1,360 figures and 50 ms are available for a step of the rules. In three games played alone the slowest step took 13 to 17 ms. In the 240 games above, three at a time on one machine, the slowest took 46 ms.

@@ -1,10 +1,10 @@
 import { UNITS } from '../data';
 import type { Order, Unit, World } from '../types';
 import { acquire, attack, idle } from './combat';
-import { keepRank } from './blocks';
 import { construct } from './construction';
 import { gather, returnCargo } from './gathering';
 import { travel } from './movement';
+import { soldier } from './soldiers';
 
 export function setOrder(u: Unit, o: Order | null): void { u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
 
@@ -12,6 +12,7 @@ export function setOrder(u: Unit, o: Order | null): void { u.order = o; u.goal =
 export function stepUnit(w: World, u: Unit): void {
   if (u.cooldown > 0) u.cooldown--;
   if (u.volley > 0) u.volley--;
+  if (u.block !== undefined) return soldier(w, u);
   const o = u.order;
   if (!o) return idle(w, u);
   switch (o.kind) {
@@ -19,7 +20,7 @@ export function stepUnit(w: World, u: Unit): void {
     case 'return': return returnCargo(w, u, o);
     case 'build': return construct(w, u, o);
     case 'attack': return attack(w, u, o);
-    case 'rank': return keepRank(w, u);
+    case 'rank': return;
     case 'move':
       if (o.aggressive && --u.think <= 0) {
         u.think = 8;

@@ -21,6 +21,12 @@ describe('scenarios', { timeout: 60000 }, () => {
     const s = parseScenario({ version: 1, terrain: 'zzzzG', nodes: { tree: '<b>' }, buildings: [['townCenter', 0, 5, 5], ['castle', 0, 1, 1], ['constructor', 0, 3, 3], ['house', 7, 1, 1], ['house', 0, 1e9, 1]], units: [['villager', 0, 1.5, 2]], prepSeconds: 1e12 })!;
     expect(s.buildings).toEqual([['townCenter', 0, 5, 5]]); expect(s.units).toEqual([]); expect(s.nodes.tree).toBe(''); expect(s.prepSeconds).toBe(1800); expect(() => new Sim({ seed: 1, ai: [false, true], scenario: s })).not.toThrow();
   });
+  it('people on the edge of an older map move in by a tile, and a way along the edge does not count', () => {
+    const s = parseScenario(exportScenario(human(5).world, rules))!, w = new Sim({ seed: 1, ai: [false, false], scenario: { ...s, units: [['villager', 0, 0, 40], ['militia', 1, 63, 20]] } }).world;
+    expect([...units(w)].map(u => [Math.floor(u.x / 1024), Math.floor(u.y / 1024)])).toEqual([[1, 40], [62, 20]]);
+    const cut = human(5).world; for (const e of [...cut.entities.values()]) if (e.kind === 'node') removeEntity(cut, e); cut.terrain.fill(0); for (let i = 1; i < MAP_SIZE - 1; i++) cut.terrain[i * MAP_SIZE + i] = cut.terrain[i * MAP_SIZE + i + 1] = 1;
+    expect(problems(cut)).toEqual(['Water cuts the two towns apart. Add a ford']);
+  });
   const old = (version: number, more: object = {}) => ({ ...JSON.parse(JSON.stringify(exportScenario(human(5).world, { ...rules, era: 1 }))), version, ...more });
   it('old codes open with their soldiers and eras converted', () => {
     const units = [['villager', 0, 20, 50], ['footman', 0, 21, 50], ['bowman', 0, 22, 50], ['lancer', 1, 23, 50]], names = ['villager', 'militia', 'slinger', 'rider'];

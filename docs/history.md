@@ -76,7 +76,7 @@ For these the ancient texts were read in full, in the public Perseus editions: L
 
 **What follows the texts:** who stood where, who led, which side the river was on, and the main moves. Decius attacks at once at Sentinum and Fabius waits. The elephants come late at Heraclea. Hannibal's center gives ground at Cannae, the Libyans close in and Hasdrubal rides around the legions. Laelius and Masinissa come back at Zama.
 
-**What is assumed:** how each army splits into units and kinds of soldiers, distances, timing, and how well each unit fights. That last number was set so that the real winner usually wins.
+**What is assumed:** how each army splits into units and kinds of soldiers, distances, timing, and how well each kind of soldier fights. That is the same in every battle and for both sides. Nothing is set so that the real winner wins, so a battle can end differently than it did. Where the armies alone make one side much stronger, the battle page says so.
 
 **What is left out:**
 - **Hills, dust, wind and weather.** Livy blames the wind at Cannae.

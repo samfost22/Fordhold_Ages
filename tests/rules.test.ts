@@ -8,7 +8,7 @@ import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
 import { techsAt } from '../src/sim/upgrades';
 import { MAP_SIZE, ONE, Vis } from '../src/sim/types';
-import { addBuilding, addUnit, buildings, canPlace, nodes, pathGrid, removeEntity, units } from '../src/sim/world';
+import { addBuilding, addUnit, buildings, canPlace, isBlocked, nodes, pathGrid, removeEntity, units } from '../src/sim/world';
 import { field, run, townCenter } from './helpers';
 
 const w = (s: Sim, id: number): boolean => s.world.entities.has(id);
@@ -61,6 +61,16 @@ describe('rules', () => {
     const inside = addUnit(W, 'villager', 0, cx * ONE + 512, cy * ONE + 512), foe = addUnit(W, 'militia', 1, (cx + 7) * ONE, cy * ONE + 512);
     s.tick([{ player: 1, type: 'attack', units: [foe.id], target: inside.id }]); run(s, 1800);
     expect(W.entities.has(inside.id)).toBe(false);
+  });
+  it('a wall up to the last buildable tile leaves no way round, because nobody walks on the edge', () => {
+    const s = field(), W = s.world, top = addUnit(W, 'militia', 0, 32 * ONE + 512, 8 * ONE + 512), go = (): boolean => findPath(pathGrid(W, 0), 8 * MAP_SIZE + 32, { x: 32, y: 50, size: 0 }).reached;
+    for (let i = 0; i < MAP_SIZE; i++) for (const t of [i, i * MAP_SIZE, (MAP_SIZE - 1) * MAP_SIZE + i, i * MAP_SIZE + MAP_SIZE - 1]) expect(isBlocked(W, t)).toBe(true);
+    for (let x = 1; x < MAP_SIZE - 1; x++) { expect(go()).toBe(true); expect(canPlace(W, 'wall', x, 30, 0)).toBe(true); addBuilding(W, 'wall', 1, x, 30, true); }
+    expect(go()).toBe(false); s.tick([{ player: 0, type: 'move', units: [top.id], x: 0, y: 63, aggressive: false }]); run(s, 1500); expect(top.y).toBeLessThan(30 * ONE); expect(top.x).toBeGreaterThanOrEqual(ONE);
+  });
+  it('nobody is pushed onto the edge or sent there', () => {
+    const s = field(), W = s.world, us = Array.from({ length: 24 }, (_, i) => addUnit(W, 'militia', 0, 3 * ONE + i * 20, 30 * ONE));
+    s.tick([{ player: 0, type: 'move', units: us.map(u => u.id), x: 0, y: 30, aggressive: false }]); run(s, 400); for (const u of us) { expect(u.x).toBeGreaterThanOrEqual(ONE); expect(u.x).toBeLessThan(6 * ONE); }
   });
   it('nobody is hurt during prep time, and it can end early', () => {
     const s = new Sim({ seed: 7, ai: [false, true], prepSeconds: 60 }), tc = [...buildings(s.world, 1)][0]!, f = addUnit(s.world, 'militia', 0, (tc.tx + 1) * ONE, (tc.ty + 5) * ONE);

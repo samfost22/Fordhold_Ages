@@ -4,8 +4,8 @@ import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
 import { blockedAt, buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
-import { buildingDamage, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
-import { strayed } from './blocks';
+import { buildingDamage, fromBehind, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
+import { filesOf } from './blocks';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
@@ -14,7 +14,7 @@ const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
 /** Melee reach to a building: anywhere on a touching tile, because that is where travel stops. Its far corner is the square root of 2 away, rounded up. */
 const MELEE_BUILDING = Math.ceil(ONE * 1.42);
 /** Javelins are thrown from here in. */
-const VOLLEY_RANGE = 4 * ONE;
+export const VOLLEY_RANGE = 4 * ONE;
 /** Soldiers sent at a building turn on people this near, and let them go this far from the building. */
 const ENGAGE = 5, LEASH = 8 * ONE;
 
@@ -38,7 +38,6 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (!t || t.kind === 'node' || inTruce(w) || (u.type === 'ram' && t.kind === 'unit')) { u.think = 0; return setOrder(u, o.resume); }
   if (--u.think <= 0) {
     u.think = 10; u.goal = null;
-    if (o.resume?.kind === 'rank' && strayed(w, u, distanceTo(u.x, u.y, t) <= (range || (d.pike ?? MELEE)))) return setOrder(u, o.resume);
     // While marching, soldiers hitting a building turn on defenders who show up.
     if (o.resume?.kind === 'move' && o.resume.aggressive && t.kind === 'building') { const e = acquire(w, u, d.sight - 1, false); if (e) return setOrder(u, { ...o, kind: 'attack', target: e.id }); }
     // Everyone else ordered onto a building deals with the people around it, then carries on.
@@ -48,19 +47,10 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     // A guard that chased too far goes home.
     if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
-  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : d.pike ?? MELEE))) {
-    u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
-    if (u.cooldown > 0) return;
-    u.cooldown = unitReload(w, u);
-    const dmg = blow(w, u, strike(w, u, t));
-    if (range) launch(w, u, t, dmg);
-    else { w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); if (d.sweep && t.kind === 'unit') sweep(w, u, t, Math.floor((dmg * d.sweep) / 100)); }
-    return;
+  if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : MELEE))) {
+    return hit(w, u, t);
   }
-  if (u.volley === 0 && t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE) {
-    const dmg = blow(w, u, volleyDamage(w, u));
-    if (dmg) { u.volley = volleyTicks(w); u.cooldown = 8; face(u, t.x, t.y); return launch(w, u, t, dmg); }
-  }
+  if (t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE && throwJavelin(w, u, t)) return;
   u.state = 'chasing';
   const goal = t.kind === 'unit' ? { x: tileOf(t.x), y: tileOf(t.y), size: 0 } : { x: t.tx, y: t.ty, size: t.size };
   if (!travel(w, u, goal)) return;
@@ -69,10 +59,30 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (wall && wall.id !== t.id && (t.kind === 'building' || distanceTo(u.x, u.y, wall) < 2.5 * ONE)) setOrder(u, { kind: 'attack', target: wall.id, resume: o.resume && o.resume.kind === 'attack' ? o.resume : { kind: 'attack', target: t.id, resume: o.resume } });
   else if (t.kind === 'building' || tileOf(t.x) !== tileOf(u.x) || tileOf(t.y) !== tileOf(u.y)) { setOrder(u, o.resume); u.think = 60; } // Out of reach for good, so march on a while before looking again.
 }
-/** In a battle, chance and the training of the block count too. What is left over after rounding decides by chance, or small differences would vanish. */
-function blow(w: World, u: Unit, usual: number): number {
+/** Riders and chariots, not elephants. */
+const mounted = (u: Unit): boolean => UNITS[u.type].speed > 150;
+/** Strikes or shoots at someone in reach, as soon as the arm is ready again. */
+export function hit(w: World, u: Unit, t: Target): void {
+  const range = unitRange(w, u), sweeps = UNITS[u.type].sweep; u.state = 'attacking'; u.path = []; u.goal = null; face(u, centerX(t), centerY(t));
+  if (u.cooldown > 0) return;
+  u.cooldown = unitReload(w, u); let force = strike(w, u, t);
+  // Hemmed in from both sides nobody covers his neighbor: every blow does as much as one from behind.
+  if (t.kind === 'unit' && t.block !== undefined && !fromBehind(t, u.x, u.y) && filesOf(w, t.block).hemmed) force = Math.floor((force * BATTLE.behind) / 100);
+  if (u.block !== undefined && filesOf(w, u.block).hemmed) force = Math.floor((force * BATTLE.cramped) / 100);
+  if (t.kind === 'unit' && t.block !== undefined && mounted(u) && mounted(t)) force = Math.floor((force * BATTLE.horse) / 100);
+  const dmg = blow(w, force);
+  if (range) return launch(w, u, t, dmg);
+  w.events.push({ type: 'swing', x: u.x, y: u.y }); damage(w, t, dmg, u.id); if (sweeps && t.kind === 'unit') sweep(w, u, t, Math.floor((dmg * sweeps) / 100));
+}
+/** Throws the javelins carried for the start of a fight. False if there are none, or not yet again. */
+export function throwJavelin(w: World, u: Unit, t: Unit): boolean {
+  const dmg = u.volley === 0 ? blow(w, volleyDamage(w, u)) : 0; if (!dmg) return false;
+  u.volley = volleyTicks(w); u.cooldown = 8; face(u, t.x, t.y); launch(w, u, t, dmg); return true;
+}
+/** In a battle chance counts too, alike for everyone. What is left over after rounding decides by chance, or small differences would vanish. */
+function blow(w: World, usual: number): number {
   if (!w.battle || !usual) return usual;
-  return Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1)) * w.battle.blocks[u.block!]!.skill + randInt(w, 10000)) / 10000));
+  return Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1)) + randInt(w, 100)) / 100));
 }
 /** An elephant does not pick one man out of a crowd. */
 function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }

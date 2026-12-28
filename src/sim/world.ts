@@ -6,9 +6,11 @@ import { MAP_SIZE as N, ONE, RESOURCES, Terrain, Vis, type Building, type Buildi
 
 /** Queries and primitive mutations on World. All entity creation and removal goes through here. */
 export const inMap = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < N && y < N;
+/** The outermost row of tiles. Nothing can be built there, so nobody may walk there either, or every wall would have a way round it. */
+export const isEdge = (tile: number): boolean => { const x = tile % N; return x === 0 || x === N - 1 || tile < N || tile >= N * (N - 1); };
 /** Pass `mover` to let that player's units through their own finished gates. */
 export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
-  if (w.terrain[tile] === Terrain.Water) return true;
+  if (w.terrain[tile] === Terrain.Water || (!w.battle && isEdge(tile))) return true;
   const id = w.occupancy[tile]!; if (id === 0) return false;
   if (mover === undefined) return true;
   const e = w.entities.get(id); return !(e?.kind === 'building' && e.type === 'gate' && e.owner === mover && e.complete);

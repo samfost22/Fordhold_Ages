@@ -1,3 +1,4 @@
+import { BATTLE } from './data';
 import { HEADINGS } from './math';
 import { emptyWorld, type WorldOptions } from './mapgen';
 import { ONE, Terrain, Vis, type Block, type PlayerId, type UnitType, type World } from './types';
@@ -18,22 +19,19 @@ export interface BlockDef {
   at: [number, number]; heading: number; files: number;
   /** What the computer does with it, if it leads this side. */ plan?: Step[];
   /** Room for each in 1/1024 tiles, 512 if left out. Horses, elephants and skirmishers need more. */ gap?: number;
-  /** Training and spirit, in percent of the usual: how hard they hit. */ skill?: number;
 }
 /** What the rules need to know about a battle. It is part of SimConfig, so replays and saves carry it. */
 export interface Battlefield {
   id: string; ground: Strip[]; blocks: BlockDef[];
-  /** Percent of each army that has to fall before the rest runs. */ breaks: [number, number];
+  /** Percent of each army that has to fall before the rest runs, BATTLE.breaks if left out. No famous battle sets it: both sides fight by the same rules. */ breaks?: [number, number];
 }
 
-/** Difficulty never changes how many stand on the field. It changes how much an army led by the computer bears before it runs, in percent of its people. */
-export const NERVE: readonly [number, number, number] = [-15, 0, 12];
 export function worldFromBattle(f: Battlefield, o: WorldOptions): World {
   const w = emptyWorld({ ...o, prepSeconds: 0, startEra: 3, maxEra: 3 }, Math.imul(o.seed + 1, 2654435761) | 0);
   for (const s of f.ground) paint(w, s);
   for (const p of [0, 1] as const) { startInEra(w, p, 3); w.players[p].vis.fill(Vis.Visible); w.players[p].supply.fill(1); }
-  const blocks: Block[] = f.blocks.map(b => ({ owner: b.owner, name: b.name, lines: b.ranks.map(r => r[0]), files: b.files, start: b.ranks.reduce((n, r) => n + r[1], 0), x: b.at[0] * ONE + ONE / 2, y: b.at[1] * ONE + ONE / 2, heading: b.heading, gap: b.gap ?? GAP, skill: b.skill ?? 100, mode: 'hold', goal: null, target: null, path: [] }));
-  w.battle = { id: f.id, blocks, minds: blocks.map(() => ({ step: 0, due: null })), breaks: ([0, 1] as const).map(p => f.breaks[p] + (o.ai[p] ? NERVE[o.difficulty] : 0)) as [number, number], start: [0, 0] };
+  const blocks: Block[] = f.blocks.map(b => ({ owner: b.owner, name: b.name, lines: b.ranks.map(r => r[0]), files: b.files, start: b.ranks.reduce((n, r) => n + r[1], 0), x: b.at[0] * ONE + ONE / 2, y: b.at[1] * ONE + ONE / 2, heading: b.heading, gap: b.gap ?? GAP, mode: 'hold', goal: null, target: null, path: [], round: null, wait: 0 }));
+  w.battle = { id: f.id, blocks, minds: blocks.map(() => ({ step: 0, due: null })), breaks: f.breaks ?? [BATTLE.breaks, BATTLE.breaks], start: [0, 0] };
   f.blocks.forEach((d, i) => {
     const b = blocks[i]!; let slot = 0;
     for (const [type, n] of d.ranks) for (let k = 0; k < n; k++, slot++) {

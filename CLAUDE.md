@@ -30,9 +30,10 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 
 ## Famous battles
 - `sim/battles.ts` holds the battles. Only `FamousBattle.field` (a `Battlefield`) reaches the sim, as `SimConfig.battle`, so replays and saves carry it. The rest is text for the page.
-- 1 figure is 100 men, or 5 elephants (`UnitDef.beasts`). `men()` must give the numbers on the card. Difficulty never changes them: it sets `NERVE` (losses the computer's army bears) and `REACTION`.
-- Soldiers belong to a `Block` in `World.battle`. `systems/blocks.ts` moves blocks and keeps ranks. A march fights only who stands in the way, a charge looks for the enemy. An army breaks at `breaks` percent losses.
-- `sim/battleAi.ts` follows each block's `plan`, then hunts the nearest enemy. It gives the same `Command`s as a person. What it remembers is `Battle.minds`.
+- 1 figure is 100 men, or 5 elephants (`UnitDef.beasts`). `men()` must give the numbers on the card. Difficulty never changes them, nor any other number of an army: it sets only how the computer's general leads, `REACTION` and `SKILL` in `sim/battleAi.ts`.
+- **No hidden bonuses.** A kind of soldier is equally strong in every battle and on both sides, and both armies break at the same losses (`BATTLE.breaks`). If a battle is lopsided, the page says so (`odds`, `harder`).
+- Soldiers belong to a `Block` in `World.battle`. `systems/blocks.ts` moves blocks, keeps ranks and says where everyone belongs (`postOf`). `systems/soldiers.ts` is one soldier's tick: strike, throw, step out, or go to that place. Nobody walks through an enemy. A march fights only who stands in the way, a charge looks for the enemy.
+- `sim/battleAi.ts` opens with each block's `plan`, then judges the field: covers flanks, goes round, relieves worn blocks. It gives the same `Command`s as a person, and may read only what a person sees: never an enemy block's `target`, `goal`, `path` or `mode`. What it remembers is `Battle.minds`.
 - Soldiers with `UnitDef.battle` exist only here. `TOWNSPEOPLE` lists the others, for scenarios and the campaign.
 - `client.me` is 1 when a person plays the enemy. It comes from `SimConfig.ai` (`sideOf`), never from a setting of its own.
 
@@ -50,6 +51,6 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 ## Adding things
 - Unit or building: extend the union in `sim/types.ts`, the table in `sim/data.ts`, and the painter in `render/sprites.ts`. The compiler flags what is missing.
 - Province: add to `ITALY` (or a later chapter's list) with a map, a `BoonId` and a lesson. Play 20 seeded AI games and compare with the others.
-- Famous battle: add to `BATTLES` with plans, numbers, real losses and sources, and the promised numbers to `tests/famous.test.ts`. Tune `skill` and `breaks`, never the numbers of men. The real winner should win 60 to 85% of 20 computer games, in 6 to 15 minutes.
+- Famous battle: add to `BATTLES` with plans, numbers, real losses and sources, and the promised numbers to `tests/famous.test.ts`. Never tune a battle toward its real winner. Play 40 computer games at Even, enter the result as `odds`, and aim for 6 to 15 minutes. Toughness (`BATTLE`) may change, but only for all battles and both sides alike.
 - Upgrade: add to `TechId` and `TECHS`, then apply its effect in `sim/upgrades.ts`. Systems never read techs directly.
 - Player action: add a `Command` variant and its case in `sim/commands.ts`. Validate ownership there.

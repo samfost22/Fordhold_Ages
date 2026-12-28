@@ -118,11 +118,11 @@ export type BlockMode = 'hold' | 'attack' | 'withdraw';
 export interface Block {
   owner: PlayerId; name: string;
   /** Kinds of soldiers from front to back, how many stand side by side, and how many there were at first. */
-  lines: UnitType[]; files: number; start: number; /** Room for each, in units. */ gap: number; /** Training and spirit: how hard they hit, in percent. */ skill: number;
+  lines: UnitType[]; files: number; start: number; /** Room for each, in units. */ gap: number;
   x: number; y: number; heading: number; mode: BlockMode;
   goal: { x: number; y: number } | null;
   /** Block to go after, or null. */ target: number | null;
-  path: number[];
+  path: number[]; /** Point beside friends to go round by, and how long it has waited behind them. */ round: { x: number; y: number } | null; wait: number;
 }
 /** How far the commander of a computer side has come with the plan of a block, and the tick at which he acts next. */
 export interface Mind { step: number; due: number | null }

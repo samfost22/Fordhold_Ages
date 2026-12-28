@@ -26,6 +26,8 @@ export function paintGround(w: World): Ground {
     let c = mix([118, 168, 96], [158, 190, 104], cl((n - 0.3) * 2)); const dry = b(x / 9, y / 9); if (dry > 0.62) c = mix(c, [205, 187, 122], cl((dry - 0.62) * 5) * 0.7);
     if (r < 4) c = mix([228, 209, 160], c, cl((r - 2.7) / 1.3));
     if (r < 2.6) c = mix(mix([206, 210, 172], [140, 190, 190], cl((2.4 - r) / 2)), mix([92, 172, 200], [40, 104, 158], cl((2.6 - r) / 2)), cl((0.5 - ford) * 3 + 0.5 + (f - 0.5) * 0.5));
+    // Nobody can walk on the outermost row in a town match, so it shows as dense scrub.
+    if (!w.battle && r >= 2.6) { const rim = Math.min(x, y, N - x, N - y); if (rim < 1.3) c = mix(c, [58, 88, 66], cl((1.3 - rim + (f - 0.5) * 0.5) * 3) * 0.85); }
     const k = (j * W + i) * 4, s = (f - 0.5) * 12; d[k] = c[0]! + s; d[k + 1] = c[1]! + s; d[k + 2] = c[2]! + s; d[k + 3] = 255;
   }
   g.putImageData(im, 0, 0);
@@ -36,6 +38,10 @@ export function paintGround(w: World): Ground {
     const x = rnd() * N, y = rnd() * N, [v, ford] = field(x, y), [q, r] = iso(x, y), k = rnd();
     if (v < 0.02) { if (k < 0.8) { const col = k < 0.45 ? '#5f9a55' : '#c9d988'; p.line([[q - 2, r - 5], [q, r], [q + 3, r - 6]], col, 1.2); } else if (k < 0.93) p.dot(q, r, 1.7, ['#ffffff', '#f7b5c4', '#ffe08a'][i % 3]!); else { p.dot(q, r, 3, '#8f9092', 2); p.dot(q - 1, r - 1, 1.8, '#c0c1c2', 1.2); } }
     else if (v > 0.15 && v < 0.42 && ford < 0.1) { p.line([[q, r], [q - 1, r - 12]], '#7f9a50', 1.5); p.line([[q + 3, r], [q + 4, r - 15]], '#94a95b', 1.5); }
+  }
+  if (!w.battle) for (let side = 0; side < 4; side++) for (let i = 0; i < N * 2; i++) {
+    const a = (i + rnd() * 0.8) / 2, b = 0.25 + rnd() * 0.5, x = side === 0 ? a : side === 1 ? b : side === 2 ? N - b : a, y = side === 0 ? b : side === 3 ? N - b : a, [v] = field(x, y), [q, r] = iso(x, y), size = 7 + rnd() * 5; if (v > 0.1) continue;
+    p.dot(q, r, size, '#1b233a40', size * 0.5); p.dot(q, r - size * 0.6, size, i % 3 ? '#3c6a4c' : '#476f48', size * 0.75); p.dot(q - 2, r - size * 0.9, size * 0.55, i % 3 ? '#588a5a' : '#6d8f58', size * 0.4);
   }
   const water: number[] = []; for (let t = 0; t < N * N; t++) if (w.terrain[t] === Terrain.Water) water.push(t);
   return { image, flat, water };

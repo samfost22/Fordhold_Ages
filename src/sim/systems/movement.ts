@@ -1,3 +1,4 @@
+import { BATTLE } from '../data';
 import { headingOf, len } from '../math';
 import { closePairs } from '../near';
 import { findPath } from '../pathfind';
@@ -23,13 +24,13 @@ export function travel(w: World, u: Unit, goal: PathGoal): boolean {
 export function turn(u: Unit, dx: number, dy: number): void { if (dx !== dy) u.facing = dx > dy ? 1 : -1; if (dx || dy) u.heading = headingOf(dx, dy); }
 export const face = (u: Unit, x: number, y: number): void => turn(u, x - u.x, y - u.y);
 
-/** Soft crowding: overlapping units nudge apart. Workers pass through each other so camps never jam. */
+/** Soft crowding: overlapping units nudge apart, in a battle enemies more than friends. Workers pass through each other so camps never jam. */
 export function separate(w: World): void {
-  const R = 480, list = [...units(w)].filter(u => u.state !== 'gathering' && u.state !== 'returning' && u.state !== 'building');
+  const R = 480, foes = w.battle ? BATTLE.enemies : R, list = [...units(w)].filter(u => u.state !== 'gathering' && u.state !== 'returning' && u.state !== 'building');
   const shift = (u: Unit, dx: number, dy: number): void => { const x = u.x + dx, y = u.y + dy; if (!blockedAt(w, tileOf(x), tileOf(y), u.owner)) { u.x = x; u.y = y; } };
-  closePairs(list, R, (a, b) => {
-    const dx = a.x - b.x, dy = a.y - b.y, d = len(dx, dy); if (d >= R) return false;
-    const push = Math.trunc((R - d) / 8), px = d ? Math.trunc((dx * push) / d) : push, py = d ? Math.trunc((dy * push) / d) : a.id % 2 ? push : -push;
+  closePairs(list, foes, (a, b) => {
+    const dx = a.x - b.x, dy = a.y - b.y, d = len(dx, dy), room = a.owner === b.owner ? R : foes; if (d >= room) return false;
+    const push = Math.trunc((room - d) / 8), px = d ? Math.trunc((dx * push) / d) : push, py = d ? Math.trunc((dy * push) / d) : a.id % 2 ? push : -push;
     shift(a, px, py); shift(b, -px, -py); return true;
   });
 }

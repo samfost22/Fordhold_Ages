@@ -1,8 +1,8 @@
 import { icon } from '../render/icons';
 import { TEAMS } from '../render/sprites';
-import { BATTLE, MEN, UNITS } from '../sim/data';
+import { MEN, UNITS } from '../sim/data';
 import { HEADINGS } from '../sim/math';
-import { musters } from '../sim/systems/blocks';
+import { filesOf, holdup, manner, musters } from '../sim/systems/blocks';
 import { ONE, TICK_RATE, type Block, type PlayerId, type Unit, type UnitType, type World } from '../sim/types';
 import { unitArmor, unitDamage } from '../sim/upgrades';
 import type { Loop } from './loop';
@@ -14,7 +14,6 @@ const add = <K extends keyof HTMLElementTagNameMap>(to: HTMLElement, tag: K, tex
 export function people(us: Iterable<{ type: UnitType }>): string { let men = 0, beasts = 0; for (const u of us) { const b = UNITS[u.type].beasts; if (b) beasts += b; else men += MEN; } return (men || beasts).toLocaleString('en-US'); }
 /** My blocks in the order of their numbers, as indices into Battle.blocks. */
 export const mine = (w: World, me: PlayerId): number[] => w.battle!.blocks.flatMap((b, i) => (b.owner === me ? [i] : []));
-export const blockAt = (w: World, u: Unit): number | null => (w.battle && u.block !== undefined ? u.block : null);
 /** How far a block goes when told to fall back, in tiles. */
 const BACK = 7;
 
@@ -51,14 +50,24 @@ export class BattleHud {
       const left = t.start[p] - w.players[p].stats.lost, edge = 100 - t.breaks[p], box = el(p === c.me ? 'army-me' : 'army-foe'); box.style.setProperty('--team', TEAMS[p].base); box.style.setProperty('--left', `${(left * 100) / t.start[p]}%`); box.style.setProperty('--edge', `${edge}%`);
       box.querySelector('b')!.textContent = people(all.flatMap((us, i) => (t.blocks[i]!.owner === p ? us : []))); box.title = `This army runs when fewer than ${edge}% of its men are left`;
     }
-    for (const b of el('card').querySelectorAll<HTMLElement>('[data-block]')) { const i = Number(b.dataset['block']), n = all[i]!.length; b.querySelector('small')!.textContent = n ? people(all[i]!) : 'Gone'; b.querySelector('em')!.textContent = n ? this.doing(i, all[i]!) : ''; b.querySelector<HTMLElement>('i')!.style.width = `${(n * 100) / t.blocks[i]!.start}%`; }
+    for (const b of el('card').querySelectorAll<HTMLElement>('[data-block]')) { const i = Number(b.dataset['block']), n = all[i]!.length; b.querySelector('small')!.textContent = n ? people(all[i]!) : 'Gone'; b.querySelector('em')!.textContent = n ? this.doing(i, all)[0] : ''; b.querySelector<HTMLElement>('i')!.style.width = `${(n * 100) / t.blocks[i]!.start}%`; }
     for (const b of el('card').querySelectorAll<HTMLElement>('[data-deed]')) b.classList.toggle('act', this.deeds[Number(b.dataset['deed'])]!.on());
-    const f = c.blocks[0]; if (f !== undefined && c.blocks.length === 1) el('hp').style.width = `${(all[f]!.length * 100) / t.blocks[f]!.start}%`;
+    const f = c.blocks[0]; if (f !== undefined && c.blocks.length === 1) { el('hp').style.width = `${(all[f]!.length * 100) / t.blocks[f]!.start}%`; el('deeds').textContent = this.doing(f, all)[1]; }
   }
-  private doing(i: number, us: readonly Unit[]): string {
-    const b = this.blocks()[i]!; if (us.filter(u => u.state === 'attacking').length * BATTLE.stopAt > us.length) return b.mode === 'withdraw' ? 'pressed' : 'fighting';
-    return b.goal ? (b.mode === 'withdraw' ? 'falling back' : 'marching') : 'holding';
+  /** What a block is doing: a word for its button, and a sentence where there is room for one. */
+  private doing(i: number, all: readonly Unit[][]): [string, string] {
+    const w = this.loop.sim.world, b = this.blocks()[i]!, us = all[i]!, held = holdup(w, i, us), f = filesOf(w, i), as = manner(b);
+    if (f.hemmed) return ['trapped', 'Trapped between two enemies. Every blow against them does more'];
+    if (!b.goal) return f.fighting ? ['fighting', 'Fighting where they stand'] : ['holding', 'Holding this place'];
+    if (as === 'withdraw') return f.fighting ? ['pressed', 'Falling back, the enemy follows'] : ['falling back', 'Falling back, facing the enemy'];
+    if (held === 'enemy') return as === 'march' ? ['blocked', 'The enemy stands in the way'] : ['fighting', 'Fighting'];
+    if (as === 'march' && this.pressed(b.owner, us, all)) return ['leaving', 'Breaking away, with the enemy at their backs'];
+    if (held === 'late') return f.fighting ? ['fighting', 'Fighting on the way'] : ['waiting', 'Waiting for stragglers'];
+    if (held === 'friends') return ['waiting', 'Waiting for friends to clear the way'];
+    return as === 'march' ? ['marching', b.round ? 'Marching round their friends' : 'Marching'] : f.fighting ? ['fighting', 'Fighting'] : ['charging', b.round ? 'Going round their friends to charge' : 'Charging'];
   }
+  /** Whether an enemy is close enough to strike at people who are leaving. */
+  private pressed(owner: PlayerId, us: readonly Unit[], all: readonly Unit[][]): boolean { return all.some((them, k) => this.blocks()[k]!.owner !== owner && them.some(e => us.some(u => Math.abs(e.x - u.x) < 1.5 * ONE && Math.abs(e.y - u.y) < 1.5 * ONE))); }
   private rebuild(all: Unit[][], ids: number[]): void {
     const { c } = this, w = this.loop.sim.world, card = el('card'), info = el('info'), t = w.battle!; card.textContent = ''; info.textContent = '';
     ids.forEach((i, n) => {
@@ -68,7 +77,7 @@ export class BattleHud {
     this.deeds.forEach((d, i) => { const b = add(card, 'button', '', 'deed'); b.dataset['deed'] = String(i); b.title = d.hint; add(add(b, 'span'), 'b', d.name); add(b, 'kbd', d.key); });
     if (!c.blocks.length) { add(info, 'h2', 'No block chosen'); add(info, 'p', matchMedia('(pointer: coarse)').matches ? 'Tap your soldiers or a block below. Then tap the ground to march or an enemy to charge.' : 'Click your soldiers, a block below, or press its number. Then right-click the ground to march or an enemy to charge. Drag with the right button to choose which way they face.'); return; }
     const us = this.chosen(), kinds = [...new Set(us.map(u => u.type))], one = c.blocks.length === 1 ? t.blocks[c.blocks[0]!]! : null;
-    add(info, 'h2', one ? one.name : `${c.blocks.length} blocks`); if (one) add(add(info, 'div', '', 'bar'), 'i').id = 'hp';
+    add(info, 'h2', one ? one.name : `${c.blocks.length} blocks`); if (one) { add(add(info, 'div', '', 'bar'), 'i').id = 'hp'; add(info, 'p').id = 'deeds'; }
     add(info, 'p', kinds.map((k: UnitType) => `${people(us.filter(u => u.type === k))} ${UNITS[k].name}`).join(', '));
     const f = us[0]!; if (one && kinds.length === 1) add(info, 'p', `${unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor. ${UNITS[f.type].blurb}`);
   }

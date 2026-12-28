@@ -1,7 +1,7 @@
 import { UNITS } from './data';
 import { clamp, HEADINGS, headingOf } from './math';
 import { findPath } from './pathfind';
-import { ashore, footway, inLegs } from './routes';
+import { ashore, effort, footway, inLegs } from './routes';
 import type { Unit, World } from './types';
 import { blockedAt, pathGrid, tileOf } from './world';
 
@@ -17,7 +17,7 @@ function meeting(w: World, us: readonly Unit[], x: number, y: number): number {
   for (let k = 0, bd = Infinity; k < 8 && bd === Infinity; k++) for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const d = i * i + j * j; if (Math.max(Math.abs(i), Math.abs(j)) === k && d < bd && !blockedAt(w, bx + i, by + j, me)) { bd = d; at = (by + j) * N + bx + i; } }
   // Far away, the lie of the land has to be enough. A closed wall is dealt with on arrival.
   if (big && (footway(w, start, at) ?? 0) > 90000) return at;
-  const way = findPath(pathGrid(w, me), start, { x: at % N, y: Math.floor(at / N), size: 0 }, undefined, big ? 40000 : Infinity); return way.reached ? at : way.path.at(-1) ?? start;
+  const way = findPath(pathGrid(w, me), start, { x: at % N, y: Math.floor(at / N), size: 0 }, undefined, effort(w, start, { x: at % N, y: Math.floor(at / N), size: 0 })); return way.reached ? at : way.path.at(-1) ?? start;
 }
 /** Free tiles around `from`, closest first, that can be walked to without a detour. */
 export function around(w: World, from: number, count: number, owner: number): number[] {

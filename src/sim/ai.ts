@@ -2,9 +2,10 @@ import type { Command } from './commands';
 import { AI_LEVELS, BUILDINGS, SIDES, TECHS, UNITS } from './data';
 import { randInt } from './math';
 import { findPath } from './pathfind';
+import { inLegs, route } from './routes';
 import { nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
 import { canTrain, queueCost, techsAt } from './upgrades';
-import { ONE, RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
+import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildings, canAfford, canAttack, canPlace, centerX, centerY, distanceTo, foeBuildings, foes, inForest, isBlocked, pathGrid, population, tileOf, units } from './world';
 
 /**
@@ -20,6 +21,7 @@ export function think(w: World, me: PlayerId): Command[] {
   const bs = [...buildings(w, me)], tc = bs.find(b => b.type === 'townCenter'); if (!tc) return out;
   const hx = tileOf(centerX(tc)), hy = tileOf(centerY(tc)), pop = population(w, me);
   const count = (t: BuildingType): number => bs.filter(b => b.type === t).length;
+  const front = toward(w, me, tc, hx, hy);
   const spent = { ...p.stock }, claimed = new Set<number>();
   const afford = (c: Cost): boolean => RESOURCES.every(r => spent[r] >= (c[r] ?? 0));
   const spend = (c: Cost): void => { for (const r of RESOURCES) spent[r] -= c[r] ?? 0; };
@@ -71,7 +73,7 @@ export function think(w: World, me: PlayerId): Command[] {
   };
   const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(size - 4, 2 + 2 * p.level);
   const saving = ready && !research(next);
-  if (p.level > 1 && count('tower') < 3 && !saving) place('tower', hx + Math.trunc((w.size / 2 - hx) * 0.22), hy + Math.trunc((w.size / 2 - hy) * 0.22), 2, 2);
+  if (p.level > 1 && count('tower') < 3 && !saving) place('tower', ...front(0.22, 6), 2, 2);
   if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower', 'townCenter'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
   if (army.length < size && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
     const have = (t: UnitType): number => army.filter(u => u.type === t).length;
@@ -120,11 +122,11 @@ export function think(w: World, me: PlayerId): Command[] {
   if (!vills.length && !tc.queue.length && !canAfford(w, me, queueCost(w, me, 'villager'))) { ai.staging = null; strike(ids); return out; }
   if (w.tick >= ai.nextWave && free.length >= raidSize && stores) {
     const t = target, trees = t && habit.woods ? wood(t.tx, t.ty, 12, 20) : null;
-    if (t && trees) { ai.staging = { x: trees[0], y: trees[1], until: w.tick + 60 * 20 }; out.push({ player: me, type: 'move', units: ids, x: trees[0], y: trees[1], aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
-    else if (t) { out.push({ player: me, type: 'move', units: ids, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
+    if (t && trees) { ai.staging = { x: trees[0], y: trees[1], until: w.tick + 60 * 20 }; out.push({ player: me, type: 'move', units: ids, x: trees[0], y: trees[1], aggressive: true }); w.events.push({ type: 'raid', owner: me, on: t.owner }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
+    else if (t) { out.push({ player: me, type: 'move', units: ids, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me, on: t.owner }); ai.waves++; ai.nextWave = w.tick + AI.waveGap; }
     return out;
   }
-  const mx = hx + Math.trunc((w.size / 2 - hx) * 0.4), my = hy + Math.trunc((w.size / 2 - hy) * 0.4), sweep = w.tick % 120 < 20, [gx, gy] = (sweep && habit.woods ? wood(mx, my, 0, 9) : null) ?? [mx, my];
+  const [mx, my] = front(0.4, 9), sweep = w.tick % 120 < 20, [gx, gy] = (sweep && habit.woods ? wood(mx, my, 0, 9) : null) ?? [mx, my];
   const strays = free.filter(u => dist2(u, gx, gy) > 36).map(u => u.id);
   if (strays.length && sweep) out.push({ player: me, type: 'move', units: strays, x: gx, y: gy, aggressive: true });
   return out;
@@ -138,6 +140,19 @@ export function think(w: World, me: PlayerId): Command[] {
     return best;
   }
   function value(b: { type: BuildingType; tx: number; ty: number }): number { return (b.tx - hx) * (b.tx - hx) + (b.ty - hy) * (b.ty - hy) - (b.type === 'townCenter' ? 300 : 0); }
+}
+/** A spot in front of the town: some of the way to the middle of a small map, or some steps along the way to the nearest enemy on a big one. */
+function toward(w: World, me: PlayerId, tc: Building, hx: number, hy: number): (share: number, steps: number) => [number, number] {
+  if (!inLegs(w)) return share => [hx + Math.trunc((w.size / 2 - hx) * share), hy + Math.trunc((w.size / 2 - hy) * share)];
+  let way: number[] | null = null;
+  return (_, steps) => {
+    if (!way) { const foe = nearestTown(w, me, hx, hy); way = foe ? route(w, me, (tc.ty + 4) * w.size + tc.tx + 1, { x: foe.tx, y: foe.ty, size: foe.size }) : []; }
+    const t = way[Math.min(steps, way.length) - 1]; return t === undefined ? [hx, hy + 5] : [t % w.size, Math.floor(t / w.size)];
+  };
+}
+/** The enemy Forum that lies closest. */
+function nearestTown(w: World, me: PlayerId, x: number, y: number): Building | null {
+  let best: Building | null = null, bd = Infinity; for (const b of foeBuildings(w, me)) if (b.type === 'townCenter') { const d = (b.tx + 2 - x) * (b.tx + 2 - x) + (b.ty + 2 - y) * (b.ty + 2 - y); if (d < bd) { bd = d; best = b; } } return best;
 }
 const near2 = (dx: number, dy: number): boolean => dx * dx + dy * dy < 64;
 const dist2 = (u: Unit, x: number, y: number): number => { const dx = tileOf(u.x) - x, dy = tileOf(u.y) - y; return dx * dx + dy * dy; };

@@ -5,6 +5,7 @@ import { hashWorld } from './math';
 import { sortUnits } from './near';
 import { inLegs, rough } from './routes';
 import { worldFromBattle, type Battlefield } from './battlefield';
+import { createEurope } from './europe';
 import { createWorld } from './mapgen';
 import { broken, stepBlocks } from './systems/blocks';
 import { defeat, units } from './world';
@@ -21,7 +22,8 @@ import type { Difficulty, Era, World } from './types';
 
 export interface SimConfig { seed: number; /** One entry for each side: does the computer lead it? */ ai: boolean[]; difficulty?: Difficulty; prepSeconds?: number; startEra?: Era; maxEra?: Era; scenario?: Scenario;
   /** What Rome brings from provinces won earlier. */ campaign?: Campaign;
-  /** A famous battle instead of a town. */ battle?: Battlefield }
+  /** A famous battle instead of a town. */ battle?: Battlefield;
+  /** The living world: Rome and the peoples of Europe. `ai` needs an entry for Rome and one for each of them. */ europe?: true }
 export interface LoggedCommand { tick: number; command: Command }
 export interface Replay { config: SimConfig; ticks: number; log: LoggedCommand[] }
 
@@ -33,7 +35,7 @@ export class Sim {
     if (resume) { this.world = resume.world; this.log.push(...resume.log); if (inLegs(this.world)) rough(this.world); return; }
     const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA, ...(config.campaign && { campaign: config.campaign }) };
     if (config.battle) { this.world = worldFromBattle(config.battle, o); return; }
-    this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world);
+    this.world = config.europe ? createEurope(o) : config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world);
   }
 
   tick(commands: readonly Command[] = []): void {

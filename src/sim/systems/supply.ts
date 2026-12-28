@@ -6,6 +6,8 @@ const tile = (w: World, u: Unit): number => Math.floor(u.y / ONE) * w.size + Mat
 /** Fed for free: villagers anywhere, soldiers on supplied land, and hill people among trees. */
 export const inSupply = (w: World, u: Unit): boolean => u.type === 'villager' || w.players[u.owner].supply[tile(w, u)] === 1 || inCover(w, u);
 
+/** Tiles already looked at, all 0 between uses. */
+let reached = new Uint8Array(0);
 /**
  * Marks the land each side can feed soldiers on: around its depots, and along any road that starts there.
  * A road stops carrying food where something blocks it for that side, so a wall across it cuts the line.
@@ -20,12 +22,13 @@ export function updateSupply(w: World): void {
         const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1); if (dx * dx + dy * dy <= r * r && !land[y * N + x]) { land[y * N + x] = 1; near.push(y * N + x); }
       }
     }
-    const open = (t: number): boolean => w.roads[t] !== 0 && !isBlocked(w, t, p), reached = new Uint8Array(N * N), line: number[] = [];
+    const open = (t: number): boolean => w.roads[t] !== 0 && !isBlocked(w, t, p), line: number[] = []; if (reached.length !== N * N) reached = new Uint8Array(N * N);
     for (const t of near) if (open(t)) { reached[t] = 1; line.push(t); }
     for (let i = 0; i < line.length; i++) {
       const x = line[i]! % N, y = Math.floor(line[i]! / N);
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const t = (y + dy) * N + x + dx; if (inMap(w, x + dx, y + dy) && !reached[t] && open(t)) { reached[t] = 1; line.push(t); } }
     }
+    for (const t of line) reached[t] = 0;
     for (const t of line) for (let dy = -SUPPLY.road; dy <= SUPPLY.road; dy++) for (let dx = -SUPPLY.road; dx <= SUPPLY.road; dx++) if (inMap(w, t % N + dx, Math.floor(t / N) + dy)) land[t + dy * N + dx] = 1;
   }
 }

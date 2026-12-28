@@ -27,7 +27,7 @@ export type SideId = 'rome' | 'italic';
 export type Difficulty = 0 | 1 | 2;
 export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-export const enum Terrain { Grass = 0, Water = 1, Ford = 2 }
+export const enum Terrain { Grass = 0, Water = 1, Ford = 2, /** Nobody crosses. */ Rock = 3 }
 export const enum Vis { Hidden = 0, Explored = 1, Visible = 2 }
 
 export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking';
@@ -115,7 +115,7 @@ export type SimEvent =
   | { type: 'built'; owner: PlayerId; building: BuildingType }
   | { type: 'researched'; owner: PlayerId; tech: TechId }
   | { type: 'truceOver' }
-  | { type: 'raid'; owner: PlayerId }
+  | { type: 'raid'; owner: PlayerId; /** Whom it is meant for. */ on: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 
 /** `attack` goes for whoever is near, `withdraw` steps back facing the enemy and only parries. */
@@ -133,6 +133,9 @@ export interface Block {
 /** How far the commander of a computer side has come with the plan of a block, and the tick at which he acts next. */
 export interface Mind { step: number; due: number | null }
 export interface Battle { id: string; blocks: Block[]; /** One for each block. */ minds: Mind[]; /** Percent of each army that has to fall before the rest runs, and its figures at the start. */ breaks: [number, number]; start: [number, number] }
+
+/** `peoples[i]` leads side i + 1. Side 0 is Rome. */
+export interface Europe { peoples: string[] }
 
 export interface World {
   seed: number; rng: number; tick: number; nextId: number;
@@ -160,5 +163,7 @@ export interface World {
   winner: PlayerId | null;
   /** Set in famous battles: two armies in blocks, no towns, no hunger and nothing hidden. */
   battle: Battle | null;
+  /** Set in the living world of Europe, which goes on until you have no Forum left. */
+  europe: Europe | null;
   events: SimEvent[];
 }

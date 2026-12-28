@@ -1,7 +1,7 @@
 import { Heap } from './heap';
 import { findPath, goalDistance, type PathGrid } from './pathfind';
-import { Terrain, type PathGoal, type PlayerId, type World } from './types';
-import { isBlocked, isEdge, pathGrid } from './world';
+import { type PathGoal, type PlayerId, type World } from './types';
+import { closed, isBlocked, isEdge, pathGrid } from './world';
 
 /**
  * Ways for many people at once. Whoever is second to ask for the same goal in a tick starts a shared search, which spreads
@@ -62,6 +62,8 @@ export function route(w: World, owner: PlayerId, start: number, goal: PathGoal):
   // The next leg begins before this one ends, so that an army does not squeeze through a single point.
   return leg && reached && path.length > 2 * EARLY ? path.slice(0, -EARLY) : path;
 }
+/** How many tiles a search may look at. A goal nearby that takes more than this has no way worth the name. */
+export const effort = (w: World, start: number, goal: PathGoal): number => (w.size > BIG ? Math.min(LIMIT, 3000 + Math.floor(goalDistance(start % w.size, Math.floor(start / w.size), goal) / 7)) : Infinity);
 function shared(w: World, owner: PlayerId, start: number, goal: PathGoal): { path: number[]; reached: boolean } {
   let now = ticks.get(w); if (!now) { now = { tick: -1, asked: new Map(), fields: [], used: 0 }; ticks.set(w, now); }
   if (now.tick !== w.tick) { now.tick = w.tick; now.asked.clear(); now.used = 0; }
@@ -71,19 +73,19 @@ function shared(w: World, owner: PlayerId, start: number, goal: PathGoal): { pat
     if (!s.field && now.used < FIELDS) { s.field = now.fields[now.used] ??= new Field(); now.used++; s.field.begin(grid, to); }
     const path = s.field?.path(start, to); if (path) return { path, reached: s.instead === null };
   }
-  const own = findPath(grid, start, goal, undefined, w.size > BIG ? LIMIT : Infinity);
+  const own = findPath(grid, start, goal, undefined, effort(w, start, goal));
   if (!s) now.asked.set(key, { field: null, instead: own.reached ? null : own.path.at(-1) ?? start });
   return own;
 }
 
 /** Pieces of connected land in squares of 8 tiles, and which of them touch. */
-interface Rough { piece: Int32Array; /** A tile in the middle of each piece. */ mid: number[]; next: [to: number, cost: number][][]; /** Pieces that can be reached from each other on foot share a number. */ land: number[]; plans: Map<number, Int32Array> }
+interface Rough { piece: Int32Array; /** A tile in the middle of each piece. */ mid: number[]; next: [to: number, cost: number][][]; /** Pieces that can be reached from each other on foot share a number. */ land: number[]; plans: Map<number, Int32Array>; /** Answers of `close` by pair of pieces. */ pairs: Map<number, boolean> }
 const CELL = 8, roughs = new WeakMap<World, Rough>();
 const apart = (N: number, a: number, b: number): number => { const dx = Math.abs((a % N) - (b % N)), dy = Math.abs(Math.floor(a / N) - Math.floor(b / N)); return dx > dy ? dx * STRAIGHT + dy * (SQRT2 - STRAIGHT) : dy * STRAIGHT + dx * (SQRT2 - STRAIGHT); };
 /** Terrain never changes during a match, so this is worked out once. Trees and buildings are left to the search on the way. */
 export function rough(w: World): Rough {
   const known = roughs.get(w); if (known) return known;
-  const N = w.size, open = (t: number): boolean => w.terrain[t] !== Terrain.Water && !isEdge(w, t), piece = new Int32Array(N * N).fill(-1), mid: number[] = [], next: [number, number][][] = [];
+  const N = w.size, open = (t: number): boolean => !closed(w, t) && !isEdge(w, t), piece = new Int32Array(N * N).fill(-1), mid: number[] = [], next: [number, number][][] = [];
   for (let t = 0; t < N * N; t++) if (open(t) && piece[t]! < 0) {
     const id = mid.length, all = [t], cx = Math.floor((t % N) / CELL), cy = Math.floor(Math.floor(t / N) / CELL); piece[t] = id; let sx = 0, sy = 0;
     for (let i = 0; i < all.length; i++) { const q = all[i]!, x = q % N, y = Math.floor(q / N); sx += x; sy += y; for (const [dx, dy] of SIDES) { const a = x + dx, b = y + dy, to = b * N + a; if (a >= cx * CELL && a < (cx + 1) * CELL && b >= cy * CELL && b < (cy + 1) * CELL && a < N && b < N && piece[to]! < 0 && open(to)) { piece[to] = id; all.push(to); } } }
@@ -94,7 +96,7 @@ export function rough(w: World): Rough {
     const cost = apart(N, mid[a]!, mid[b]!); next[a]!.push([b, cost]); next[b]!.push([a, cost]);
   }
   const land = mid.map(() => -1); for (let i = 0; i < land.length; i++) if (land[i]! < 0) { land[i] = i; const all = [i]; for (const p of all) for (const [q] of next[p]!) if (land[q]! < 0) { land[q] = i; all.push(q); } }
-  const r = { piece, mid, next, land, plans: new Map() }; roughs.set(w, r); return r;
+  const r = { piece, mid, next, land, plans: new Map(), pairs: new Map() }; roughs.set(w, r); return r;
 }
 const SIDES: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 /** How far every piece of land is from piece `goal`, on foot. */
@@ -103,6 +105,14 @@ function planTo(r: Rough, goal: number): Int32Array {
   d = new Int32Array(r.mid.length).fill(0x7fffffff); d[goal] = 0; const heap = new Heap(); heap.push(0, goal); const done = new Uint8Array(r.mid.length);
   while (heap.size) { const p = heap.pop(); if (done[p]) continue; done[p] = 1; for (const [q, cost] of r.next[p]!) if (d[p]! + cost < d[q]!) { d[q] = d[p]! + cost; heap.push(d[q]!, q); } }
   if (r.plans.size >= 64) r.plans.clear(); r.plans.set(goal, d); return d;
+}
+/** Whether the way on foot between two tiles is not much longer than the straight line, so that nobody walks round a lake for a tree on the other side. Always true on small maps. */
+export function close(w: World, from: number, to: number): boolean {
+  if (w.size <= BIG) return true; const r = rough(w), a = r.piece[from]!, b = r.piece[to]!; if (a < 0 || b < 0) return false; if (a === b) return true;
+  const key = a * r.mid.length + b, known = r.pairs.get(key); if (known !== undefined) return known;
+  const most = 2 * apart(w.size, r.mid[a]!, r.mid[b]!) + 2 * CELL * STRAIGHT, d = new Map([[a, 0]]), heap = new Heap(); heap.push(0, a); let ok = false;
+  while (heap.size && !ok) { const p = heap.pop(); if (p === b) ok = true; for (const [q, cost] of r.next[p]!) { const c = d.get(p)! + cost; if (c <= most && c < (d.get(q) ?? Infinity)) { d.set(q, c); heap.push(c, q); } } }
+  r.pairs.set(key, ok); return ok;
 }
 /** The closest tile to (x, y) on the same land as `start`. Null on land without a way, or beyond `reach` tiles. */
 export function ashore(w: World, start: number, x: number, y: number, reach = w.size): number | null {

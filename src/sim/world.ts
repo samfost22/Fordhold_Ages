@@ -8,9 +8,11 @@ import { ONE, RESOURCES, Terrain, Vis, type Building, type BuildingType, type Co
 export const inMap = (w: World, x: number, y: number): boolean => x >= 0 && y >= 0 && x < w.size && y < w.size;
 /** The outermost row of tiles. Nothing can be built there, so nobody may walk there either, or every wall would have a way round it. */
 export const isEdge = (w: World, tile: number): boolean => { const x = tile % w.size; return x === 0 || x === w.size - 1 || tile < w.size || tile >= w.size * (w.size - 1); };
+/** Ground that nobody ever crosses. */
+export const closed = (w: World, tile: number): boolean => w.terrain[tile] === Terrain.Water || w.terrain[tile] === Terrain.Rock;
 /** Pass `mover` to let that player's units through their own finished gates. */
 export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
-  if (w.terrain[tile] === Terrain.Water || (!w.battle && isEdge(w, tile))) return true;
+  if (closed(w, tile) || (!w.battle && isEdge(w, tile))) return true;
   const id = w.occupancy[tile]!; if (id === 0) return false;
   if (mover === undefined) return true;
   const e = w.entities.get(id); return !(e?.kind === 'building' && e.type === 'gate' && e.owner === mover && e.complete);
@@ -50,10 +52,10 @@ export const hostile = (_w: World, a: PlayerId, b: PlayerId): boolean => a !== b
 /** Everyone a side may fight, in id order. */
 export function* foes(w: World, me: PlayerId): Generator<Unit> { for (const u of units(w)) if (hostile(w, me, u.owner)) yield u; }
 export function* foeBuildings(w: World, me: PlayerId): Generator<Building> { for (const b of buildings(w)) if (hostile(w, me, b.owner)) yield b; }
-/** Takes a beaten side out of the match. The last one standing wins. */
+/** Takes a beaten side out of the match. The last one standing wins, except in the living world, which has no end. */
 export function defeat(w: World, p: PlayerId): void {
   if (w.winner !== null) return; w.players[p]!.out = true;
-  const left = [...w.players.keys()].filter(i => !w.players[i]!.out); if (left.length === 1) w.winner = left[0]!;
+  const left = [...w.players.keys()].filter(i => !w.players[i]!.out); if (left.length === 1 && !w.europe) w.winner = left[0]!;
 }
 /** A finished road on this tile, or none. */
 export function setRoad(w: World, tile: number, owner: PlayerId | null): void {

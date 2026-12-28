@@ -3,6 +3,7 @@ import { applyCommand, type Command } from './commands';
 import { commandBattle } from './battleAi';
 import { hashWorld } from './math';
 import { sortUnits } from './near';
+import { inLegs, rough } from './routes';
 import { worldFromBattle, type Battlefield } from './battlefield';
 import { createWorld } from './mapgen';
 import { broken, stepBlocks } from './systems/blocks';
@@ -29,7 +30,7 @@ export class Sim {
   readonly world: World;
   readonly log: LoggedCommand[] = [];
   constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
-    if (resume) { this.world = resume.world; this.log.push(...resume.log); return; }
+    if (resume) { this.world = resume.world; this.log.push(...resume.log); if (inLegs(this.world)) rough(this.world); return; }
     const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA, ...(config.campaign && { campaign: config.campaign }) };
     if (config.battle) { this.world = worldFromBattle(config.battle, o); return; }
     this.world = config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world);

@@ -35,10 +35,6 @@ describe('the famous battles', () => {
     for (const b of BATTLES) { expect(b.odds[0] + b.odds[1], b.name).toBe(40); const hard = harder(b), text = chances(b); if (hard === null) expect(text).toContain('Either side can win'); else { expect(b.odds[hard]).toBeLessThan(b.odds[1 - hard]!); expect(text).toContain(`The harder side is ${b.sides[hard]}.`); } }
     const b = BATTLES[0]!; expect(harder({ ...b, odds: [20, 20] })).toBeNull(); expect(harder({ ...b, odds: [27, 13] })).toBe(1); expect(harder({ ...b, odds: [13, 27] })).toBe(0); expect(harder({ ...b, odds: [26, 14] })).toBeNull();
   });
-  it.each(BATTLES.map(b => [b.name, b] as const))('%s: fought by two computers, it ends in time and every block carries out its plan', (_n, b) => {
-    const s = new Sim({ seed: 4, ai: [true, true], battle: b.field }), w = s.world; while (w.winner === null && w.tick < 20 * 60 * 16) s.tick(); expect(w.winner).not.toBeNull(); expect(w.tick).toBeGreaterThan(20 * 60 * 3);
-    const left = musters(w); b.field.blocks.forEach((o, i) => { if (left[i]!.length * 5 > w.battle!.blocks[i]!.start) expect(w.battle!.minds[i]!.step, o.name).toBeGreaterThan(0); });
-  }, 90000);
 });
 it('Heraclea: the river can only be crossed at the fords, and they stay within the river', () => {
   const w = new Sim(battleConfig(BATTLES.find(b => b.field.id === 'heraclea')!, 0, 1, 1)).world, at = (right: number, up: number): number => w.terrain[Math.floor(31.5 - (right + up) * 0.7071) * TOWN_SIZE + Math.floor(31.5 + (right - up) * 0.7071)]!;

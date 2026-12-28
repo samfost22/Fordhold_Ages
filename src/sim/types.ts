@@ -33,7 +33,8 @@ export const enum Vis { Hidden = 0, Explored = 1, Visible = 2 }
 export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking';
 
 export type Order =
-  | { kind: 'move'; x: number; y: number; aggressive: boolean }
+  /** With `via`, a group walks toward one tile together until everyone is `near` it, and only then to their own places. */
+  | { kind: 'move'; x: number; y: number; aggressive: boolean; via?: { x: number; y: number; near: number } }
   | { kind: 'gather'; target: number; resource: ResourceKind }
   | { kind: 'return'; resource: ResourceKind; resume: number | null }
   | { kind: 'build'; target: number }
@@ -152,6 +153,8 @@ export interface World {
   entities: Map<number, Entity>;
   /** Units and buildings again, without the thousands of trees, so that searches stay quick. Derived from entities, like occupancy. */
   actors: Map<number, Unit | Building>;
+  /** Only the buildings, for the same reason. */
+  sites: Map<number, Building>;
   projectiles: Projectile[];
   players: Player[];
   winner: PlayerId | null;

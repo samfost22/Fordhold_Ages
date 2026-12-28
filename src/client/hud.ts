@@ -23,6 +23,9 @@ function disarm(): void { armed = -Infinity; el('ready').textContent = 'Skip pre
 export function confirmSkip(): boolean { if (performance.now() - armed < 4000) { disarm(); return true; } armed = performance.now(); el('ready').textContent = 'Click again to skip'; setTimeout(() => { if (performance.now() - armed >= 3900) disarm(); }, 4000); return false; }
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
+/** Villagers one click adds to the auto-train goal or takes from it. */
+const stepOf = (n: number): number => (n >= 200 ? 25 : n >= 50 ? 10 : 5);
+
 /** DOM overlay. Rebuilds buttons only when the selection's shape changes, so clicks never land on a vanished node. */
 export class Hud {
   private signature = ''; private actions: Action[] = []; private readonly guide = new Guide(); readonly battle: BattleHud;
@@ -40,7 +43,7 @@ export class Hud {
   private autoClick(e: Event): void {
     const b = (e.target as HTMLElement).closest('button'); if (!b) return; const a = this.loop.sim.world.players[this.c.me].auto, k = b.dataset['k'];
     if (k === 'close') el('auto').hidden = true; else if (k === 'off') a.units.forEach(unit => this.c.send({ type: 'auto', unit, on: false }));
-    else if (k === 'more' || k === 'less') this.c.send({ type: 'autoRules', villagers: a.villagers + (k === 'more' ? 5 : -5), saving: a.saving }); else if (k === 'save') this.c.send({ type: 'autoRules', villagers: a.villagers, saving: !a.saving }); else if (k) this.toggleAuto(k as UnitType);
+    else if (k === 'more' || k === 'less') this.c.send({ type: 'autoRules', villagers: a.villagers + (k === 'more' ? 1 : -1) * stepOf(a.villagers), saving: a.saving }); else if (k === 'save') this.c.send({ type: 'autoRules', villagers: a.villagers, saving: !a.saving }); else if (k) this.toggleAuto(k as UnitType);
   }
   /** One switch per unit for the whole town, so nothing has to be set building by building. */
   private drawAuto(): void {
@@ -48,7 +51,7 @@ export class Hud {
     const own = [...units(w, me)], list = TOWNSPEOPLE.filter(t => canTrain(w, me, t)), sites = [...buildings(w, me)].filter(b => b.complete && b.type === 'barracks').length, sig = JSON.stringify([a, w.players[me].level, list.map(t => own.filter(u => u.type === t).length), sites]);
     if (sig === this.autoSig) return; this.autoSig = sig; const box = el('auto'), focus = (document.activeElement as HTMLElement | null)?.dataset['k'];
     const sw = (k: string, label: string, note: string, on: boolean, t?: UnitType): string => `<button data-k="${k}" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}"${t ? ` data-t="${t}"` : ''}><span><b>${label}</b><small>${note}</small></span><i></i></button>`;
-    box.innerHTML = `<div class="hd"><h2>Auto-train</h2><button data-k="close" aria-label="Close">Close</button></div>` + list.map(t => sw(t, UNITS[t].name, t === 'villager' ? `${own.filter(u => u.type === t).length} of ${a.villagers}` : `You have ${own.filter(u => u.type === t).length}`, a.units.includes(t), t)).join('') + `<div class="st"><span>Stop at ${a.villagers} villagers</span><button data-k="less" aria-label="5 fewer villagers">−5</button><button data-k="more" aria-label="5 more villagers">+5</button></div>` + sw('save', 'Save for the next era', 'Soldiers wait until you can still afford it', a.saving) + `<p>${sites ? `Every Castra follows this, new ones too. Turn on several soldiers for an even mix.` : 'Soldiers need a Castra first.'}</p>${n ? '<button data-k="off" class="big">Turn all off</button>' : ''}`;
+    box.innerHTML = `<div class="hd"><h2>Auto-train</h2><button data-k="close" aria-label="Close">Close</button></div>` + list.map(t => sw(t, UNITS[t].name, t === 'villager' ? `${own.filter(u => u.type === t).length} of ${a.villagers}` : `You have ${own.filter(u => u.type === t).length}`, a.units.includes(t), t)).join('') + `<div class="st"><span>Stop at ${a.villagers} villagers</span><button data-k="less" aria-label="Fewer villagers">−${stepOf(a.villagers)}</button><button data-k="more" aria-label="More villagers">+${stepOf(a.villagers)}</button></div>` + sw('save', 'Save for the next era', 'Soldiers wait until you can still afford it', a.saving) + `<p>${sites ? `Every Castra follows this, new ones too. Turn on several soldiers for an even mix.` : 'Soldiers need a Castra first.'}</p>${n ? '<button data-k="off" class="big">Turn all off</button>' : ''}`;
     box.querySelectorAll<HTMLElement>('[data-t]').forEach(b => b.prepend(icon(b.dataset['t'] as UnitType, w.players[me].level - 1))); if (focus) box.querySelector<HTMLElement>(`[data-k="${focus}"]`)?.focus();
   }
   hotkey(letter: string): boolean { if (this.loop.sim.world.battle) return this.battle.hotkey(letter); const a = this.actions.find(a => a.key === letter); a?.run(); return !!a; }
@@ -83,8 +86,10 @@ export class Hud {
     this.actions.forEach((a, i) => { const b = document.createElement('button'); b.dataset['i'] = String(i); b.title = a.hint; if (a.icon) b.append(a.icon); b.insertAdjacentHTML('beforeend', `<span><b>${a.name}</b>${a.level > w.players[c.me].level ? `<span class="cost lock">${ERAS[a.level - 1]}</span>` : a.cost ? `<span class="cost">${RESOURCES.filter(r => a.cost![r]).map(r => `<span data-r="${r}" data-v="${a.cost![r]}">${GLYPH[r]}${a.cost![r]}</span>`).join('')}</span>` : ''}</span>${a.key ? `<kbd>${a.key}</kbd>` : ''}`); card.append(b); });
     if (!f) { info.innerHTML = '<h2>Nothing selected</h2><p>Click a villager or building, or drag a box around units.</p>'; return; }
     const label = f.kind === 'unit' ? UNITS[f.type].name : f.kind === 'building' ? (f.type === 'wall' && tierOf(w, 'wall', f.owner) ? 'Tufa Wall' : BUILDINGS[f.type].name) : NODES[f.type].name;
-    info.innerHTML = `<h2>${sel.length > 1 ? `${sel.length} units, first is ${label}` : `${f.kind !== 'node' && f.owner !== c.me ? 'Enemy ' : ''}${label}`}</h2><div class="bar"><i id="hp"></i></div><p id="hpText"></p><div class="q"></div>`;
-    if (f.kind === 'building' && f.owner === c.me) f.queue.forEach((q, index) => { const b = document.createElement('button'); b.title = 'Cancel and refund'; b.append(icon(q.type, w.players[c.me].level - 1)); if (!index) b.insertAdjacentHTML('beforeend', '<span id="qp"></span>'); b.onclick = () => c.send({ type: 'cancel', building: f.id, index }); info.lastElementChild!.append(b); });
+    info.innerHTML = `<h2>${sel.length > 1 ? `${sel.length} units, first is ${label}` : `${f.kind !== 'node' && f.owner !== c.me ? 'Enemy ' : ''}${label}`}</h2><div class="bar"><i id="hp"></i></div><p id="hpText"></p>${f.kind === 'building' && f.complete && f.owner === c.me && BUILDINGS[f.type].trains.length ? `<div class="batch" role="group" aria-label="Train at once"><span>Train</span>${[1, 5, 10].map(n => `<button data-n="${n}" aria-pressed="${c.batch === n}">${n}</button>`).join('')}</div>` : ''}<div class="q"></div>`;
+    info.querySelectorAll<HTMLElement>('.batch button').forEach(b => { b.onclick = () => { c.batch = Number(b.dataset['n']); info.querySelectorAll('.batch button').forEach(o => o.setAttribute('aria-pressed', String(o === b))); b.blur(); }; });
+    // People of one kind waiting in a row share a button. It takes the last of them out.
+    if (f.kind === 'building' && f.owner === c.me) f.queue.forEach((q, first) => { if (first && f.queue[first - 1]!.type === q.type) return; let index = first; while (f.queue[index + 1]?.type === q.type) index++; const many = index - first + 1, b = document.createElement('button'); b.title = many > 1 ? 'Cancel one and refund' : 'Cancel and refund'; b.append(icon(q.type, w.players[c.me].level - 1)); if (many > 1) b.insertAdjacentHTML('beforeend', `<b>×${many}</b>`); if (!first) b.insertAdjacentHTML('beforeend', '<span id="qp"></span>'); b.onclick = () => c.send({ type: 'cancel', building: f.id, index }); info.lastElementChild!.append(b); });
   }
   private list(): Action[] {
     const { c } = this, w = this.loop.sim.world, us = myUnits(c, w), f = selected(c, w)[0], none = (): boolean => false;
@@ -102,7 +107,7 @@ export class Hud {
     if (f?.kind !== 'building' || f.owner !== c.me) return [];
     const out: Action[] = [];
     if (f.complete) {
-      for (const t of BUILDINGS[f.type].trains) if (knows(w, c.me, t) && UNITS[t].level <= Math.min(w.maxEra, era + 2)) out.push({ key: KEYS[out.length]!, name: UNITS[t].name, hint: `${UNITS[t].blurb} Right-click to auto-train.`, cost: queueCost(w, c.me, t), level: UNITS[t].level, icon: icon(t, era), active: () => w.players[c.me].auto.units.includes(t), unit: t, run: () => c.send({ type: 'train', building: f.id, unit: t }) });
+      for (const t of BUILDINGS[f.type].trains) if (knows(w, c.me, t) && UNITS[t].level <= Math.min(w.maxEra, era + 2)) out.push({ key: KEYS[out.length]!, name: UNITS[t].name, hint: `${UNITS[t].blurb} Right-click to auto-train.`, cost: queueCost(w, c.me, t), level: UNITS[t].level, icon: icon(t, era), active: () => w.players[c.me].auto.units.includes(t), unit: t, run: () => c.send({ type: 'train', building: f.id, unit: t, count: c.batch }) });
       const busy = new Set([...buildings(w, c.me)].flatMap(b => b.queue.map(q => q.type)));
       for (const t of techsAt(w, c.me, f.type)) if (!busy.has(t)) out.push({ key: KEYS[out.length]!, name: TECHS[t].name, hint: TECHS[t].blurb, cost: TECHS[t].cost, level: TECHS[t].level, icon: icon(t, era), active: none, run: () => c.send({ type: 'research', building: f.id, tech: t }) });
     }

@@ -20,6 +20,11 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - Roads change only through `setRoad`, which keeps `World.paved` in step.
 - Viewer state (selection, camera, debug, speed) must never reach the sim. `World.events` flows outward only.
 
+## Big armies
+- There is no limit on people. Only goods and room in houses count (`DOMUS_ROOM`). Never add a loop over all entities to something every person does each tick: look around with `near.ts`, `World.sites` or `occupancy`.
+- Ways come from `route` (`sim/routes.ts`), which shares one search among all who ask for the same goal in a tick, and cuts long ways on big maps into legs. What it remembers follows from the terrain or lives for one tick, so it is neither hashed nor saved. Keep it that way.
+- A group order gives everyone a place in rows (`sim/ranks.ts`). `via` keeps the group on one shared way until it is close.
+
 ## Scenarios
 - `sim/scenario.ts` owns the format. Codes come from strangers: everything goes through `parseScenario`, and names reach the page as text, never HTML.
 - `client/editor.ts` edits its own World directly because no match is running. A match only ever sees the exported `Scenario`, which is part of `SimConfig` and so of every replay.

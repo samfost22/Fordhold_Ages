@@ -55,7 +55,7 @@ export const FOREST = 3;
 const ALL: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   townCenter: { name: 'Forum', size: 4, hp: 1200, cost: { wood: 400, stone: 200 }, buildTicks: 1600, pop: 10, sight: 10, accepts: ALL, trains: ['villager'], attack: 6, range: 6 * 1024, level: 1, blurb: 'Lose it and the game is over.' },
-  house: { name: 'Domus', size: 2, hp: 250, cost: { wood: 40 }, buildTicks: 240, pop: 6, sight: 4, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Room for 6 more people.' },
+  house: { name: 'Domus', size: 2, hp: 250, cost: { wood: 40 }, buildTicks: 240, pop: 6, sight: 4, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Room for more people: 6, then 10 in the Kingdom and 15 in the Early Republic.' },
   mill: { name: 'Granary', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food. Feeds soldiers within 12 tiles, so build one near the front.' },
   lumberCamp: { name: 'Lumber Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['wood'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for wood.' },
   miningCamp: { name: 'Mining Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['gold', 'stone'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for gold and stone.' },
@@ -89,7 +89,7 @@ export const TECHS: Record<TechId, TechDef> = {
   armor1: { name: 'Bronze armor', at: 'barracks', level: 2, needs: null, cost: { food: 100, gold: 60 }, ticks: 600, date: '6th century BC', blurb: 'Soldiers take 1 less damage per hit.' },
   armor2: { name: 'Heart-guards', at: 'barracks', level: 3, needs: 'armor1', cost: { food: 200, gold: 150 }, ticks: 800, date: 'by the 4th century BC', blurb: 'A bronze plate over the chest. Soldiers take another 1 less damage per hit.' },
   pay: { name: 'Soldiers\u2019 pay', at: 'barracks', level: 3, needs: null, cost: { food: 100, gold: 150 }, ticks: 600, date: '406 BC, disputed', blurb: 'Soldiers train 25% faster.' },
-  aqueduct: { name: 'Aqueduct', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 180 }, ticks: 800, date: '312 BC', blurb: 'Every Domus has room for 2 more people.' },
+  aqueduct: { name: 'Aqueduct', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 180 }, ticks: 800, date: '312 BC', blurb: 'Every Domus has room for 5 more people.' },
   pavedRoads: { name: 'Paved roads', at: 'townCenter', level: 3, needs: null, cost: { food: 100, stone: 120 }, ticks: 600, date: 'from 296 BC', blurb: 'Roads you lay are paved with stone. Everyone moves 60% faster on them instead of 40%.' },
   latinAllies: { name: 'Latin allies', at: 'barracks', level: 2, needs: null, cost: { food: 150, gold: 60 }, ticks: 600, date: '338 BC', lesson: true, blurb: 'Allied towns send horsemen. Light Riders cost 25% less and train 25% faster.' },
   grottaOscura: { name: 'Grotta Oscura tufa', at: 'townCenter', level: 2, needs: 'stoneWalls', cost: { wood: 100, stone: 150 }, ticks: 700, date: '396 BC', lesson: true, blurb: 'Harder stone from the quarries of Veii. Walls, gates and Watchtowers gain 50% health.' },
@@ -130,8 +130,10 @@ export const NODES: Record<NodeType, { name: string; resource: ResourceKind; amo
   stoneOutcrop: { name: 'Stone outcrop', resource: 'stone', amount: 600, ticksPerUnit: 23 },
 };
 export const CARRY = 10;
-export const POP_LIMIT = 80;
-export const MAX_QUEUE = 6;
+/** Places in a training queue, and people one order can add to it. */
+export const MAX_QUEUE = 40, MAX_BATCH = 20;
+/** Room in a Domus from each era on. There is no other limit on how many people a town may have. */
+export const DOMUS_ROOM: readonly number[] = [6, 10, 15];
 export interface AiLevel { name: string; villagers: number; firstWave: number; waveGap: number; waveSize: number; waveGrowth: number; army: number; thinkEvery: number }
 /** Difficulty changes how well the AI plays, never what it is given. */
 export const AI_LEVELS: readonly [AiLevel, AiLevel, AiLevel] = [

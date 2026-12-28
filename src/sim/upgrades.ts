@@ -1,4 +1,4 @@
-import { BATTLE, BUILDINGS, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
+import { BATTLE, BUILDINGS, DOMUS_ROOM, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
 import { HEADINGS } from './math';
 import { inCover } from './world';
 import { ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
@@ -81,7 +81,7 @@ export const volleyDamage = (w: World, u: Unit): number => { const v = UNITS[u.t
 export const volleyTicks = (w: World): number => (w.battle ? 1e9 : 25 * 20);
 export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u.path.length || (u.block !== undefined && u.state === 'moving') ? 0 : UNITS[u.type].brace ?? 0) + (isSoldier(u) ? count(w, u.owner, 'armor1', 'armor2') : 0) + (UNITS[u.type].forest && inCover(w, u) ? UNITS[u.type].forest!.armor : 0);
 /** People a finished building has room for. */
-export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): number => BUILDINGS[b.type].pop + (b.type === 'house' && hasTech(w, b.owner, 'aqueduct') ? 2 : 0);
+export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): number => (b.type === 'house' ? DOMUS_ROOM[Math.min(w.players[b.owner]!.level, DOMUS_ROOM.length) - 1]! + (hasTech(w, b.owner, 'aqueduct') ? 5 : 0) : BUILDINGS[b.type].pop);
 /** Travel on a road compared with open ground, in percent. It depends on who laid the road, not on who walks it. */
 export const roadPercent = (w: World, builder: PlayerId): number => (hasTech(w, builder, 'pavedRoads') ? 160 : 140);
 export function unitSpeed(w: World, u: Unit): number {

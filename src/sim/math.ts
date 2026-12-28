@@ -50,7 +50,7 @@ export function hashWorld(w: World): number {
     if (!o) return add(0);
     text(o.kind);
     switch (o.kind) {
-      case 'move': add(o.x); add(o.y); add(o.aggressive ? 1 : 0); break;
+      case 'move': add(o.x); add(o.y); add(o.aggressive ? 1 : 0); if (o.via) { add(o.via.x); add(o.via.y); add(o.via.near); } break;
       case 'gather': add(o.target); text(o.resource); break;
       case 'return': text(o.resource); add(o.resume ?? -1); break;
       case 'build': add(o.target); break;

@@ -19,7 +19,7 @@ const STEPS: readonly Step[] = [
   { title: 'Gather wood', text: 'Select the other 2 villagers and right-click a tree. Wood pays for every building.', done: working('wood') },
   { title: 'Train villagers', text: 'Click the Forum and press Q, or press Y and switch on Villager to keep training on its own. New villagers find work by themselves.', done: (w, me) => [...units(w, me)].length >= 6 },
   { title: 'Plant a field', text: 'Select a villager, press E, then click open ground beside the Forum. It costs 60 wood, feeds 2 villagers and never runs out.', done: has('farm', false) },
-  { title: 'Build a Domus', text: 'Select a villager and press Q. Each Domus makes room for 6 more people.', done: has('house') },
+  { title: 'Build a Domus', text: 'Select a villager and press Q. Each Domus makes room for 6 more people, later for 10 and 15. Nothing else limits how many you can have.', done: has('house') },
   { title: 'Mine stone', text: 'Right-click the pale grey rocks near your base. A Castra needs 60 stone.', done: (w, me) => w.players[me].stock.stone >= 60 || has('barracks', false)(w, me) },
   { title: 'Build a Castra', text: 'Select a villager and press X. It costs 140 wood and 60 stone.', done: has('barracks') },
   { title: 'Fence your base', text: 'Select a villager, press C and drag a line across the open side. Then press V and click a piece to make a gate. 2 wood per piece.', done: has('wall') },

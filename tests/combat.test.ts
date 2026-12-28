@@ -107,8 +107,8 @@ describe('research', () => {
     expect(time(camp.id, 'militia')).toBe(Math.floor(before[0]! * 0.75)); expect(time(tc.id, 'villager')).toBe(before[1]);
   });
   it('an aqueduct makes room in every Domus, and only there', () => {
-    const s = field(3), w = s.world, cap = population(w, 0).cap; addBuilding(w, 'house', 0, 30, 30, true); expect(population(w, 0).cap).toBe(cap + 6);
-    w.players[0].techs.push('aqueduct'); expect(population(w, 0).cap).toBe(cap + 8); expect(roomIn(w, townCenter(w, 0))).toBe(10);
+    const s = field(3), w = s.world, cap = population(w, 0).cap; addBuilding(w, 'house', 0, 30, 30, true); expect(population(w, 0).cap).toBe(cap + 15);
+    w.players[0].techs.push('aqueduct'); expect(population(w, 0).cap).toBe(cap + 20); expect(roomIn(w, townCenter(w, 0))).toBe(10);
   });
 });
 

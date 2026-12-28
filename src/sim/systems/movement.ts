@@ -1,23 +1,48 @@
 import { BATTLE } from '../data';
 import { headingOf, len } from '../math';
 import { closePairs } from '../near';
-import { findPath } from '../pathfind';
+import { goalDistance } from '../pathfind';
+import { inLegs, route } from '../routes';
 import { ONE, type PathGoal, type Unit, type World } from '../types';
 import { unitSpeed } from '../upgrades';
-import { blockedAt, isBlocked, pathGrid, tileOf, units } from '../world';
+import { blockedAt, isBlocked, tileOf, units } from '../world';
 
-const HALF = ONE / 2;
+/** Room a walker needs to each side when cutting a corner. */
+const HALF = ONE / 2, BODY = 300;
 const same = (a: PathGoal | null, b: PathGoal): boolean => a !== null && a.x === b.x && a.y === b.y && a.size === b.size;
 
+/** Whether `u` can walk straight to the middle of tile (x, y), with room to both sides. */
+export function sight(w: World, u: Unit, x: number, y: number): boolean {
+  const dx = x * ONE + HALF - u.x, dy = y * ONE + HALF - u.y, steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / HALF)), free = (px: number, py: number): boolean => !blockedAt(w, tileOf(px), tileOf(py), u.owner);
+  for (let i = 0; i <= steps; i++) { const px = u.x + Math.trunc((dx * i) / steps), py = u.y + Math.trunc((dy * i) / steps); if (!free(px - BODY, py - BODY) || !free(px + BODY, py - BODY) || !free(px - BODY, py + BODY) || !free(px + BODY, py + BODY)) return false; }
+  return true;
+}
+/** Drops the corners of a path that can be cut in a straight line. A stretch of road is only left where the path leaves it. */
+function shorten(w: World, u: Unit): void {
+  if (w.battle) return; const N = w.size;
+  for (const k of [24, 12, 6, 3]) {
+    if (u.path.length <= k) continue; const to = u.path[k]!, tx = to % N, ty = Math.floor(to / N);
+    if (u.path.some((t, i) => i <= k && w.roads[t] !== 0)) continue;
+    if (sight(w, u, tx, ty)) { u.path.splice(0, k); return; }
+  }
+}
 /** Advance one tick toward the goal, planning or replanning as needed. True once the path is used up. */
 export function travel(w: World, u: Unit, goal: PathGoal): boolean {
-  if (!same(u.goal, goal)) { u.goal = goal; u.path = findPath(pathGrid(w, u.owner), tileOf(u.y) * w.size + tileOf(u.x), goal).path; }
+  const plan = (): void => { u.goal = goal; u.path = route(w, u.owner, tileOf(u.y) * w.size + tileOf(u.x), goal); shorten(w, u); };
+  if (!same(u.goal, goal)) plan();
+  // On a big map the path may have been only the first leg of the way.
+  else if (!u.path.length && inLegs(w) && goalDistance(tileOf(u.x), tileOf(u.y), goal) > 0) plan();
   const next = u.path[0];
   if (next === undefined) return true;
   if (isBlocked(w, next, u.owner)) { u.goal = null; return false; }
   const tx = (next % w.size) * ONE + HALF, ty = Math.floor(next / w.size) * ONE + HALF, dx = tx - u.x, dy = ty - u.y, d = len(dx, dy), v = unitSpeed(w, u);
-  if (d <= v) { u.x = tx; u.y = ty; u.path.shift(); }
-  else { u.x += Math.trunc((dx * v) / d); u.y += Math.trunc((dy * v) / d); }
+  if (d <= v) { u.x = tx; u.y = ty; u.path.shift(); shorten(w, u); }
+  else {
+    const nx = u.x + Math.trunc((dx * v) / d), ny = u.y + Math.trunc((dy * v) / d);
+    // Something was built across a long straight stretch.
+    if (d > 2 * ONE && blockedAt(w, tileOf(nx), tileOf(ny), u.owner) && !blockedAt(w, tileOf(u.x), tileOf(u.y), u.owner)) { u.goal = null; return false; }
+    u.x = nx; u.y = ny;
+  }
   turn(u, dx, dy);
   return false;
 }

@@ -9,8 +9,8 @@ interface Look { helmet: Helmet; weapon: Weapon; shield: 'none' | 'small' | 'lar
   /** What covers the body, if not a tunic in the team color. */ body?: 'skin' | 'linen' | 'white' | 'mail'; horse?: 'saddle' | 'bare' }
 const GREY = '#8b8792', GREY_DARK = '#67636f', GREY_LIGHT = '#a7a3ad', HAIR = '#d9a441';
 /** Riders and beasts: shadow on the ground, ring when chosen. Everyone else is one man wide. */
-export const GIRTH: Partial<Record<UnitType, number>> = { ram: 17, rider: 17, numidian: 15, chariot: 26, elephant: 27 };
-const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram' | 'elephant'>, (era: number) => Look> = {
+export const GIRTH: Partial<Record<UnitType, number>> = { ram: 17, rider: 17, numidian: 15, chariot: 26, elephant: 27, cart: 30 };
+const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram' | 'elephant' | 'cart'>, (era: number) => Look> = {
   militia: era => ({ helmet: era ? 'pot' : 'cap', weapon: 'spear', shield: 'small' }),
   slinger: () => ({ helmet: 'bare', weapon: 'sling', shield: 'none' }),
   rider: () => ({ helmet: 'pot', weapon: 'lance', shield: 'small', horse: 'saddle' }),
@@ -32,7 +32,7 @@ const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram' | 'elephant'>, (era: nu
 /** Units are drawn live, facing right, feet at the origin. `walk` is a phase, `swing` runs 0..1, `era` counts from 0. */
 export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: number, carry: ResourceKind | null, era = 0, wall = false): void {
   if (type === 'ram') return ram(p, t, swing);
-  if (type === 'elephant') return elephant(p, t, walk, swing);
+  if (type === 'elephant') return elephant(p, t, walk, swing); if (type === 'cart') return cart(p, t, walk, carry);
   const g = p.g, L = walk ? Math.sin(walk) * 4 : 0, bob = walk ? Math.abs(Math.cos(walk)) * 1.3 : 0, k = Math.sin(swing * Math.PI), look = type === 'villager' ? null : LOOKS[type](era), car = type === 'chariot', mounted = look?.horse !== undefined || car;
   if (car) chariot(p, t, walk); else if (mounted) horse(p, t, walk, look!.horse === 'saddle'); else { const legs = type === 'gaul' ? t.dark : SKIN; p.line([[-2.5, -8], [-2.5 + L, 0]], type === 'gaul' ? t.dark : '#a9714f', 3.2); p.line([[2.5, -8], [2.5 - L, 0]], legs, 3.2); p.line([[-2.5 + L, -1], [-1 + L, 0]], LEATHER, 3); p.line([[2.5 - L, -1], [4 - L, 0]], LEATHER, 3); }
   g.save(); g.translate(car ? -17 : 0, (car ? -11 : mounted ? -13 : 0) - bob);
@@ -108,6 +108,29 @@ function elephant(p: Pen, t: Team, walk: number, swing: number): void {
   const lift = k * 17; p.line([[25, -36], [32, -27 - lift * 0.4], [33 + k * 5, -13 - lift]], GREY_DARK, 6.4); p.line([[32, -27 - lift * 0.4], [33 + k * 5, -13 - lift]], GREY, 4.4);
   p.dot(20, -39, 11.4, GREY, 12); p.dot(18, -45, 7, GREY_LIGHT, 4.6); p.line([[24, -29], [33, -25], [37, -28]], '#f3ead2', 3); p.dot(25.4, -41, 1.3, '#201a1c'); p.poly([[8, -48], [17, -49], [18, -38], [13, -27], [7, -33]], GREY_DARK); p.poly([[9.6, -46], [15.6, -47], [16.4, -38], [12.6, -30], [9, -34]], GREY_LIGHT);
   g.save(); g.translate(5, -39); p.poly([[-5, -4], [5.4, -4], [4.4, -15], [-4.4, -15]], '#f1ece0'); p.line([[-4.8, -7], [5, -7]], t.base, 2.4); p.dot(0, -19, 4.4, '#8a5a3c'); p.poly([[-4.8, -18.4], [-4.6, -23.4], [0, -25], [4.4, -23], [3, -21], [-2, -20.6]], t.light); p.line([[3, -12], [9, -14 + k * 5]], '#8a5a3c', 2.6); p.line([[8, -8 + k * 5], [13, -25 + k * 7]], WOOD, 2); p.poly([[11.6, -24.6 + k * 7], [14, -31 + k * 7], [15, -24 + k * 7]], IRON); g.restore();
+}
+/** One of the pale oxen of central Italy, with its head low. */
+function ox(p: Pen, walk: number): void {
+  const s = walk ? Math.sin(walk) * 3.4 : 0; for (const [x, d] of [[-9, s], [-6, -s], [7, -s], [10, s]] as const) p.line([[x, -8], [x + d, 0]], '#a89a86', 3.4);
+  p.line([[-13, -16], [-15.5, -6]], '#8d7f6c', 1.8); p.dot(-1, -14, 13, '#d8ccb8', 6.8); p.dot(-3, -16.6, 9.4, '#ece3d3', 3.4); p.poly([[8, -20], [15, -21], [16, -13], [9, -10]], '#cfc2ac');
+  p.poly([[13, -21.5], [18.6, -21], [23, -13.4], [20.4, -11.4], [14, -14]], '#e2d7c4'); p.dot(21.6, -12.8, 1.8, '#9c8573'); p.dot(18, -18, 0.9, '#2a1c16'); p.line([[14.4, -21], [13.4, -25], [16, -28]], '#7d6a55', 2); p.line([[17.6, -21], [19.4, -25], [22.4, -26]], '#7d6a55', 2);
+}
+/** Two oxen before a cart with solid wheels, heaped with whatever there is most of. */
+function cart(p: Pen, t: Team, walk: number, load: ResourceKind | null): void {
+  const g = p.g, disc = (x: number, y: number, r: number): void => { // Planks joined by two battens, as the Romans had them for heavy carts.
+    const a = walk ? walk * 0.35 : 0.5, c = Math.cos(a), n = Math.sin(a), at = (u: number, v: number): [number, number] => [x + (u * c - v * n) * r, y + (u * n + v * c) * r]; p.dot(x, y, r, '#3f2d20'); p.dot(x, y, r - 1.5, '#a07a50');
+    for (const v of [-0.28, 0.28]) p.line([at(-0.74, v), at(0.74, v)], '#6d4f36', 1); for (const u of [-0.42, 0.42]) p.line([at(u, -0.66), at(u, 0.66)], '#5b4029', 1.9); p.dot(x, y, 2.1, '#3f2d20');
+  };
+  disc(-14, -10, 7.4); g.save(); g.translate(19, -5); g.scale(0.92, 0.92); ox(p, walk ? walk + 1.6 : 0); g.restore();
+  p.poly([[-35, -14], [-3, -18], [1, -27], [-31, -23]], '#6d4f36');
+  if (load) {
+    const c = RESOURCE_COLOR[load];
+    if (load === 'wood') for (const [x, y] of [[-15, -28], [-17, -24.6], [-13, -31.4]] as const) { p.line([[x - 16, y + 2], [x + 14, y - 1.6]], '#6b4a2e', 5); p.line([[x - 16, y + 1], [x + 14, y - 2.6]], '#9a7048', 2.4); p.dot(x + 14, y - 1.6, 2.4, '#ecd0a2'); }
+    else if (load === 'food') for (const [x, y] of [[-25, -27], [-8, -29], [-17, -29], [-13, -35], [-21, -34]] as const) { p.dot(x, y, 6.2, '#b89a68', 5.6); p.dot(x - 1, y - 1.2, 4.6, '#dcc08c', 3.8); p.line([[x - 1, y - 5], [x + 1.6, y - 6.6]], '#8a6a3e', 1.8); }
+    else for (const [x, y, r] of [[-26, -26, 5], [-17, -28, 6.4], [-7, -28, 5.4], [-12, -33, 5], [-21, -32, 4.6]] as const) { p.poly([[x - r, y + 3], [x - r * 0.7, y - r * 0.8], [x + r * 0.3, y - r], [x + r, y - 1], [x + r * 0.8, y + 4]], c, '#00000040'); p.poly([[x - r * 0.7, y - r * 0.8], [x + r * 0.3, y - r], [x, y - 0.6]], '#ffffff55'); }
+  }
+  p.poly([[-35, -14], [-3, -18], [-1, -26], [-34, -22]], '#8a6544'); p.line([[-34.5, -18], [-2, -22]], '#5f442e', 1.4); p.poly([[-29, -22.6], [-12, -24.7], [-12.6, -17.4], [-28.6, -15.2]], t.base, t.dark); p.line([[-28.8, -16.6], [-12.6, -18.6]], t.light, 1.8);
+  p.line([[-4, -15], [31, -12]], WOOD, 2.8); g.save(); g.translate(16, 1); ox(p, walk); g.restore(); p.line([[27, -22], [33, -27]], '#5f442e', 3.4); disc(-20, -7.6, 8.6);
 }
 function wheel(p: Pen, x: number, y: number, r: number): void { p.dot(x, y, r, '#4a3626'); p.dot(x, y, r * 0.38, '#b48b5d'); }
 /** A hide-covered shed on wheels with an iron-shod beam. */

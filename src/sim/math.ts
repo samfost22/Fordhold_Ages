@@ -55,6 +55,7 @@ export function hashWorld(w: World): number {
       case 'return': text(o.resource); add(o.resume ?? -1); break;
       case 'build': add(o.target); break;
       case 'attack': add(o.target); order(o.resume); break;
+      case 'haul': add(o.to); break;
       case 'rank': break;
     }
   };
@@ -72,11 +73,13 @@ export function hashWorld(w: World): number {
       add(e.owner); add(e.x); add(e.y); add(e.hp); add(e.cooldown); add(e.think); add(e.work); add(e.volley); add((e.hungry ? 1 : 0) + (e.shield ? 2 : 0) + e.heading * 4); text(e.state); order(e.order);
       if (e.block !== undefined) { add(e.block); add(e.slot!); }
       if (e.carry) { text(e.carry.resource); add(e.carry.amount); }
+      if (e.load) for (const r of RESOURCES) add(e.load[r]);
       if (e.goal) { add(e.goal.x); add(e.goal.y); add(e.goal.size); }
       add(e.path.length); for (const t of e.path) add(t);
     } else if (e.kind === 'building') {
       add(e.owner); add(e.tx); add(e.ty); add(e.hp); add(e.built); add(e.complete ? 1 : 0); add(e.cooldown); add(e.seenBy);
       for (const q of e.queue) { text(q.type); add(q.progress); }
+      if (e.town) { add(e.town.place); for (const r of RESOURCES) add(e.town.store[r]); }
       if (e.rally) { add(e.rally.x); add(e.rally.y); add(e.rally.target ?? -1); }
     } else { add(e.tx); add(e.ty); add(e.amount); }
   }

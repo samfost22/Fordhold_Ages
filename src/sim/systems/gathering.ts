@@ -2,6 +2,7 @@ import { BUILDINGS, CARRY, FARM, NODES } from '../data';
 import { ONE, Vis, type Building, type ResourceKind, type ResourceNode, type Unit, type World } from '../types';
 import { abroad, buildings, distanceTo, getBuilding, getNode, removeEntity, tileOf, units } from '../world';
 import { gatherTicks } from '../upgrades';
+import { storeOf } from '../towns';
 import { close } from '../routes';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
@@ -75,6 +76,6 @@ export function returnCargo(w: World, u: Unit, o: { resource: ResourceKind; resu
   u.state = 'returning';
   if (!travel(w, u, { x: b.tx, y: b.ty, size: b.size })) return;
   if (distanceTo(u.x, u.y, b) > REACH) return setOrder(u, null);
-  if (u.carry) { w.players[u.owner].stock[u.carry.resource] += u.carry.amount; u.carry = null; }
+  if (u.carry) { storeOf(w, b)[u.carry.resource] += u.carry.amount; u.carry = null; }
   setOrder(u, o.resume === null ? null : { kind: 'gather', target: o.resume, resource: o.resource });
 }

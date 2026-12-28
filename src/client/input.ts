@@ -1,7 +1,8 @@
 import { BUILDINGS } from '../sim/data';
 import { ONE } from '../sim/types';
 import { maxHp } from '../sim/upgrades';
-import { buildings, lineTiles, units } from '../sim/world';
+import { isForum } from '../sim/towns';
+import { bears, buildings, lineTiles, units } from '../sim/world';
 import type { Loop } from './loop';
 import { mine } from './battleHud';
 import { headingOf } from '../sim/math';
@@ -36,6 +37,8 @@ export class Input {
     const idle = [...units(this.loop.sim.world, this.c.me)].filter(u => u.type === 'villager' && u.state === 'idle'); if (!idle.length) return say(this.c, 'No idle villagers');
     const u = idle[this.idleIndex++ % idle.length]!; this.c.selection = [u.id]; this.cam.lookAt(...tilesOf(u));
   }
+  /** The first Forum, or the next one if a Forum is selected already. */
+  nextTown(): void { const { c } = this, all = [...buildings(this.loop.sim.world, c.me)].filter(isForum), tc = all[(all.findIndex(b => b.id === c.selection[0]) + 1) % all.length]; if (tc) { c.selection = [tc.id]; this.cam.lookAt(tc.tx + 2, tc.ty + 2); } }
   private down(e: PointerEvent): void {
     if (this.c.mode !== 'play') { if (this.c.mode === 'edit') this.hooks.edit('down', e); return; }
     const { c } = this, x = e.clientX, y = e.clientY, touch = e.pointerType === 'touch'; c.pointer = { x, y, inside: true }; try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events have no active pointer */ }
@@ -61,7 +64,7 @@ export class Input {
     if (this.c.aim) { const { x0, y0, x1, y1 } = this.c.aim, [ax, ay] = this.cam.toTile(x0, y0), [bx, by] = this.cam.toTile(x1, y1); this.c.aim = null; return this.lead(x0, y0, Math.hypot(x1 - x0, y1 - y0) > 24 ? headingOf(bx - ax, by - ay) : null); }
     if (this.c.wallFrom) { this.run(this.c.wallFrom); return; }
     this.touches.delete(e.pointerId); const { c } = this, d = this.drag, box = c.box; this.drag = null; c.box = null; if (!d) return;
-    if (box) { let us = unitsInBox(this.loop.sim, this.view, this.cam, c.me, box); if (this.loop.sim.world.battle) { const hit = us.map(u => u.block!); c.blocks = [...new Set([...(d.add ? c.blocks : []), ...hit])].sort((a, b) => a - b); return; } if (us.some(u => u.type !== 'villager')) us = us.filter(u => u.type !== 'villager'); const ids = us.map(u => u.id); c.selection = d.add ? [...new Set([...myUnits(c, this.loop.sim.world).map(u => u.id), ...ids])] : ids; return; }
+    if (box) { let us = unitsInBox(this.loop.sim, this.view, this.cam, c.me, box); if (this.loop.sim.world.battle) { const hit = us.map(u => u.block!); c.blocks = [...new Set([...(d.add ? c.blocks : []), ...hit])].sort((a, b) => a - b); return; } if (us.some(bears)) us = us.filter(bears); const ids = us.map(u => u.id); c.selection = d.add ? [...new Set([...myUnits(c, this.loop.sim.world).map(u => u.id), ...ids])] : ids; return; }
     if (d.moved || e.button === 1) return;
     if (this.loop.sim.world.battle) return this.tap(d.x0, d.y0, d.add, d.touch);
     if (d.touch) { if (c.placing) return this.place(false); const h = pick(this.loop.sim, this.view, this.cam, d.x0, d.y0); if (c.attackMove || (myUnits(c, this.loop.sim.world).length && !(h && h.kind !== 'node' && h.owner === c.me && (h.kind === 'unit' || (h.complete && h.type !== 'farm'))))) { this.order(d.x0, d.y0, c.attackMove); c.attackMove = false; return; } }
@@ -97,6 +100,7 @@ export class Input {
     else if (t.kind === 'node') { if (vills.length) c.send({ type: 'gather', units: vills, target: t.id }); go(rest); this.view.mark(x, y, '#86d052'); }
     else if (t.owner !== c.me) { c.send({ type: 'attack', units: ids, target: t.id }); this.view.mark(x, y, '#ff6a4a'); }
     else if (t.kind === 'building') {
+      const carts = us.filter(u => u.type === 'cart').map(u => u.id); if (carts.length && isForum(t) && t.complete) { c.send({ type: 'haul', units: carts, to: t.id }); if (carts.length === ids.length) return this.view.mark(x, y, '#8fb4f5'); ids.splice(0, ids.length, ...ids.filter(i => !carts.includes(i))); rest.splice(0, rest.length, ...rest.filter(i => !carts.includes(i))); }
       if (!t.complete || t.hp < maxHp(w, t)) { if (vills.length) c.send({ type: 'assist', units: vills, target: t.id }); go(rest); }
       else if (t.type === 'farm' && vills.length) { c.send({ type: 'gather', units: vills, target: t.id }); go(rest); }
       else { const load = us.filter(u => u.carry && BUILDINGS[t.type].accepts.includes(u.carry.resource)).map(u => u.id); if (load.length) c.send({ type: 'dropOff', units: load }); go(ids.filter(i => !load.includes(i))); }
@@ -121,7 +125,7 @@ export class Input {
     if (/^(Arrow|Key[WASD]$)/.test(code)) { e.preventDefault(); this.keys.add(code); return; }
     if (code === 'KeyP') return this.hooks.togglePause(); if (code === 'KeyY') { if (!w.battle) this.hooks.autoTrain(); return; } if (w.battle && code === 'Escape') { c.aim = null; c.blocks = []; return; } if (e.key === '.') { if (!w.battle) this.nextIdle(); return; }
     if (code === 'KeyH' && w.battle) { const all = mine(w, c.me).map(i => w.battle!.blocks[i]!); this.cam.lookAt(all.reduce((n, b) => n + b.x, 0) / all.length / ONE, all.reduce((n, b) => n + b.y, 0) / all.length / ONE); return; }
-    if (code === 'KeyH') { const tc = [...buildings(w, c.me)].find(b => b.type === 'townCenter'); if (tc) { c.selection = [tc.id]; this.cam.lookAt(tc.tx + 2, tc.ty + 2); } return; }
+    if (code === 'KeyH') return this.nextTown();
     if (code === 'Escape') { if (c.placing || c.attackMove) { c.placing = null; c.wallFrom = null; c.attackMove = false; } else c.selection = []; return; }
     if (c.debug && code === 'KeyN') { c.paused = true; this.loop.step(); return; } if (c.debug && code === 'KeyV') return this.hooks.verifyReplay();
     if (code.startsWith('Key')) this.hooks.hotkey(code.slice(3));

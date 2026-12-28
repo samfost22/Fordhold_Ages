@@ -5,6 +5,7 @@ import { clamp, nextRandom, randInt, valueNoise } from './math';
 import { findPath, type PathGrid } from './pathfind';
 import { chooseRivals } from './rivals';
 import { ONE, Terrain, type Difficulty, type NodeType, type SideId, type World } from './types';
+import { chartTowns } from './towns';
 import { startInEra } from './upgrades';
 import { addBuilding, addNode, addUnit, closed, isBlocked, isEdge, removeEntity } from './world';
 
@@ -80,7 +81,7 @@ export function createEurope(o: WorldOptions): World {
 export function peoplesOf(w: World, difficulty: Difficulty): void {
   PEOPLES.forEach((d, i) => { const p = w.players[i + 1]!; p.side = d.side; if (p.ai) { p.ai.difficulty = clamp(difficulty + d.skill, 0, 2) as Difficulty; p.ai.recall = null; p.ai.nextWave = Math.max(p.ai.nextWave, AI_LEVELS[p.ai.difficulty].firstWave + (i % 3) * AI_LEVELS[p.ai.difficulty].waveGap); } });
   const side = w.players.length, level = AI_LEVELS[difficulty]; w.players.push(newPlayer('gallic', w.size, false)); w.paved.push(0);
-  w.europe = { peoples: PEOPLES.map(p => p.id), rivals: [], warband: { side, gap: level.waveGap * WARBAND.gap, next: Math.max(level.firstWave * WARBAND.first, w.tick + level.waveGap), band: null } }; chooseRivals(w);
+  w.europe = { peoples: PEOPLES.map(p => p.id), rivals: [], warband: { side, gap: level.waveGap * WARBAND.gap, next: Math.max(level.firstWave * WARBAND.first, w.tick + level.waveGap), band: null } }; chartTowns(w); chooseRivals(w);
 }
 /** Opens every clearing that trees shut off from the rest of the land, so that nobody sets out for gold they can never reach. */
 export function clearings(w: World, start: number): void {

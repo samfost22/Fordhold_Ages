@@ -15,7 +15,7 @@ const forum = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b =
 describe('Gauls from beyond the Alps', { timeout: 60000 }, () => {
   const called = (seed: number): Sim => { const s = europe(seed); s.world.europe!.warband.next = 0; for (let i = 0; i < 40 && !s.world.europe!.warband.band; i++) s.tick(); return s; };
   it('come in numbers that follow the wealth of Rome', () => {
-    const w = europe(1).world, poor = bandSize(w); w.players[0]!.stock.gold += WARBAND.perGoods * 5; expect(bandSize(w)).toBe(poor + 5); for (let i = 0; i < WARBAND.perPeople * 4; i++) addUnit(w, 'villager', 0, 300 * ONE, 300 * ONE); expect(bandSize(w)).toBe(poor + 9); w.players[0]!.stock.food = 1e7; expect(bandSize(w)).toBe(WARBAND.most);
+    const w = europe(1).world, poor = bandSize(w); forum(w, 0).town!.store.gold += WARBAND.perGoods * 5; expect(bandSize(w)).toBe(poor + 5); for (let i = 0; i < WARBAND.perPeople * 4; i++) addUnit(w, 'villager', 0, 300 * ONE, 300 * ONE); expect(bandSize(w)).toBe(poor + 9); forum(w, 0).town!.store.food = 1e7; expect(bandSize(w)).toBe(WARBAND.most);
   });
   it('are announced 90 seconds ahead, wait until then, and march on Rome', () => {
     const s = europe(1), w = s.world, b = w.europe!.warband; b.next = 0; let told = 0; for (let i = 0; i < 40 && !told; i++) { s.tick(); for (const e of w.events) if (e.type === 'gathering') { expect(e.on).toBe(0); told = e.ticks; } } expect(told).toBe(90 * 20); const us = [...units(w, b.side)], [x, y] = [b.band!.x, b.band!.y]; expect(us.length).toBe(bandSize(w)); expect(b.band!.size).toBe(us.length);

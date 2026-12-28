@@ -1,10 +1,11 @@
 import { MEAL_TICKS, SUPPLY } from '../data';
 import { ONE, type Unit, type World } from '../types';
-import { buildings, inCover, inMap, isBlocked } from '../world';
+import { bears, buildings, inCover, inMap, isBlocked, tileOf } from '../world';
+import { larder } from '../towns';
 
 const tile = (w: World, u: Unit): number => Math.floor(u.y / ONE) * w.size + Math.floor(u.x / ONE);
-/** Fed for free: villagers anywhere, soldiers on supplied land, and hill people among trees. */
-export const inSupply = (w: World, u: Unit): boolean => u.type === 'villager' || w.players[u.owner].supply[tile(w, u)] === 1 || inCover(w, u);
+/** Fed for free: villagers and carts anywhere, soldiers on supplied land, and hill people among trees. */
+export const inSupply = (w: World, u: Unit): boolean => !bears(u) || w.players[u.owner].supply[tile(w, u)] === 1 || inCover(w, u);
 
 /** Tiles already looked at, all 0 between uses. */
 let reached = new Uint8Array(0);
@@ -34,9 +35,9 @@ export function updateSupply(w: World): void {
 }
 /** Soldiers outside supply eat from the stores. When those are empty they go hungry, but they never die of it. */
 export function feed(w: World, u: Unit): void {
-  if (u.type === 'villager') return;
-  const p = w.players[u.owner], meal = (w.tick + u.id * 7) % MEAL_TICKS === 0;
+  if (!bears(u)) return;
+  const meal = (w.tick + u.id * 7) % MEAL_TICKS === 0;
   if (!meal && !(u.hungry && w.tick % 20 === 0)) return;
   if (inSupply(w, u)) u.hungry = false;
-  else if (p.stock.food > 0) { p.stock.food--; u.hungry = false; } else u.hungry = true;
+  else { const store = larder(w, u.owner, tileOf(u.x), tileOf(u.y)); if (store.food > 0) { store.food--; u.hungry = false; } else u.hungry = true; }
 }

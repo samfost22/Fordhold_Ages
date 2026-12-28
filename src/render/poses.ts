@@ -6,7 +6,7 @@ import { TEAMS } from './sprites';
 /** Steps in one stride and in one blow. More look the same at the size people are drawn. */
 const STRIDE = 12, BLOW = 10;
 /** Room around the feet: to either side, above and below. */
-const roomFor = (t: UnitType): [side: number, up: number, down: number] => (t === 'pikeman' || t === 'elephant' || t === 'chariot' ? [74, 84, 18] : [50, 64, 14]);
+const roomFor = (t: UnitType): [side: number, up: number, down: number] => (t === 'pikeman' || t === 'elephant' || t === 'chariot' || t === 'cart' ? [74, 84, 18] : [50, 64, 14]);
 interface Pose { type: UnitType; owner: PlayerId; facing: number; /** Phase of the stride, or 0 when standing. */ walk: number; /** 0 to 1. */ swing: number; carry: ResourceKind | null; era: number; wall: boolean }
 
 /** Paints every pose once, at the exact size on screen, and then copies it. An army in step costs no more than one man. */

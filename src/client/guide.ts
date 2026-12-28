@@ -1,34 +1,40 @@
-import { TECHS } from '../sim/data';
+import { BUILDINGS, FOUNDING, TECHS } from '../sim/data';
 import type { Sim } from '../sim/sim';
-import { RESOURCES, type BuildingType, type PlayerId, type ResourceKind, type TechId, type World } from '../sim/types';
-import { buildings, centerX, centerY, units } from '../sim/world';
+import { RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type World } from '../sim/types';
+import { forums, wealth } from '../sim/towns';
+import { bears, buildings, centerX, centerY, units } from '../sim/world';
 
 type Text = string | ((w: World, me: PlayerId) => string);
 interface Step { title: string; text: Text; done(w: World, me: PlayerId): boolean }
 const working = (r: ResourceKind) => (w: World, me: PlayerId): boolean => [...units(w, me)].some(u => (u.order?.kind === 'gather' || u.order?.kind === 'return') && u.order.resource === r);
 /** Read from the table, so the guide never quotes an old price. */
-export const price = (t: TechId): string => RESOURCES.filter(r => TECHS[t].cost[r]).map(r => `${TECHS[t].cost[r]} ${r}`).join(' and ');
+const bill = (c: Cost): string => RESOURCES.filter(r => c[r]).map(r => `${c[r]} ${r}`).join(' and ');
+export const price = (t: TechId): string => bill(TECHS[t].cost);
 const has = (t: BuildingType, complete = true) => (w: World, me: PlayerId): boolean => [...buildings(w, me)].some(b => b.type === t && (b.complete || !complete));
 /** Where the enemy Forum lies on the minimap, which shows the map turned by 45 degrees. */
 function enemySide(w: World, me: PlayerId): string {
   const at = (p: PlayerId) => [...buildings(w, p)].find(b => b.type === 'townCenter'), a = at(me), b = at(me === 0 ? 1 : 0); if (!a || !b) return 'far side';
   const dx = centerX(b) - centerX(a), dy = centerY(b) - centerY(a), x = dx - dy, y = dx + dy; return Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'bottom' : 'top';
 }
+/** Steps for the living Europe alone count as done everywhere else. */
+const europe = (done: Step['done']): Step['done'] => (w, me) => !w.europe || done(w, me);
 const STEPS: readonly Step[] = [
   { title: 'Gather food', text: 'Drag a box around 2 villagers, then right-click a berry bush. They carry it home on their own.', done: working('food') },
   { title: 'Gather wood', text: 'Select the other 2 villagers and right-click a tree. Wood pays for every building.', done: working('wood') },
   { title: 'Train villagers', text: 'Click the Forum and press Q, or press Y and switch on Villager to keep training on its own. New villagers find work by themselves.', done: (w, me) => [...units(w, me)].length >= 6 },
   { title: 'Plant a field', text: 'Select a villager, press E, then click open ground beside the Forum. It costs 60 wood, feeds 2 villagers and never runs out.', done: has('farm', false) },
   { title: 'Build a Domus', text: 'Select a villager and press Q. Each Domus makes room for 6 more people, later for 10 and 15. Nothing else limits how many you can have.', done: has('house') },
-  { title: 'Mine stone', text: 'Right-click the pale grey rocks near your base. A Castra needs 60 stone.', done: (w, me) => w.players[me].stock.stone >= 60 || has('barracks', false)(w, me) },
+  { title: 'Mine stone', text: 'Right-click the pale grey rocks near your base. A Castra needs 60 stone.', done: (w, me) => wealth(w, me).stone >= 60 || has('barracks', false)(w, me) },
   { title: 'Build a Castra', text: 'Select a villager and press X. It costs 140 wood and 60 stone.', done: has('barracks') },
   { title: 'Fence your base', text: 'Select a villager, press C and drag a line across the open side. Then press V and click a piece to make a gate. 2 wood per piece.', done: has('wall') },
   { title: 'Mine gold', text: 'Right-click the rocks with yellow veins. Slingers and riders cost gold.', done: working('gold') },
-  { title: 'Raise an army', text: 'Click the Castra. Press Y and switch on the soldiers you want. Every Castra follows. Have 5 before the first raid.', done: (w, me) => [...units(w, me)].filter(u => u.type !== 'villager').length >= 5 },
+  { title: 'Raise an army', text: 'Click the Castra. Press Y and switch on the soldiers you want. Every Castra follows. Have 5 before the first raid.', done: (w, me) => [...units(w, me)].filter(bears).length >= 5 },
   { title: 'Enter the Kingdom era', text: `Click the Forum and choose Kingdom, ${price('era2')}. Your whole town upgrades, and Light Riders and Watchtowers unlock.`, done: (w, me) => w.players[me].level >= 2 },
   { title: 'Fortify', text: 'Select a villager. B places a Watchtower. The Forum can turn every fence to stone.', done: has('tower') },
   { title: 'Lay a road', text: 'Select a villager, press Z and drag from your Forum toward the enemy. Everyone walks 40% faster on it. Needs the Kingdom era, 1 wood and 1 stone per piece.', done: (w, me) => w.roads.includes(me + 1) },
-  { title: 'Feed your army', text: 'Far from home, each soldier eats 1 food every 15 seconds. Near a road that starts at your Forum, or near a Granary or Castra, they eat nothing. Click a soldier to see the land you can feed.', done: (w, me) => [...units(w, me)].filter(u => u.type !== 'villager').length >= 8 && w.roads.filter(r => r === me + 1).length >= 8 },
+  { title: 'Feed your army', text: 'Far from home, each soldier eats 1 food every 15 seconds. Near a road that starts at your Forum, or near a Granary or Castra, they eat nothing. Click a soldier to see the land you can feed.', done: (w, me) => [...units(w, me)].filter(bears).length >= 8 && w.roads.filter(r => r === me + 1).length >= 8 },
+  { title: 'Found a second town', text: `Select a villager, press F and click good land at least ${FOUNDING.apart} tiles from any other Forum. The closest town pays, ${bill(BUILDINGS.townCenter.cost)}. A new town has a store of its own, and that starts empty. You can also take the Forum of another people: beat it down and it is yours.`, done: europe((w, me) => [...forums(w, me)].length >= 2) },
+  { title: 'Send goods', text: 'Click a Forum and press N to load carts for another town. They are faster on roads. Whoever strikes a cart down drives off with the load, so guard the way.', done: europe((w, me) => [...units(w, me)].some(u => u.type === 'cart')) },
   { title: 'Upgrade your sites', text: 'Click a Granary, Lumber Camp, Mining Camp or Castra to research its upgrades.', done: (w, me) => w.players[me].techs.length >= 4 },
   { title: 'Enter the Early Republic', text: `Costs ${price('era3')}. It unlocks the three battle lines, Rams and the best gear.`, done: (w, me) => w.players[me].level >= w.maxEra },
   { title: 'Raise the shield wall', text: 'Select Hastati, Principes or Triarii and press X. Missiles from the front do 30% of their damage, but from behind 150%, and they walk at half speed. Press X again to lower shields.', done: (w, me) => [...units(w, me)].some(u => u.shield) },

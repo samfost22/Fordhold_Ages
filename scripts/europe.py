@@ -290,6 +290,10 @@ def write(ground):
         for name, (lon, lat) in TOWNS.items(): x, y = tile(lon, lat); f.write(f"  {name}: [{math.floor(x)}, {math.floor(y)}],\n")
         f.write('} as const;\n')
         f.write('/** Where Gauls from beyond the Alps gather: north of the Great St Bernard, the Spluegen and the Brenner. */\nexport const GATHERINGS = [' + ', '.join('[%d, %d]' % tuple(math.floor(v) for v in tile(*q)) for q in GATHERINGS) + '] as const;\n')
+        f.write('/** Names for towns and where they lay. The first eleven belong to the chief towns, in the order of TOWNS above in this file: Rome, then the peoples. */\nexport const PLACES: readonly (readonly [name: string, x: number, y: number])[] = [\n')
+        where = [(name, *(math.floor(v) for v in tile(*q))) for name, q in PLACES.items()]
+        for i in range(0, len(where), 8): f.write('  ' + ' '.join("['%s', %d, %d]," % p for p in where[i:i + 8]) + '\n')
+        f.write('];\n')
     print(len(text), 'characters')
 
 
@@ -301,6 +305,24 @@ TOWNS = {
 
 
 GATHERINGS = [(6.9, 47.6), (9.4, 47.9), (11.4, 48.3)]
+# What a town is called: the chief towns of the peoples in the order of TOWNS, then Roman towns and colonies. A new town takes the name of the closest one.
+PLACES = {
+    'Rome': (12.48, 41.89), 'Clusium': (11.95, 43.02), 'Circeii': (13.07, 41.24), 'Malventum': (14.78, 41.13), 'Tarentum': (17.24, 40.47), 'Mediolanum': (9.19, 45.46), 'Segontia': (-2.64, 41.07),
+    'Scodra': (19.51, 42.07), 'Pella': (22.52, 40.76), 'Mattium': (9.3, 51.13), 'Seuthopolis': (25.4, 42.62),
+    'Ostia': (12.29, 41.76), 'Antium': (12.63, 41.45), 'Veii': (12.4, 42.02), 'Cosa': (11.29, 42.41), 'Narnia': (12.52, 42.52), 'Spoletium': (12.74, 42.73), 'Perusia': (12.39, 43.11), 'Arretium': (11.88, 43.46),
+    'Florentia': (11.25, 43.77), 'Pisae': (10.4, 43.72), 'Luna': (10.02, 44.06), 'Genua': (8.93, 44.41), 'Ariminum': (12.57, 44.06), 'Ancona': (13.51, 43.62), 'Firmum': (13.72, 43.16), 'Hadria': (13.97, 42.58),
+    'Alba Fucens': (13.41, 42.08), 'Aesernia': (14.23, 41.6), 'Capua': (14.25, 41.08), 'Neapolis': (14.25, 40.85), 'Paestum': (15.0, 40.42), 'Luceria': (15.33, 41.5), 'Venusia': (15.82, 40.96), 'Barium': (16.87, 41.13),
+    'Brundisium': (17.94, 40.63), 'Croton': (17.12, 39.08), 'Rhegium': (15.65, 38.11), 'Bononia': (11.34, 44.49), 'Mutina': (10.93, 44.65), 'Parma': (10.33, 44.8), 'Placentia': (9.7, 45.05), 'Cremona': (10.02, 45.13),
+    'Verona': (10.99, 45.44), 'Patavium': (11.87, 45.4), 'Aquileia': (13.37, 45.77), 'Augusta Taurinorum': (7.68, 45.07),
+    'Massilia': (5.37, 43.3), 'Nemausus': (4.36, 43.84), 'Narbo': (3.0, 43.18), 'Tolosa': (1.44, 43.6), 'Burdigala': (-0.58, 44.84), 'Lugdunum': (4.83, 45.76), 'Vesontio': (6.02, 47.24), 'Augustodunum': (4.3, 46.95),
+    'Avaricum': (2.4, 47.08), 'Limonum': (0.34, 46.58), 'Cenabum': (1.9, 47.9), 'Lutetia': (2.35, 48.85), 'Durocortorum': (4.03, 49.26), 'Rotomagus': (1.1, 49.44), 'Condate': (-1.68, 48.11),
+    'Augusta Treverorum': (6.64, 49.76), 'Colonia Agrippina': (6.96, 50.94), 'Noviomagus': (5.86, 51.84), 'Mogontiacum': (8.27, 50.0), 'Argentorate': (7.75, 48.58), 'Vindonissa': (8.22, 47.48), 'Augusta Vindelicum': (10.9, 48.37),
+    'Tarraco': (1.25, 41.12), 'Caesaraugusta': (-0.88, 41.65), 'Valentia': (-0.38, 39.47), 'Carthago Nova': (-0.98, 37.6), 'Corduba': (-4.78, 37.88), 'Hispalis': (-5.99, 37.39), 'Toletum': (-4.02, 39.86),
+    'Emerita': (-6.34, 38.92), 'Numantia': (-2.44, 41.81), 'Olisipo': (-9.14, 38.71), 'Bracara': (-8.42, 41.55), 'Asturica': (-6.05, 42.46), 'Pompaelo': (-1.64, 42.82),
+    'Emona': (14.5, 46.05), 'Siscia': (16.37, 45.48), 'Salona': (16.48, 43.54), 'Carnuntum': (16.86, 48.11), 'Aquincum': (19.05, 47.56), 'Sirmium': (19.61, 44.97), 'Singidunum': (20.46, 44.82), 'Naissus': (21.9, 43.32),
+    'Dyrrachium': (19.45, 41.32), 'Thessalonica': (22.94, 40.64), 'Philippi': (24.29, 41.01), 'Serdica': (23.32, 42.7), 'Philippopolis': (24.75, 42.15), 'Byzantium': (28.98, 41.01), 'Athenae': (23.73, 37.98),
+    'Corinthus': (22.88, 37.91), 'Tomis': (28.65, 44.17), 'Sarmizegetusa': (22.79, 45.51), 'Napoca': (23.6, 46.77),
+}
 
 
 def show(ground, path):

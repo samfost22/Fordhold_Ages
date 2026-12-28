@@ -6,6 +6,7 @@ import { sortUnits } from './near';
 import { inLegs, rough } from './routes';
 import { worldFromBattle, type Battlefield } from './battlefield';
 import { createEurope } from './europe';
+import { readSnapshot } from './snapshot';
 import { createWorld } from './mapgen';
 import { broken, stepBlocks } from './systems/blocks';
 import { defeat, units } from './world';
@@ -25,12 +26,13 @@ export interface SimConfig { seed: number; /** One entry for each side: does the
   /** A famous battle instead of a town. */ battle?: Battlefield;
   /** The living world: Rome and the peoples of Europe. `ai` needs an entry for Rome and one for each of them. */ europe?: true }
 export interface LoggedCommand { tick: number; command: Command }
-export interface Replay { config: SimConfig; ticks: number; log: LoggedCommand[] }
+export interface Replay { config: SimConfig; /** Saved match the log begins with, or none for a log from the very start. */ from?: string; ticks: number; log: LoggedCommand[] }
 
 /** Headless engine. Same config + same commands on the same ticks = same hash, on any machine. */
 export class Sim {
   readonly world: World;
   readonly log: LoggedCommand[] = [];
+  private from: string | undefined;
   constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
     if (resume) { this.world = resume.world; this.log.push(...resume.log); if (inLegs(this.world)) rough(this.world); return; }
     const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA, ...(config.campaign && { campaign: config.campaign }) };
@@ -65,11 +67,13 @@ export class Sim {
     for (const u of [...units(w)]) if (w.entities.has(u.id)) stepUnit(w, u);
     projectiles(w); separate(w); if (w.tick % 20 === 0) w.winner = broken(w); w.tick++;
   }
+  /** Lets the log begin again at this save (a snapshot as text, taken just now), so that it does not grow for as long as a world lives. */
+  restart(save: string): void { this.from = save; this.log.length = 0; }
   hash(): number { return hashWorld(this.world); }
-  replay(): Replay { return { config: this.config, ticks: this.world.tick, log: this.log.map(l => ({ ...l })) }; }
+  replay(): Replay { return { config: this.config, ...(this.from !== undefined && { from: this.from }), ticks: this.world.tick, log: this.log.map(l => ({ ...l })) }; }
 
   static fromReplay(r: Replay): Sim {
-    const sim = new Sim(r.config); let i = 0;
+    const kept = r.from === undefined ? null : readSnapshot(JSON.parse(r.from)), sim = kept ? new Sim(kept.config, { world: kept.world, log: [] }) : new Sim(r.config); let i = 0;
     while (sim.world.tick < r.ticks) {
       const batch: Command[] = [];
       while (i < r.log.length && r.log[i]!.tick === sim.world.tick) batch.push(r.log[i++]!.command);

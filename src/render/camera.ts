@@ -3,6 +3,11 @@ export type Pt = [number, number];
 /** Tile coordinates (float) to flat isometric plane. */
 export const iso = (x: number, y: number, z = 0): Pt => [(x - y) * HX, (x + y) * HY - z];
 
+/** Calls `visit` for every tile of an N by N map that touches the window, back to front. */
+export function tilesIn(N: number, l: number, t: number, r: number, b: number, visit: (tile: number, x: number, y: number) => void): void {
+  const d0 = Math.floor(l / HX) - 1, d1 = Math.ceil(r / HX) + 1;
+  for (let s = Math.max(0, Math.floor(t / HY) - 2); s <= Math.min(2 * N - 2, Math.ceil(b / HY)); s++) for (let d = Math.max(d0, -s, s - 2 * N + 2) + ((Math.max(d0, -s, s - 2 * N + 2) + s) & 1); d <= Math.min(d1, s, 2 * N - 2 - s); d += 2) { const x = (s + d) / 2, y = (s - d) / 2; visit(y * N + x, x, y); }
+}
 export class Camera {
   x = 0; y = 0; zoom = 1.2; /** Tiles along the edge of the map in view. */ size = 64; width = 1; height = 1;
   lookAt(tx: number, ty: number): void { [this.x, this.y] = iso(tx, ty); this.clamp(); }

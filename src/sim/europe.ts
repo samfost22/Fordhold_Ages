@@ -15,6 +15,9 @@ export const PEOPLES: readonly People[] = [
 ];
 export const nameOfPeople = (id: string): string => PEOPLES.find(p => p.id === id)?.name ?? 'Strangers';
 
+/** What to call a side other than one's own. */
+export const sideName = (w: World, p: number): string => (w.europe ? (p ? nameOfPeople(w.europe.peoples[p - 1] ?? '') : 'Rome') : 'Enemy');
+
 type P = [number, number];
 /** The ground as the map script wrote it down: a letter, then how many more tiles of the same kind follow. */
 function readGround(terrain: Uint8Array): void {
@@ -28,18 +31,22 @@ export function createEurope(o: WorldOptions): World {
   for (let t = 0; t < N * N; t++) if (w.terrain[t] === Terrain.Rock) keep(t % N, Math.floor(t / N), 2); else if (w.terrain[t] === Terrain.Ford) keep(t % N, Math.floor(t / N), 3);
   const cluster = (t: NodeType, [x, y]: P, n: number): void => { for (const [a, b] of HEAP.slice(0, n)) if (open(x + a, y + b)) addNode(w, t, x + a, y + b); };
 
-  const towns = [TOWNS.rome, ...PEOPLES.map(p => TOWNS[p.id])].map(at => site(w, at[0] + randInt(w, 7) - 3, at[1] + randInt(w, 7) - 3));
+  const towns = [TOWNS.rome, ...PEOPLES.map(p => TOWNS[p.id])].map(at => site(w, kept, at[0] + randInt(w, 7) - 3, at[1] + randInt(w, 7) - 3));
   towns.forEach(([x, y], p) => {
     startInEra(w, p, o.startEra); addBuilding(w, 'townCenter', p, x, y, true);
     for (let i = 0; i < 4; i++) addUnit(w, 'villager', p, (x + i) * ONE + ONE / 2, (y + 4) * ONE + ONE / 2);
   });
-  // What every town needs lies within a short walk, measured on foot so that no river comes between.
-  for (const [x, y] of towns) {
-    const walk = onFoot(w, (y + 4) * N + x + 1, 17), pick = (lo: number, hi: number): P | null => {
-      const all: P[] = []; for (const [t, d] of walk) { const q: P = [t % N, Math.floor(t / N)]; if (d >= lo && d <= hi && !kept[t] && HEAP.slice(0, 4).every(([a, b]) => open(q[0] + a, q[1] + b)) && apart(q, [x + 2, y + 2]) >= 30) all.push(q); }
+  /** Picks spots by their distance on foot from the gate of the town at (x, y), as things stand now. */
+  const around = ([x, y]: P): ((lo: number, hi: number, room?: number) => P | null) => {
+    const walk = onFoot(w, (y + 4) * N + x + 1, 17); return (lo, hi, room = 4) => {
+      const all: P[] = []; for (const [t, d] of walk) { const q: P = [t % N, Math.floor(t / N)]; if (d >= lo && d <= hi && !kept[t] && HEAP.slice(0, room).every(([a, b]) => open(q[0] + a, q[1] + b)) && apart(q, [x + 2, y + 2]) >= 30) all.push(q); }
       return all.length ? all[randInt(w, all.length)]! : null;
     };
-    for (const [t, n, lo, hi] of [['berries', 6, 6, 9], ['goldVein', 5, 7, 11], ['stoneOutcrop', 4, 8, 13], ['goldVein', 5, 12, 17], ['berries', 5, 11, 17], ['stoneOutcrop', 5, 12, 17]] as const) { const q = pick(lo, hi); if (q) cluster(t, q, n); }
+  };
+  // What every town needs lies within a short walk, measured on foot so that no river comes between.
+  for (const [x, y] of towns) {
+    const pick = around([x, y]);
+    for (const [t, n, lo, hi] of [['berries', 6, 6, 9], ['goldVein', 5, 7, 11], ['stoneOutcrop', 4, 8, 13], ['goldVein', 5, 12, 17], ['berries', 5, 11, 17], ['stoneOutcrop', 5, 12, 17]] as const) { const q = pick(lo, hi) ?? pick(5, 17); if (q) cluster(t, q, n); }
     for (let i = 0; i < 3; i++) { const q = pick(7, 13); if (q) for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) if (j * j + k * k < 11 && open(q[0] + k, q[1] + j) && apart([q[0] + k, q[1] + j], [x + 2, y + 2]) >= 30 && nextRandom(w) % 100 < 82) addNode(w, 'tree', q[0] + k, q[1] + j); }
   }
   const wide = valueNoise(w.rng), fine = valueNoise(w.rng + 1);
@@ -56,10 +63,17 @@ export function createEurope(o: WorldOptions): World {
     if ((x + y) / (2 * N) > 0.74 || HEAP.some(([a, b]) => !grass(x + a, y + b) || kept[(y + b) * N + x + a]) || towns.some(t => apart([x, y], [t[0] + 2, t[1] + 2]) < 260)) continue;
     for (let j = -1; j <= 3; j++) for (let i = -1; i <= 3; i++) fell(w, x + i, y + j); cluster(kind, [x, y], n);
   }
-  trails(w, towns); clearings(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1); return w;
+  trails(w, towns); clearings(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1);
+  // Where trees made the way to something too long after all, there is more of it on the near side.
+  // What is added can stand in the way of something else, hence the second look.
+  for (const at of [...towns, ...towns]) {
+    const seen = new Set<NodeType>(); for (const t of onFoot(w, (at[1] + 4) * N + at[0] + 1, 20).keys()) for (const to of [t + 1, t - 1, t + N, t - N]) { const e = w.entities.get(w.occupancy[to]!); if (e?.kind === 'node') seen.add(e.type); }
+    for (const t of kinds) if (!seen.has(t)) { const near = around(at), q = near(5, 17) ?? near(4, 20, 1); if (q) cluster(t, q, 5); }
+  }
+  return w;
 }
 /** Opens every clearing that trees shut off from the rest of the land, so that nobody sets out for gold they can never reach. */
-function clearings(w: World, start: number): void {
+export function clearings(w: World, start: number): void {
   const N = w.size, from = new Int32Array(N * N).fill(-1), ground = (t: number): boolean => !closed(w, t) && !isEdge(w, t); let now = [start]; from[start] = start;
   // First everything open, then through one more tree at a time.
   while (now.length) {
@@ -75,14 +89,14 @@ const HEAP: readonly P[] = [[0, 0], [1, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 
 const apart = (a: P, b: P): number => (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]);
 function fell(w: World, x: number, y: number): void { const e = w.entities.get(w.occupancy[y * w.size + x] ?? 0); if (e?.kind === 'node' && e.type === 'tree') removeEntity(w, e); }
 
-/** Where a Forum fits closest to (x, y), with as much open land around it as can be had. */
-function site(w: World, x: number, y: number): P {
+/** Where a Forum fits closest to (x, y), with as much land for woods and mines around it as can be had. */
+function site(w: World, kept: Uint8Array, x: number, y: number): P {
   const N = w.size, grass = (a: number, b: number): boolean => a > 1 && b > 1 && a < N - 2 && b < N - 2 && w.terrain[b * N + a] === Terrain.Grass; let best: P = [x, y], most = -Infinity;
   for (let j = -9; j <= 9; j++) for (let i = -9; i <= 9; i++) {
     const a = x + i, b = y + j; let fits = true, land = 0;
     for (let k = -2; k < 6 && fits; k++) for (let l = -2; l < 6; l++) if (!grass(a + l, b + k)) { fits = false; break; }
     if (!fits) continue;
-    for (let k = -9; k <= 12; k += 3) for (let l = -9; l <= 12; l += 3) if (grass(a + l, b + k)) land++;
+    for (let k = -9; k <= 12; k += 3) for (let l = -9; l <= 12; l += 3) if (grass(a + l, b + k) && !kept[(b + k) * N + a + l]) land++;
     const score = land * 6 - 2 * (i * i + j * j); if (score > most) { most = score; best = [a, b]; }
   }
   return best;
@@ -92,7 +106,7 @@ function onFoot(w: World, start: number, far: number): Map<number, number> {
   const N = w.size, d = new Map([[start, 0]]); for (const [t, k] of d) if (k < far) for (const to of [t + 1, t - 1, t + N, t - N]) if (!d.has(to) && !isBlocked(w, to)) d.set(to, k + 1); return d;
 }
 /** Cuts a way through the woods wherever they would close the land between one town and the next. */
-function trails(w: World, towns: readonly P[]): void {
+export function trails(w: World, towns: readonly P[]): void {
   const N = w.size, gate = ([x, y]: P): number => (y + 4) * N + x + 1, grid: PathGrid = { size: N, blocked: t => closed(w, t) || isEdge(w, t), least: 1000, cost: t => (w.occupancy[t] ? 5000 : 1000) }, joined: P[] = [towns[0]!], left = towns.slice(1);
   while (left.length) {
     let a = joined[0]!, k = 0, bd = Infinity; for (const q of joined) left.forEach((t, i) => { const d = apart(q, t); if (d < bd) { bd = d; a = q; k = i; } });

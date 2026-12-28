@@ -32,7 +32,7 @@ const STEPS: readonly Step[] = [
   { title: 'Upgrade your sites', text: 'Click a Granary, Lumber Camp, Mining Camp or Castra to research its upgrades.', done: (w, me) => w.players[me].techs.length >= 4 },
   { title: 'Enter the Early Republic', text: `Costs ${price('era3')}. It unlocks the three battle lines, Rams and the best gear.`, done: (w, me) => w.players[me].level >= w.maxEra },
   { title: 'Raise the shield wall', text: 'Select Hastati, Principes or Triarii and press X. Missiles from the front do 30% of their damage, but from behind 150%, and they walk at half speed. Press X again to lower shields.', done: (w, me) => [...units(w, me)].some(u => u.shield) },
-  { title: 'Raze the enemy Forum', text: (w, me) => `It stands toward the ${enemySide(w, me)} of the minimap. Press F, then click there to march and fight on the way. Bring Rams for walls and towers, and keep out of the trees, where hill fighters hit harder.`, done: () => false },
+  { title: 'Raze the enemy Forum', text: (w, me) => w.europe ? 'The Latins live to the southeast, the Etruscans to the north across the Tiber. Press F, then click the map to march and fight on the way. Behind them wait the other peoples of Europe.' : `It stands toward the ${enemySide(w, me)} of the minimap. Press F, then click there to march and fight on the way. Bring Rams for walls and towers, and keep out of the trees, where hill fighters hit harder.`, done: () => false },
 ];
 /** Walks a new player through the opening. Steps only move forward within one match. */
 export class Guide {

@@ -19,6 +19,7 @@ import { PEOPLES, sideName } from './sim/europe';
 import { scenarioProblems, type Scenario } from './sim/scenario';
 import { Sim, type Replay, type SimConfig } from './sim/sim';
 import { readSnapshot, takeSnapshot } from './sim/snapshot';
+import { forums, placeName } from './sim/towns';
 import { eraOf } from './sim/upgrades';
 import { ONE, type Difficulty, type Era, type SimEvent } from './sim/types';
 import { buildings, units } from './sim/world';
@@ -37,7 +38,7 @@ function boot(saved: Saved): void {
   let from: Origin = saved.from ?? 'menu', ended = false, check = 'press V', fps = 60, uiClock = 1, lastWarn = -1e9;
   const held = readSnapshot(saved.match);
   const loop = new Loop(held ? new Sim(held.config, held) : new Sim({ seed: newSeed(), ai: [false, true] }), events => { const now = performance.now(); view.consume(events, now); hear(events, client.me); for (const e of events) announce(e, now); });
-  const client = createClient(loop.queue), cam = new Camera(), view = new Renderer(el<HTMLCanvasElement>('view'), loop, client, cam), map = new Minimap(el<HTMLCanvasElement>('mini'), loop, view, cam), hud = new Hud(loop, client);
+  const client = createClient(loop.queue), cam = new Camera(), view = new Renderer(el<HTMLCanvasElement>('view'), loop, client, cam), map = new Minimap(el<HTMLCanvasElement>('mini'), loop, view, cam), hud = new Hud(loop, client, () => { const [x, y] = cam.toTile(innerWidth / 2, innerHeight / 2); return [Math.floor(x), Math.floor(y)]; }, () => input.nextTown());
   const editor = new Editor(loop, view, cam, client, { test: s => start({ seed: newSeed(), ai: [false, true], scenario: s }, 'edit'), leave: () => menu() });
   const campaign = new CampaignScreen({ start: c => { unlock(); start(c, 'campaign'); }, resume: () => { const m = loadMatch('campaign'); if (m) { unlock(); enter(new Sim(m.config, m), 'campaign'); } }, menu: () => menu(), seed: newSeed });
 
@@ -49,13 +50,17 @@ function boot(saved: Saved): void {
     if (e.type === 'raid' && e.on === client.me) say(client, loop.sim.world.europe ? `The ${sideName(loop.sim.world, e.owner)} are marching against you` : 'An enemy raid is on its way');
     if (e.type === 'gathering' && e.on === client.me) say(client, 'Gauls are gathering beyond the Alps. Strengthen the north');
     if (e.type === 'fallen' && loop.sim.world.europe && e.owner !== client.me) say(client, `The ${sideName(loop.sim.world, e.owner)} have fallen`);
+    if (e.type === 'built' && e.owner === client.me && e.building === 'townCenter' && loop.sim.world.europe) { const f = [...forums(loop.sim.world, client.me)].at(-1); if (f?.town) say(client, `${placeName(f.town.place)} is founded. Its store is empty: send goods or villagers`); }
+    if (e.type === 'taken') { const town = placeName(e.place), mine = e.owner === client.me; if (e.by === client.me) say(client, `${town} is yours, with its stores${e.people ? ` and ${e.people} people` : ''}`); else if (mine) say(client, `${town} is lost. The ${sideName(loop.sim.world, e.by)} carry off its stores`); }
+    if (e.type === 'robbed') { if (e.owner === client.me) say(client, `The ${sideName(loop.sim.world, e.by)} have robbed a cart with ${e.goods} goods`); else if (e.by === client.me) say(client, `You have taken a cart with ${e.goods} goods`); }
+    if (e.type === 'delivered' && e.owner === client.me) say(client, `${e.goods} goods have reached ${placeName(e.place)}`);
     if (e.type === 'rejected' && e.owner === client.me) say(client, e.reason);
     if (e.type === 'hit' && e.owner === client.me && !loop.sim.world.battle && now - lastWarn > 14000) { lastWarn = now; say(client, 'You are under attack'); }
   }
   const home = (): void => { const own = loop.sim.world.battle ? [...units(loop.sim.world, client.me)] : []; if (own.length) { cam.zoom = Math.max(0.5, Math.min(1, innerWidth / 2300)); return cam.lookAt(own.reduce((n, u) => n + u.x, 0) / own.length / ONE, own.reduce((n, u) => n + u.y, 0) / own.length / ONE); } const tc = [...buildings(loop.sim.world, client.me)].find(b => b.type === 'townCenter'); if (tc) cam.lookAt(tc.tx + 2.5, tc.ty + 4); };
   const mode = (m: 'menu' | 'play' | 'edit'): void => {
     client.mode = m; client.selection = []; client.placing = null; client.wallFrom = null; client.attackMove = false; client.stamp = null; client.blocks = []; client.aim = null; client.message = ''; el('toast').textContent = '';
-    for (const id of ['top', 'dock']) el(id).hidden = m !== 'play'; for (const id of ['guide', 'dbg', 'truce', 'auto']) if (m !== 'play') el(id).hidden = true; el('edit').hidden = m !== 'edit'; if (m !== 'play') client.debug = false; client.paused = m !== 'play'; resize();
+    for (const id of ['top', 'dock']) el(id).hidden = m !== 'play'; for (const id of ['guide', 'dbg', 'truce', 'auto', 'send']) if (m !== 'play') el(id).hidden = true; el('edit').hidden = m !== 'edit'; if (m !== 'play') client.debug = false; client.paused = m !== 'play'; resize();
   };
   /** The living world goes to the large store. Its log starts again at each save. */
   let kept: Kept[] = [], saving = false;
@@ -123,7 +128,7 @@ function boot(saved: Saved): void {
       uiClock = 0; if (client.mode === 'edit') el('toast').textContent = now < client.messageUntil ? client.message : '';
       if (client.mode === 'play') { hud.update(); map.draw(); const d = el('dbg'); d.hidden = !client.debug; el('debug').classList.toggle('hot', client.debug); if (client.debug) d.textContent = debugText(loop, fps, check) + '\n\nN step   V verify replay   F3 close'; }
     }
-    if (client.mode === 'play' && !ended && loop.sim.world.europe && loop.sim.world.players[client.me]!.out) { ended = true; client.paused = true; const s = loop.sim.world.players[client.me]!.stats; show('Rome has fallen', `Your Forum is lost, after ${Math.floor(loop.sim.world.tick / 1200)} minutes. You trained ${s.trained}, lost ${s.lost} and defeated ${s.killed}. From the menu you can go back to your last save.`, false); }
+    if (client.mode === 'play' && !ended && loop.sim.world.europe && loop.sim.world.players[client.me]!.out) { ended = true; client.paused = true; const s = loop.sim.world.players[client.me]!.stats; show('Rome has fallen', `Your last Forum is lost, after ${Math.floor(loop.sim.world.tick / 1200)} minutes. You trained ${s.trained}, lost ${s.lost} and defeated ${s.killed}. From the menu you can go back to your last save.`, false); }
     const winner = loop.sim.world.winner;
     if (client.mode === 'play' && winner !== null && !ended) { ended = true; client.paused = true; const s = loop.sim.world.players[client.me].stats, id = loop.sim.config.campaign?.province, at = provinceOf(id), won = winner === client.me, loser = client.me === winner ? (client.me === 0 ? 1 : 0) : client.me, stood = [...buildings(loop.sim.world, loser)].some(b => b.type === 'townCenter' && b.complete), sum = `${stood ? (won ? 'The enemy has nobody left and cannot train anyone. ' : 'Nobody is left, and you cannot pay for anyone new. ') : ''}You trained ${s.trained}, lost ${s.lost} and defeated ${s.killed}.`; if (from !== 'edit' && from !== 'world') clearMatch(from); const fought = outcome(loop.sim.world, client.me); if (fought) { result(fought.rows); return show(fought.title, fought.lead, false); }
       show(won ? (at ? `${at.name} is yours` : 'Victory') : 'Defeat', won || !at ? sum : `${sum} Nothing is lost: your veterans and research are as they were.${loop.sim.config.scenario?.difficulty ? ' To make it easier, go back to the map and set the enemy to Gentle.' : ''}`, false); if (won && id && from === 'campaign') { el('mid').hidden = true; campaign.spoils(loop.sim.world, id); }

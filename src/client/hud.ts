@@ -1,20 +1,18 @@
-import { BUILDINGS, ERAS, FARM, MEAL_TICKS, NODES, TECHS, TOWNSPEOPLE, UNITS } from '../sim/data';
-import { RESOURCES, TICK_RATE, type BuildingType, type Cost, type ResourceKind, type UnitType } from '../sim/types';
-import { buildCost, buildingDamage, canTrain, buildTicks, isTech, knows, maxHp, maxUnitHp, queueCost, queueTicks, techsAt, tierOf, unitArmor, unitDamage } from '../sim/upgrades';
+import { BUILDINGS, ERAS, FARM, FOUNDING, MEAL_TICKS, NODES, TECHS, TOWNSPEOPLE, UNITS } from '../sim/data';
+import { RESOURCES, TICK_RATE, type Building, type BuildingType, type Cost, type ResourceKind, type Stock, type UnitType } from '../sim/types';
+import { buildCost, buildingDamage, canTrain, buildTicks, isTech, knows, levelOf, maxHp, maxUnitHp, queueCost, queueTicks, techsAt, tierOf, unitArmor, unitDamage } from '../sim/upgrades';
 import { sideName } from '../sim/europe';
 import { inSupply } from '../sim/systems/supply';
-import { buildings, canAfford, inCover, inTruce, missing, population, units } from '../sim/world';
+import { canAfford, forums, missing, placeName, storeAt, townAt } from '../sim/towns';
+import { bears, buildings, inCover, inTruce, population, tileOf, units } from '../sim/world';
 import { icon } from '../render/icons';
 import type { Loop } from './loop';
 import { BattleHud } from './battleHud';
+import { GLYPH } from './glyphs';
 import { Guide } from './guide';
+import { SendPanel } from './sendPanel';
 import { isRun, myUnits, say, selected, type ClientState } from './state';
 
-export const GLYPH: Record<ResourceKind, string> = {
-  food: '<svg viewBox="0 0 20 20"><path d="M10 6q3-5 7-4-1 4-7 4" fill="#69ae5c"/><circle cx="7" cy="12" r="5" fill="#ef5a80"/><circle cx="14" cy="13" r="4.4" fill="#c42f55"/></svg>',
-  wood: '<svg viewBox="0 0 20 20"><path d="M2 9l12-5 4 4-12 8z" fill="#a87a4c"/><circle cx="5" cy="12" r="4.4" fill="#ecd0a2"/><circle cx="5" cy="12" r="1.8" fill="#b98f5c"/></svg>',
-  gold: '<svg viewBox="0 0 20 20"><path d="M3 14l3-6h8l3 6z" fill="#f0b92e"/><path d="M6 8h8l-2-3H8z" fill="#ffe39a"/></svg>',
-  stone: '<svg viewBox="0 0 20 20"><path d="M2 15l3-9 6-3 6 5 1 8-8 2z" fill="#a9adb8"/><path d="M5 6l6-3 1 7-5 2z" fill="#d5d8df"/></svg>' };
 const PEOPLE = '<svg viewBox="0 0 20 20"><circle cx="10" cy="6" r="4" fill="#eab98f"/><path d="M3 19q0-9 7-9t7 9z" fill="#d8474f"/></svg>';
 const BUILD: readonly BuildingType[] = ['house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower', 'townCenter', 'road'], KEYS = ['Q', 'E', 'R', 'T', 'G', 'X', 'C', 'V', 'B', 'F', 'Z'];
 interface Action { key: string; name: string; hint: string; cost: Cost | null; level: number; icon: HTMLCanvasElement | null; active: () => boolean; run: () => void; unit?: UnitType }
@@ -29,17 +27,23 @@ const stepOf = (n: number): number => (n >= 200 ? 25 : n >= 50 ? 10 : 5);
 
 /** DOM overlay. Rebuilds buttons only when the selection's shape changes, so clicks never land on a vanished node. */
 export class Hud {
-  private signature = ''; private actions: Action[] = []; private readonly guide = new Guide(); readonly battle: BattleHud;
-  constructor(private readonly loop: Loop, private readonly c: ClientState) {
-    this.battle = new BattleHud(loop, c);
-    el('stock').innerHTML = RESOURCES.map(r => `<span class="rs" title="${r}">${GLYPH[r]}<b id="s-${r}"></b>${r === 'food' ? '<small id="s-eat" title="Eaten by soldiers out of supply"></small>' : ''}</span>`).join('') + `<span class="rs" title="Population">${PEOPLE}<b id="s-pop"></b></span>`;
+  private signature = ''; private actions: Action[] = []; private readonly guide = new Guide(); readonly battle: BattleHud; readonly carts: SendPanel;
+  /** `middle` is the tile in the middle of the screen. */
+  constructor(private readonly loop: Loop, private readonly c: ClientState, private readonly middle: () => [number, number], nextTown: () => void) {
+    this.battle = new BattleHud(loop, c); this.carts = new SendPanel(loop, c);
+    el('stock').innerHTML = `<button id="s-town" title="This town pays. Click for the next one (H)" hidden></button>` + RESOURCES.map(r => `<span class="rs" title="${r}">${GLYPH[r]}<b id="s-${r}"></b>${r === 'food' ? '<small id="s-eat" title="Eaten by soldiers out of supply"></small>' : ''}</span>`).join('') + `<span class="rs" title="Population">${PEOPLE}<b id="s-pop"></b></span>`;
+    el('s-town').addEventListener('click', nextTown);
     el('card').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest('button'), a = b && this.actions[Number(b.dataset['i'])]; e.preventDefault(); if (a?.unit) this.toggleAuto(a.unit); });
     el('auto').addEventListener('click', e => this.autoClick(e)); el('autobtn').addEventListener('click', () => this.openAuto());
     el('card').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b?.dataset['i']) { this.actions[Number(b.dataset['i'])]?.run(); b.blur(); } });
   }
-  reset(): void { this.battle.reset(); this.signature = ''; this.autoSig = ''; el('auto').hidden = true; }
+  reset(): void { this.battle.reset(); this.signature = ''; this.autoSig = ''; el('auto').hidden = true; this.carts.close(); }
+  /** Where something would be paid for right now: at what is selected, or in the middle of the screen. */
+  private spot(): [number, number] { const { c } = this, f = selected(c, this.loop.sim.world)[0]; return f && f.kind !== 'node' && f.owner === c.me ? (f.kind === 'unit' ? [tileOf(f.x), tileOf(f.y)] : [f.tx + (f.size >> 1), f.ty + (f.size >> 1)]) : this.middle(); }
+  private town(): Building | null { const w = this.loop.sim.world; return w.europe ? townAt(w, this.c.me, ...this.spot()) : null; }
+  private store(): Stock { return storeAt(this.loop.sim.world, this.c.me, ...this.spot()); }
   private autoSig = '';
-  openAuto(): void { el('auto').hidden = !el('auto').hidden; this.autoSig = ''; this.drawAuto(); }
+  openAuto(): void { this.carts.close(); el('auto').hidden = !el('auto').hidden; this.autoSig = ''; this.drawAuto(); }
   private toggleAuto(unit: UnitType): void { this.c.send({ type: 'auto', unit, on: !this.loop.sim.world.players[this.c.me].auto.units.includes(unit) }); }
   private autoClick(e: Event): void {
     const b = (e.target as HTMLElement).closest('button'); if (!b) return; const a = this.loop.sim.world.players[this.c.me].auto, k = b.dataset['k'];
@@ -58,10 +62,11 @@ export class Hud {
   hotkey(letter: string): boolean { if (this.loop.sim.world.battle) return this.battle.hotkey(letter); const a = this.actions.find(a => a.key === letter); a?.run(); return !!a; }
   update(): void {
     const battle = this.loop.sim.world.battle !== null; el('armies').hidden = !battle; el('stock').hidden = battle; for (const id of ['idle', 'autobtn']) el(id).hidden = battle;
-    if (battle) { for (const id of ['truce', 'guide', 'auto']) el(id).hidden = true; return this.battle.update(); }
+    if (battle) { for (const id of ['truce', 'guide', 'auto', 'send']) el(id).hidden = true; return this.battle.update(); }
     const { c } = this, w = this.loop.sim.world, p = w.players[c.me], pop = population(w, c.me);
-    for (const r of RESOURCES) el(`s-${r}`).textContent = String(p.stock[r]);
-    const away = [...units(w, c.me)].filter(u => !inSupply(w, u)).length, starving = away > 0 && p.stock.food === 0; el('s-eat').textContent = away ? `−${Math.round((away * 60 * TICK_RATE) / MEAL_TICKS)}/min` : ''; el('s-food').classList.toggle('low', starving);
+    const town = this.town(), stock = this.store(), tb = el('s-town'), many = w.europe ? [...forums(w, c.me)] : []; tb.hidden = !town; if (town) { const label = placeName(town.town!.place) + (many.length > 1 ? ` ${many.indexOf(town) + 1}/${many.length}` : ''); if (tb.textContent !== label) tb.textContent = label; }
+    for (const r of RESOURCES) el(`s-${r}`).textContent = String(stock[r]); this.carts.update();
+    const away = [...units(w, c.me)].filter(u => !inSupply(w, u)), starving = away.some(u => u.hungry) || (away.length > 0 && !w.europe && stock.food === 0); el('s-eat').textContent = away.length ? `−${Math.round((away.length * 60 * TICK_RATE) / MEAL_TICKS)}/min` : ''; el('s-food').classList.toggle('low', starving);
     const po = el('s-pop'); po.textContent = `${pop.used}/${pop.cap}`; po.classList.toggle('low', pop.used >= pop.cap);
     const s = Math.floor(w.tick / TICK_RATE); el('clock').textContent = `${ERAS[p.level - 1]}, `+`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const left = Math.ceil((w.truceUntil - w.tick) / TICK_RATE); const foe = w.europe ? null : w.players[c.me === 0 ? 1 : 0]!.ai, prep = inTruce(w), band = c.me === 0 ? w.europe?.warband.band : null, raid = band ? Math.ceil((band.leave - w.tick) / TICK_RATE) : foe && foe.waves === 0 ? Math.ceil((foe.nextWave - w.tick) / TICK_RATE) : 0;
@@ -72,22 +77,22 @@ export class Hud {
     const tip = this.guide.current(this.loop.sim, c.me), gb = el('guide'); gb.hidden = c.debug || !tip; if (tip && gb.dataset['t'] !== tip.title + tip.text) { gb.dataset['t'] = tip.title + tip.text; gb.innerHTML = `<b>${tip.title}</b><p>${tip.text}</p>`; }
     this.drawAuto();
     c.selection = c.selection.filter(i => w.entities.has(i));
-    const sel = selected(c, w), f = sel[0], sig = `${p.level}/${p.techs.length}/${[...buildings(w, c.me)].flatMap(b => b.queue).filter(q => isTech(q.type)).length}/` + sel.map(e => e.id + (e.kind === 'building' ? `${e.complete}${e.queue.map(q => q.type)}` : '')).join();
+    const sel = selected(c, w), f = sel[0], sig = `${many.length}/${p.level}/${p.techs.length}/${[...buildings(w, c.me)].flatMap(b => b.queue).filter(q => isTech(q.type)).length}/` + sel.map(e => e.id + (e.kind === 'building' ? `${e.complete}${e.queue.map(q => q.type)}` : '')).join();
     if (sig !== this.signature) { this.signature = sig; this.rebuild(); }
     if (f) {
       const hp = el('hp'), t = el('hpText');
       if (f.kind === 'node') { hp.style.width = `${(f.amount / NODES[f.type].amount) * 100}%`; t.textContent = `${f.amount} ${NODES[f.type].resource} left`; }
-      else { const max = f.kind === 'unit' ? maxUnitHp(w, f) : maxHp(w, f); hp.style.width = `${(f.hp / max) * 100}%`; t.textContent = f.kind === 'unit' ? `${Math.max(0, f.hp)} of ${max} health${f.type === 'villager' ? '' : `, ${f.type === 'ram' ? unitDamage(w, f, true) : unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor`}, ${f.shield ? 'shield wall, ' : ''}${inCover(w, f) ? 'stronger among trees, ' : ''}${f.state}${f.carry ? `, carrying ${f.carry.amount} ${f.carry.resource}` : ''}${f.owner !== c.me || inSupply(w, f) ? '' : f.hungry ? '. Hungry: 20% weaker and slower' : '. Out of supply: eats 1 food every 15 seconds'}` : f.complete ? `${f.hp} of ${max} health${buildingDamage(w, f) ? `, ${buildingDamage(w, f)} attack` : ''}${f.type === 'farm' && f.owner === c.me ? `, ${[...units(w, c.me)].filter(u => (u.order?.kind === 'gather' && u.order.target === f.id) || (u.order?.kind === 'return' && u.order.resume === f.id)).length} of ${FARM.workers} villagers farming` : ''}` : `Under construction, ${Math.floor((f.built / buildTicks(w, f.owner, f.type)) * 100)}%`; }
+      else { const max = f.kind === 'unit' ? maxUnitHp(w, f) : maxHp(w, f); hp.style.width = `${(f.hp / max) * 100}%`; t.textContent = f.kind === 'unit' ? `${Math.max(0, f.hp)} of ${max} health${!bears(f) ? '' : `, ${f.type === 'ram' ? unitDamage(w, f, true) : unitDamage(w, f, false)} attack, ${unitArmor(w, f)} armor`}, ${f.shield ? 'shield wall, ' : ''}${inCover(w, f) ? 'stronger among trees, ' : ''}${f.state}${f.carry ? `, carrying ${f.carry.amount} ${f.carry.resource}` : ''}${f.load ? `. Carries ${RESOURCES.filter(r => f.load![r]).map(r => `${f.load![r]} ${r}`).join(', ')}` : ''}${f.owner !== c.me || inSupply(w, f) ? '' : f.hungry ? '. Hungry: 20% weaker and slower' : '. Out of supply: eats 1 food every 15 seconds'}` : f.complete ? `${f.hp} of ${max} health${buildingDamage(w, f) ? `, ${buildingDamage(w, f)} attack` : ''}${f.type === 'farm' && f.owner === c.me ? `, ${[...units(w, c.me)].filter(u => (u.order?.kind === 'gather' && u.order.target === f.id) || (u.order?.kind === 'return' && u.order.resume === f.id)).length} of ${FARM.workers} villagers farming` : ''}` : `Under construction, ${Math.floor((f.built / buildTicks(w, f.owner, f.type)) * 100)}%`; }
       const q = document.getElementById('qp'); if (q && f.kind === 'building' && f.queue[0]) q.textContent = !isTech(f.queue[0].type) && pop.used >= pop.cap && f.queue[0].progress >= queueTicks(w, c.me, f.queue[0].type) ? 'No room' : `${Math.floor((f.queue[0].progress / queueTicks(w, c.me, f.queue[0].type)) * 100)}%`;
     }
-    el('card').childNodes.forEach((n, i) => { const a = this.actions[i], b = n as HTMLElement; if (!a) return; b.classList.toggle('dis', a.level > p.level || (!!a.cost && !canAfford(w, c.me, a.cost))); b.classList.toggle('act', a.active()); if (a.unit) b.classList.toggle('auto', a.active()); b.querySelectorAll<HTMLElement>('[data-r]').forEach(s => s.classList.toggle('no', p.stock[s.dataset['r'] as ResourceKind] < Number(s.dataset['v']))); });
+    el('card').childNodes.forEach((n, i) => { const a = this.actions[i], b = n as HTMLElement; if (!a) return; b.classList.toggle('dis', a.level > p.level || (!!a.cost && !canAfford(stock, a.cost))); b.classList.toggle('act', a.active()); if (a.unit) b.classList.toggle('auto', a.active()); b.querySelectorAll<HTMLElement>('[data-r]').forEach(s => s.classList.toggle('no', stock[s.dataset['r'] as ResourceKind] < Number(s.dataset['v']))); });
   }
   private rebuild(): void {
     const { c } = this, w = this.loop.sim.world, sel = selected(c, w), f = sel[0], info = el('info'), card = el('card'); this.actions = this.list(); card.innerHTML = '';
     this.actions.forEach((a, i) => { const b = document.createElement('button'); b.dataset['i'] = String(i); b.title = a.hint; if (a.icon) b.append(a.icon); b.insertAdjacentHTML('beforeend', `<span><b>${a.name}</b>${a.level > w.players[c.me].level ? `<span class="cost lock">${ERAS[a.level - 1]}</span>` : a.cost ? `<span class="cost">${RESOURCES.filter(r => a.cost![r]).map(r => `<span data-r="${r}" data-v="${a.cost![r]}">${GLYPH[r]}${a.cost![r]}</span>`).join('')}</span>` : ''}</span>${a.key ? `<kbd>${a.key}</kbd>` : ''}`); card.append(b); });
     if (!f) { info.innerHTML = '<h2>Nothing selected</h2><p>Click a villager or building, or drag a box around units.</p>'; return; }
     const label = f.kind === 'unit' ? UNITS[f.type].name : f.kind === 'building' ? (f.type === 'wall' && tierOf(w, 'wall', f.owner) ? 'Tufa Wall' : BUILDINGS[f.type].name) : NODES[f.type].name;
-    info.innerHTML = `<h2>${sel.length > 1 ? `${sel.length} units, first is ${label}` : `${f.kind !== 'node' && f.owner !== c.me ? `${sideName(w, f.owner)}${w.europe ? ':' : ''} ` : ''}${label}`}</h2><div class="bar"><i id="hp"></i></div><p id="hpText"></p>${f.kind === 'building' && f.complete && f.owner === c.me && BUILDINGS[f.type].trains.length ? `<div class="batch" role="group" aria-label="Train at once"><span>Train</span>${[1, 5, 10].map(n => `<button data-n="${n}" aria-pressed="${c.batch === n}">${n}</button>`).join('')}</div>` : ''}<div class="q"></div>`;
+    info.innerHTML = `<h2>${sel.length > 1 ? `${sel.length} units, first is ${label}` : `${f.kind !== 'node' && f.owner !== c.me ? `${sideName(w, f.owner)}${w.europe ? ':' : ''} ` : ''}${label}${f.kind === 'building' && f.town ? ` of ${placeName(f.town.place)}` : ''}`}</h2><div class="bar"><i id="hp"></i></div><p id="hpText"></p>${f.kind === 'building' && f.complete && f.owner === c.me && BUILDINGS[f.type].trains.length ? `<div class="batch" role="group" aria-label="Train at once"><span>Train</span>${[1, 5, 10].map(n => `<button data-n="${n}" aria-pressed="${c.batch === n}">${n}</button>`).join('')}</div>` : ''}<div class="q"></div>`;
     info.querySelectorAll<HTMLElement>('.batch button').forEach(b => { b.onclick = () => { c.batch = Number(b.dataset['n']); info.querySelectorAll('.batch button').forEach(o => o.setAttribute('aria-pressed', String(o === b))); b.blur(); }; });
     // People of one kind waiting in a row share a button. It takes the last of them out.
     if (f.kind === 'building' && f.owner === c.me) f.queue.forEach((q, first) => { if (first && f.queue[first - 1]!.type === q.type) return; let index = first; while (f.queue[index + 1]?.type === q.type) index++; const many = index - first + 1, b = document.createElement('button'); b.title = many > 1 ? 'Cancel one and refund' : 'Cancel and refund'; b.append(icon(q.type, w.players[c.me].level - 1)); if (many > 1) b.insertAdjacentHTML('beforeend', `<b>×${many}</b>`); if (!first) b.insertAdjacentHTML('beforeend', '<span id="qp"></span>'); b.onclick = () => c.send({ type: 'cancel', building: f.id, index }); info.lastElementChild!.append(b); });
@@ -96,14 +101,15 @@ export class Hud {
     const { c } = this, w = this.loop.sim.world, us = myUnits(c, w), f = selected(c, w)[0], none = (): boolean => false;
     const era = w.players[c.me].level - 1, name = (t: BuildingType): string => (t === 'wall' && tierOf(w, 'wall', c.me) ? 'Tufa Wall' : BUILDINGS[t].name);
     if (us.some(u => u.type === 'villager')) return BUILD.map((t, i) => ({
-      key: KEYS[i]!, name: name(t), hint: BUILDINGS[t].blurb, cost: buildCost(w, c.me, t), level: BUILDINGS[t].level, icon: icon(t, tierOf(w, t, c.me)), active: () => c.placing === t,
+      key: KEYS[i]!, name: name(t), hint: w.europe && t === 'townCenter' ? `Founds a new town with a store of its own, at least ${FOUNDING.apart} tiles from any other Forum. The closest town pays.` : BUILDINGS[t].blurb, cost: buildCost(w, c.me, t), level: levelOf(w, t), icon: icon(t, tierOf(w, t, c.me)), active: () => c.placing === t,
       run: () => {
-        if (BUILDINGS[t].level > w.players[c.me].level) return say(c, BUILDINGS[t].level > w.maxEra ? 'Not available in this match' : `Advance to the ${ERAS[BUILDINGS[t].level - 1]} era at the Forum first`);
-        const lack = missing(w, c.me, buildCost(w, c.me, t)); if (lack) return say(c, `Not enough ${lack}`);
-        c.placing = c.placing === t ? null : t; c.wallFrom = null; c.attackMove = false; if (isRun(c.placing)) say(c, 'Drag to draw a line. Right-click when done.'); if (c.placing === 'gate') say(c, 'Click a fence piece or open ground');
+        if (levelOf(w, t) > w.players[c.me].level) return say(c, levelOf(w, t) > w.maxEra ? 'Not available in this match' : `Advance to the ${ERAS[levelOf(w, t) - 1]} era at the Forum first`);
+        const lack = missing(this.store(), buildCost(w, c.me, t)); if (lack) return say(c, `Not enough ${lack}`);
+        c.placing = c.placing === t ? null : t; c.wallFrom = null; c.attackMove = false; if (isRun(c.placing)) say(c, 'Drag to draw a line. Right-click when done.'); if (c.placing === 'gate') say(c, 'Click a fence piece or open ground'); if (c.placing === 'townCenter' && w.europe) say(c, `Click open ground at least ${FOUNDING.apart} tiles from any other Forum`);
       },
     }));
     const heavy = us.filter(u => UNITS[u.type].heavy), raised = (): boolean => { const h = myUnits(c, w).filter(u => UNITS[u.type].heavy); return h.length > 0 && h.every(u => u.shield); };
+    if (us.length && !us.some(bears)) return [{ key: 'G', name: 'Stop', hint: 'Right-click a Forum of yours to send the load there', cost: null, level: 1, icon: null, active: none, run: () => c.send({ type: 'stop', units: myUnits(c, w).map(u => u.id) }) }];
     if (us.length) return [{ key: 'F', name: 'Attack-move', hint: 'Then click a destination', cost: null, level: 1, icon: null, active: () => c.attackMove, run: () => { c.attackMove = !c.attackMove; } }, { key: 'G', name: 'Stop', hint: 'Drop current orders', cost: null, level: 1, icon: null, active: none, run: () => c.send({ type: 'stop', units: myUnits(c, w).map(u => u.id) }) }, ...(heavy.length ? [{ key: 'X', name: 'Shield wall', hint: 'Missiles from the front do 30% damage, from behind 150%. Half speed, slower blows.', cost: null, level: 1, icon: icon('shieldWall', era), active: raised, run: () => c.send({ type: 'stance', units: myUnits(c, w).map(u => u.id), shield: !raised() }) }] : [])];
     if (f?.kind !== 'building' || f.owner !== c.me) return [];
     const out: Action[] = [];
@@ -112,7 +118,8 @@ export class Hud {
       const busy = new Set([...buildings(w, c.me)].flatMap(b => b.queue.map(q => q.type)));
       for (const t of techsAt(w, c.me, f.type)) if (!busy.has(t)) out.push({ key: KEYS[out.length]!, name: TECHS[t].name, hint: TECHS[t].blurb, cost: TECHS[t].cost, level: TECHS[t].level, icon: icon(t, era), active: none, run: () => c.send({ type: 'research', building: f.id, tech: t }) });
     }
-    if (f.type !== 'townCenter') out.push({ key: '', name: f.complete ? 'Demolish' : 'Cancel site', hint: f.complete ? 'No refund' : 'Full refund', cost: null, level: 1, icon: null, active: none, run: () => c.send({ type: 'demolish', building: f.id }) });
+    if (f.town && f.complete && [...forums(w, c.me)].length > 1) out.push({ key: 'N', name: 'Send goods', hint: 'Load carts for another town', cost: null, level: 1, icon: icon('cart', era), active: () => this.carts.from === f.id, run: () => this.carts.open(f.id) });
+    if (f.type !== 'townCenter' || !f.complete) out.push({ key: '', name: f.complete ? 'Demolish' : 'Cancel site', hint: f.complete ? 'No refund' : 'Full refund', cost: null, level: 1, icon: null, active: none, run: () => c.send({ type: 'demolish', building: f.id }) });
     return out;
   }
 }

@@ -1,8 +1,9 @@
 import { BUILDINGS, NODES, TECHS } from '../data';
 import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks } from '../upgrades';
 import { ONE, RESOURCES, type Building, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
-import { addUnit, blockedAt, buildings, canAfford, getNode, pay, population, tileOf, units } from '../world';
+import { addUnit, blockedAt, buildings, getNode, population, tileOf, units } from '../world';
 import { around } from '../ranks';
+import { canAfford, forums, pay, storeOf, townOf } from '../towns';
 import { farmFor, nearestSource } from './gathering';
 import { setOrder } from './orders';
 
@@ -31,11 +32,12 @@ function standing(w: World, u: Unit, x: number, y: number): { x: number; y: numb
 }
 /**
  * True for a side that lost all its people and can never train anyone again. Without this rule such a match has no end.
+ * A cart on its way counts as somebody, because what it carries can pay for new villagers.
  * A side that never lost anybody is exempt, so a scenario can still hold an empty town that has to be razed.
  */
 export function stranded(w: World, p: PlayerId): boolean {
   if (p === w.europe?.warband.side || !w.players[p].stats.lost || !units(w, p).next().done) return false;
-  return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(w, p, queueCost(w, p, t)))));
+  return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(storeOf(w, b), queueCost(w, p, t)))));
 }
 /** Carries out the town's standing orders. Builds whichever chosen soldier there are fewest of, so a mix stays even. */
 function autoTrain(w: World, b: Building): void {
@@ -43,11 +45,12 @@ function autoTrain(w: World, b: Building): void {
   const pop = population(w, b.owner); if (pop.used + pop.queued >= pop.cap) return;
   const have = {} as Partial<Record<UnitType, number>>, add = (t: UnitType): void => { have[t] = (have[t] ?? 0) + 1; }; let rising = false;
   for (const e of w.actors.values()) if (e.kind === 'unit' && e.owner === b.owner) add(e.type); else if (e.kind === 'building' && e.owner === b.owner) for (const q of e.queue) if (isTech(q.type)) rising ||= eraOf(q.type) > 0; else add(q.type);
-  const next = p.auto.saving && !rising && p.level < w.maxEra ? TECHS[`era${p.level + 1}` as TechId].cost : {};
+  // With several towns only the oldest one saves up for the era, or a small one could never raise anybody.
+  const store = storeOf(w, b), next = p.auto.saving && (!w.europe || townOf(w, b) === forums(w, b.owner).next().value) && !rising && p.level < w.maxEra ? TECHS[`era${p.level + 1}` as TechId].cost : {};
   for (const t of pick.sort((x, y) => (have[x] ?? 0) - (have[y] ?? 0))) {
     if (t === 'villager' && (have.villager ?? 0) >= p.auto.villagers) continue;
-    const cost = queueCost(w, b.owner, t); if (!RESOURCES.every(r => !cost[r] || p.stock[r] - cost[r] >= (t === 'villager' ? 0 : next[r] ?? 0))) continue;
-    pay(w, b.owner, cost); b.queue.push({ type: t, progress: 0 }); return;
+    const cost = queueCost(w, b.owner, t); if (!RESOURCES.every(r => !cost[r] || store[r] - cost[r] >= (t === 'villager' ? 0 : next[r] ?? 0))) continue;
+    pay(store, cost); b.queue.push({ type: t, progress: 0 }); return;
   }
 }
 /** New villagers without a rally point join whichever basic resource is shortest of hands. */
@@ -57,9 +60,9 @@ function findWork(w: World, u: Unit): void {
   share.sort((a, b) => hands[a[0]] * b[1] - hands[b[0]] * a[1] || b[1] - a[1]);
   for (const [r] of share) { const n = nearestSource(w, u, r, 16); if (n) return setOrder(u, { kind: 'gather', target: n.id, resource: r }); }
 }
-/** Free perimeter tile closest to the rally point. */
-function exit(w: World, b: Building): [number, number] | null {
-  const gx = b.rally?.x ?? b.tx + 2, gy = b.rally?.y ?? b.ty + b.size + 2;
+/** Free perimeter tile closest to the rally point, or to `toward`. */
+export function exit(w: World, b: Building, toward = b.rally): [number, number] | null {
+  const gx = toward?.x ?? b.tx + 2, gy = toward?.y ?? b.ty + b.size + 2;
   for (let m = 1; m <= 3; m++) {
     let best: [number, number] | null = null, bd = Infinity;
     for (let y = b.ty - m; y < b.ty + b.size + m; y++) for (let x = b.tx - m; x < b.tx + b.size + m; x++) {

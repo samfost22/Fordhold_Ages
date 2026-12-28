@@ -4,9 +4,10 @@ import { randInt } from './math';
 import { findPath } from './pathfind';
 import { close, inLegs, route } from './routes';
 import { nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
+import { canAfford, storeOf } from './towns';
 import { canTrain, queueCost, techsAt } from './upgrades';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
-import { abroad, buildings, canAfford, canAttack, canPlace, centerX, centerY, distanceTo, foeBuildings, foes, inForest, isBlocked, pathGrid, population, prey, tileOf, units } from './world';
+import { abroad, bears, buildings, canAttack, canPlace, centerX, centerY, distanceTo, foeBuildings, foes, inForest, isBlocked, pathGrid, population, prey, tileOf, units } from './world';
 
 /**
  * Scripted opponent. It plays through the same Command type as a person and gets no bonus income.
@@ -16,7 +17,7 @@ export function think(w: World, me: PlayerId): Command[] {
   const p = w.players[me], ai = p.ai, out: Command[] = []; if (!ai) return out;
   const AI = AI_LEVELS[ai.difficulty], habit = SIDES[p.side];
   // After 8 raids that decided nothing the army may grow, or a rich town would keep sending too few for good.
-  const mine = [...units(w, me)], vills = mine.filter(u => u.type === 'villager'), army = mine.filter(u => u.type !== 'villager');
+  const mine = [...units(w, me)], vills = mine.filter(u => u.type === 'villager'), army = mine.filter(bears);
   // In the living world towns keep growing, and their armies with them.
   const hands = AI.villagers + (w.europe ? Math.min(PEOPLE.growth, Math.floor(w.tick / (AI.thinkEvery * PEOPLE.every))) : 0), more = Math.max(0, vills.length - AI.villagers);
   const size = AI.army + (w.europe ? Math.floor((AI.army * more) / AI.villagers) : Math.floor((Math.max(0, ai.waves - 8) * AI.waveGrowth) / 2));
@@ -24,7 +25,7 @@ export function think(w: World, me: PlayerId): Command[] {
   const hx = tileOf(centerX(tc)), hy = tileOf(centerY(tc)), pop = population(w, me);
   const count = (t: BuildingType): number => bs.filter(b => b.type === t).length;
   const front = toward(w, me, tc, hx, hy), foreign = abroad(w, me), outside = abroad(w, me, 44);
-  const spent = { ...p.stock }, claimed = new Set<number>();
+  const stock = storeOf(w, tc), spent = { ...stock }, claimed = new Set<number>();
   const afford = (c: Cost): boolean => RESOURCES.every(r => spent[r] >= (c[r] ?? 0));
   const spend = (c: Cost): void => { for (const r of RESOURCES) spent[r] -= c[r] ?? 0; };
   const builders = (x: number, y: number, n: number): Unit[] => vills.filter(u => u.order?.kind !== 'build' && !claimed.has(u.id)).sort((a, b) => dist2(a, x, y) - dist2(b, x, y) || a.id - b.id).slice(0, n);
@@ -42,16 +43,16 @@ export function think(w: World, me: PlayerId): Command[] {
   const sites = bs.filter(b => !b.complete), roadwork = sites.filter(b => b.type === 'road'), busy = (b: { id: number }): boolean => vills.some(u => u.order?.kind === 'build' && u.order.target === b.id);
   for (const b of [...sites.filter(b => b.type !== 'road' && !busy(b)), ...(roadwork.some(busy) ? [] : roadwork.slice(0, 1))]) { const u = builders(b.tx, b.ty, 1)[0]; if (u) { claimed.add(u.id); out.push({ player: me, type: 'assist', units: [u.id], target: b.id }); } }
 
-  if (vills.length < hands && !tc.queue.length && pop.used < pop.cap && canAfford(w, me, queueCost(w, me, 'villager'))) { spend(queueCost(w, me, 'villager')); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
+  if (vills.length < hands && !tc.queue.length && pop.used < pop.cap && canAfford(stock, queueCost(w, me, 'villager'))) { spend(queueCost(w, me, 'villager')); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
   if (pop.used + pop.queued + 3 > pop.cap) place('house', hx, hy, 4, 1);
 
   const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? TECHS[next].cost : {};
   // Economy: send idle hands to whichever resource is furthest below its share.
-  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && p.stock.stone < 60) || (p.level > 1 && count('tower') < 3 && p.stock.stone < 100) || (habit.roads && p.level > 1 && p.stock.stone < 40) || p.stock.stone < (nextCost.stone ?? 0);
+  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && stock.stone < 60) || (p.level > 1 && count('tower') < 3 && stock.stone < 100) || (habit.roads && p.level > 1 && stock.stone < 40) || stock.stone < (nextCost.stone ?? 0);
   const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 2 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
   const load: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const u of vills) if (u.order && (u.order.kind === 'gather' || u.order.kind === 'return')) load[u.order.resource]++;
-  const need = (): ResourceKind[] => [...RESOURCES].sort((a, b) => (load[a] + p.stock[a] / 110) / share[a] - (load[b] + p.stock[b] / 110) / share[b]);
+  const need = (): ResourceKind[] => [...RESOURCES].sort((a, b) => (load[a] + stock[a] / 110) / share[a] - (load[b] + stock[b] / 110) / share[b]);
   const assign = (u: Unit, choices: ResourceKind[]): void => { for (const r of choices) { const n = r === 'food' ? nearestSource(w, u, r, 16) ?? nearestNode(w, u, r, 45) : nearestNode(w, u, r, 45); if (n) { load[r]++; claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: n.id }); return; } } };
   for (const u of vills) if (!u.order && !claimed.has(u.id)) assign(u, need());
   // A town that lost nearly everyone sees to food first, or it could never pay for another villager.
@@ -59,10 +60,10 @@ export function think(w: World, me: PlayerId): Command[] {
   if (w.tick % 180 < 20) { const order = need(), worst = order[3]!, u = vills.find(v => v.order?.kind === 'gather' && v.order.resource === worst && !v.carry && !claimed.has(v.id)); if (u) { load[worst]--; assign(u, order.slice(0, 1)); } }
 
   const berries = vills[0] ? nearestNode(w, { ...vills[0], x: centerX(tc), y: centerY(tc) }, 'food', 15) : null;
-  if (vills.length && (!berries || berries.amount < 80 || vills.length > 13) && count('farm') < (p.stock.wood > 300 && p.stock.food < 300 ? 8 : 5) + (more >> 2)) place('farm', hx, hy, 4, 1);
+  if (vills.length && (!berries || berries.amount < 80 || vills.length > 13) && count('farm') < (stock.wood > 300 && stock.food < 300 ? 8 : 5) + (more >> 2)) place('farm', hx, hy, 4, 1);
   if (count('barracks') === 0 && vills.length >= 7) place('barracks', hx, hy, 6, 2);
   else if (count('barracks') === 1 && army.length > 5) place('barracks', hx, hy, 6, 2);
-  else if (count('barracks') === 2 && p.stock.food > 500 && p.stock.gold > 500) place('barracks', hx, hy, 6, 2);
+  else if (count('barracks') === 2 && stock.food > 500 && stock.gold > 500) place('barracks', hx, hy, 6, 2);
   for (const [t, r] of [['lumberCamp', 'wood'], ['miningCamp', 'gold'], ['mill', 'food'], ['miningCamp', 'stone']] as const) {
     const u = vills.find(v => v.state === 'gathering' && v.order?.kind === 'gather' && v.order.resource === r); if (!u || count(t) >= 3 + (more >> 3)) continue;
     const d = nearestDropOff(w, u, r); if (d && distanceTo(u.x, u.y, d) > 5 * ONE) place(t, tileOf(u.x), tileOf(u.y), 2, 1);
@@ -80,7 +81,7 @@ export function think(w: World, me: PlayerId): Command[] {
   if (army.length < size && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
     const have = (t: UnitType): number => army.filter(u => u.type === t).length;
     // The longer the war, the more rams, so that even sides wear each other's towns down.
-    const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && p.stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 + Math.min(4, Math.floor(ai.waves / 5)) ? 2 : 0] as [UnitType, number]];
+    const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 + Math.min(4, Math.floor(ai.waves / 5)) ? 2 : 0] as [UnitType, number]];
     const open = wants.filter(([t]) => canTrain(w, me, t)); let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
     const unit = open.find(([, k]) => (roll -= k) < 0)![0];
     if (pop.used + pop.queued < pop.cap && afford(queueCost(w, me, unit))) { spend(queueCost(w, me, unit)); out.push({ player: me, type: 'train', building: b.id, unit }); }
@@ -95,14 +96,14 @@ export function think(w: World, me: PlayerId): Command[] {
   // Shields go up while missiles are coming in and nobody is close enough to strike.
   const line = army.filter(u => UNITS[u.type].heavy);
   if (line.length) {
-    const enemies = [...foes(w, me)].filter(u => u.type !== 'villager'), forts = [...foeBuildings(w, me)].filter(b => BUILDINGS[b.type].attack > 0 && b.complete);
+    const enemies = [...foes(w, me)].filter(bears), forts = [...foeBuildings(w, me)].filter(b => BUILDINGS[b.type].attack > 0 && b.complete);
     const near = (u: Unit, tiles: number, of: Unit[]): boolean => of.some(f => distanceTo(u.x, u.y, f) < tiles * ONE), shooters = enemies.filter(f => UNITS[f.type].range > 0), blades = enemies.filter(f => UNITS[f.type].range === 0);
     const want = (u: Unit): boolean => !near(u, 2, blades) && ((near(u, 7, shooters) && !near(u, 2, shooters)) || forts.some(b => distanceTo(u.x, u.y, b) < BUILDINGS[b.type].range));
     for (const shield of [true, false]) { const ids = line.filter(u => u.shield !== shield && want(u) === shield).map(u => u.id); if (ids.length) out.push({ player: me, type: 'stance', units: ids, shield }); }
   }
   // Hill people fall back to the nearest trees when caught in the open by a larger force.
   if (habit.woods) {
-    const enemies = [...foes(w, me)].filter(u => u.type !== 'villager');
+    const enemies = [...foes(w, me)].filter(bears);
     const caught = army.filter(u => u.type !== 'ram' && u.order?.kind === 'attack' && dist2(u, hx, hy) > 196 && !inForest(w, tileOf(u.x), tileOf(u.y)) && 2 * enemies.filter(f => dist2(f, tileOf(u.x), tileOf(u.y)) < 49).length > 3 * army.filter(f => dist2(f, tileOf(u.x), tileOf(u.y)) < 49).length);
     const trees = caught[0] ? wood(tileOf(caught[0].x), tileOf(caught[0].y), 0, 8) : null; if (trees) { out.push({ player: me, type: 'move', units: caught.map(u => u.id), x: trees[0], y: trees[1], aggressive: false }); return out; }
   }
@@ -112,7 +113,7 @@ export function think(w: World, me: PlayerId): Command[] {
   const rival = w.europe ? w.europe.rivals[me] ?? null : null, border = rival !== null && rival !== 0 && me !== 0, gap = AI.waveGap * (border ? PEOPLE.pause : rival === 0 ? PEOPLE.share : 1);
   const raidSize = Math.min((w.tick > ai.nextWave + AI.waveGap ? AI.army : size) - 6, AI.waveSize + ai.waves * AI.waveGrowth);
   // An army marches on its stores: wait for two minutes of food, but never more than a minute late.
-  const stores = p.stock.food >= free.length * 8 || w.tick > ai.nextWave + 60 * 20;
+  const stores = stock.food >= free.length * 8 || w.tick > ai.nextWave + 60 * 20;
   const target = [...foeBuildings(w, me)].filter(b => canAttack(b) && (!w.europe || (b.owner === rival && prey(w, me, b)))).sort((a, b) => value(a) - value(b) || a.id - b.id)[0];
   const strike = (us: number[]): void => { if (target && us.length) out.push({ player: me, type: 'move', units: us, x: target.tx, y: target.ty, aggressive: true }); };
   // A raid between two peoples is over after a while. Everyone goes home, so neither wipes out the other.
@@ -127,7 +128,7 @@ export function think(w: World, me: PlayerId): Command[] {
     ai.staging = null; strike(there.map(u => u.id)); return out;
   }
   // Nobody left to gather and no food for anyone new: nothing gets better by waiting, so everyone who is left attacks.
-  if (!vills.length && !tc.queue.length && !canAfford(w, me, queueCost(w, me, 'villager'))) { ai.staging = null; strike(ids); return out; }
+  if (!vills.length && !tc.queue.length && !canAfford(stock, queueCost(w, me, 'villager'))) { ai.staging = null; strike(ids); return out; }
   if (w.tick >= ai.nextWave && free.length >= raidSize && stores) {
     // In the living world, with neighbors on all sides, half of them stay as guards.
     const go = w.europe ? ids.slice(0, Math.max(raidSize, Math.ceil(ids.length / 2))) : ids, t = target, trees = t && habit.woods ? wood(t.tx, t.ty, 12, 20) : null;

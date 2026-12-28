@@ -98,7 +98,11 @@ The passages on the Gauls below were read in Paton's translation of [Polybius, b
 | Greek pikes and archers | Pyrrhus brought pikes and archers to Italy in 280 BC. The Greek cities there mostly fought as hoplites with shorter spears | A simplification: the Greeks of Italy get them earlier than they should |
 | War Elephants | Only the Macedonians train them, and only in the last era. Italy first saw them with Pyrrhus in 280 BC, see Heraclea above | Good for Italy. We did not look up how early Macedon had them |
 | Spanish Swordsman | From the battle of Cannae, see above | Fair |
-| Whom each people goes for, and that none is ever wiped out | Nothing. The real Latins, Samnites and Gauls all met their end as free peoples | A game rule, so that the world stays alive |
+| New towns as a means of conquest | [Smith's Dictionary, Colonia](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/secondary/SMIGRA*/Colonia.html), read there: colonies were founded "as far back as the annals or traditions of the city extend", the oldest near Rome and few. They were "in the nature of garrisons planted in conquered towns" | Good that Rome did it early. That it takes the Kingdom era, 24 tiles and 600 goods is a game rule |
+| Taking a town with its people | The same article: settlers got part of the conquered land, usually a third, and the inhabitants "retained the rest of their lands, and lived together with the new settlers" | A simplification: here everything changes hands at once |
+| Names of towns | Roman towns and colonies at the places where they lay, in `scripts/europe.py`. Written down from general knowledge, not looked up one by one. A new town takes the closest name still free | Fair for the names. Most are far younger than the eras of the game: Colonia Agrippina became a colony only in the 1st century AD |
+| Ox Cart | [Smith's Dictionary, Plaustrum](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/secondary/SMIGRA*/Plaustrum.html), read there: "commonly two wheels", solid like a drum, slow and creaking, used for stone, timber and wine | Good for the cart. That article names no animal, so the two oxen are an assumption. Load and speed are game rules |
+| Whom each people goes for, and that they never wipe each other out | Nothing. The real Latins, Samnites and Gauls all met their end as free peoples | A game rule, so that the world stays alive |
 
 **Rome gets here far too early.** It reached most of these lands long after the eras built so far. The living Europe is a "what if", not a chronicle.
 

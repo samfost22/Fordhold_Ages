@@ -1,6 +1,6 @@
-import { BATTLE, BUILDINGS, DOMUS_ROOM, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
+import { BATTLE, BUILDINGS, DOMUS_ROOM, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
 import { HEADINGS } from './math';
-import { inCover } from './world';
+import { bears, inCover } from './world';
 import { ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
@@ -48,6 +48,8 @@ export function badgesOf(w: World, type: BuildingType, p: PlayerId): number {
     default: return 0;
   }
 }
+/** Era a building needs. Only the living Europe has further Forums, and there they wait for the Kingdom. */
+export const levelOf = (w: World, type: BuildingType): number => (w.europe && type === 'townCenter' ? FOUNDING.level : BUILDINGS[type].level);
 export function buildCost(w: World, p: PlayerId, type: BuildingType): Cost {
   if (hasTech(w, p, 'stoneWalls')) { if (type === 'wall') return { stone: 3 }; if (type === 'gate') return { wood: 10, stone: 20 }; }
   return BUILDINGS[type].cost;
@@ -57,7 +59,7 @@ export function gatherTicks(w: World, p: PlayerId, r: ResourceKind, base: number
   return Math.floor((base * [100, 80, 66][n]! * (100 - 5 * eraStep(w, p))) / 10000);
 }
 /** People who carry gear. Rams do not benefit from it. */
-export const isSoldier = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'ram';
+export const isSoldier = (u: Unit): boolean => bears(u) && u.type !== 'ram';
 export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): number => Math.floor((UNITS[u.type].hp * (100 + 8 * eraStep(w, u.owner)) * (w.battle ? BATTLE.toughness : 100)) / 10000);
 const fed = (u: Unit, n: number): number => (u.hungry ? Math.max(1, Math.floor((n * HUNGRY_PERCENT) / 100)) : n);
 export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {

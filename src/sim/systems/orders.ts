@@ -6,6 +6,7 @@ import { acquire, attack, idle } from './combat';
 import { construct } from './construction';
 import { gather, returnCargo } from './gathering';
 import { sight, travel } from './movement';
+import { haul } from './towns';
 import { soldier } from './soldiers';
 
 export function setOrder(u: Unit, o: Order | null): void { u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
@@ -22,6 +23,7 @@ export function stepUnit(w: World, u: Unit): void {
     case 'return': return returnCargo(w, u, o);
     case 'build': return construct(w, u, o);
     case 'attack': return attack(w, u, o);
+    case 'haul': return haul(w, u, o);
     case 'rank': return;
     case 'move':
       if (o.aggressive && --u.think <= 0) {

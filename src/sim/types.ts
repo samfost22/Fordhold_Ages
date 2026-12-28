@@ -9,9 +9,11 @@ export const MAX_SIDES = 16;
 export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export type Cost = Partial<Record<ResourceKind, number>>;
+export type Stock = Record<ResourceKind, number>;
 
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
-  /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian';
+  /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian'
+  /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
@@ -39,6 +41,8 @@ export type Order =
   | { kind: 'return'; resource: ResourceKind; resume: number | null }
   | { kind: 'build'; target: number }
   | { kind: 'attack'; target: number; resume: Order | null }
+  /** Carts: bring the load to this Forum. */
+  | { kind: 'haul'; to: number }
   /** Battles only: be where the block wants you, and fight whoever comes close. */
   | { kind: 'rank' };
 
@@ -58,9 +62,12 @@ export interface Unit {
   /** Missed a meal outside supply. Weaker and slower until fed. */
   hungry: boolean;
   carry: { resource: ResourceKind; amount: number } | null;
+  /** Carts only: what is on it. */ load?: Stock;
   /** Battles only: index into Battle.blocks, and the place in that block, counted along the ranks from the front. */
   block?: number; slot?: number;
 }
+/** Living Europe: what makes a Forum a town. `place` stands for its name, see `placeName`. */
+export interface Town { place: number; store: Stock }
 export interface Building {
   kind: 'building'; id: number; owner: PlayerId; type: BuildingType;
   tx: number; ty: number; size: number; hp: number;
@@ -71,6 +78,7 @@ export interface Building {
   cooldown: number;
   /** Bit per player that has ever seen this building. */
   seenBy: number;
+  /** Every Forum of the living Europe has one. */ town?: Town;
 }
 export interface ResourceNode {
   kind: 'node'; id: number; type: NodeType; tx: number; ty: number; size: 1; amount: number;
@@ -84,7 +92,8 @@ export interface Projectile { x: number; y: number; target: number; source: numb
 
 export interface Player {
   side: SideId;
-  stock: Record<ResourceKind, number>;
+  /** The one store of a side. In the living Europe towns have their own, and only the Gauls from beyond the Alps use this. Ask `towns.ts` who pays. */
+  stock: Stock;
   vis: Uint8Array;
   /** 1 where this side's soldiers are fed for free. Worked out once a second. */
   supply: Uint8Array;
@@ -118,6 +127,9 @@ export type SimEvent =
   | { type: 'truceOver' }
   | { type: 'raid'; owner: PlayerId; /** Whom it is meant for. */ on: PlayerId }
   /** Gauls gather beyond the Alps and will set out in so many ticks. */ | { type: 'gathering'; on: PlayerId; ticks: number }
+  /** A Forum has fallen to `by`, who either lives in it now or has razed it. */ | { type: 'taken'; owner: PlayerId; by: PlayerId; place: number; razed: boolean; people: number }
+  | { type: 'robbed'; owner: PlayerId; by: PlayerId; x: number; y: number; goods: number }
+  | { type: 'delivered'; owner: PlayerId; place: number; goods: number }
   /** A side is beaten. */ | { type: 'fallen'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 

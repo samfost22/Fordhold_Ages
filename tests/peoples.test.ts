@@ -1,3 +1,4 @@
+import { sum, wealth } from '../src/sim/towns';
 import { describe, expect, it } from 'vitest';
 import { companions, fresh } from '../src/client/campaign';
 import { PEOPLE, UNITS } from '../src/sim/data';
@@ -16,7 +17,7 @@ const forum = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b =
 const side = (id: string): PlayerId => PEOPLES.findIndex(p => p.id === id) + 1;
 const far = (a: Building, b: Building): number => (a.tx - b.tx) ** 2 + (a.ty - b.ty) ** 2;
 const put = (w: World, t: UnitType, p: PlayerId, tx: number, ty: number): Unit => addUnit(w, t, p, tx * ONE + 512, ty * ONE + 512);
-const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle);
+const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle && t !== 'cart');
 
 describe('the peoples of Europe', { timeout: 60000 }, () => {
   it('train the soldiers of their own people and nobody else\'s', () => {
@@ -26,9 +27,9 @@ describe('the peoples of Europe', { timeout: 60000 }, () => {
     const f = field().world; f.players[1]!.side = 'italic'; expect(FIGHTERS.some(t => knows(f, 0, t) || knows(f, 1, t))).toBe(false);
   });
   it('pay for them like everyone else, and an order for foreign soldiers is refused', () => {
-    const s = europe(1), w = s.world, p = side('greeks'), f = forum(w, p); w.players[p]!.ai = null; w.players[p]!.level = 3; w.players[p]!.stock = { food: 500, wood: 500, gold: 500, stone: 500 };
-    const b = addBuilding(w, 'barracks', p, f.tx + 6, f.ty, true); s.tick([{ player: p, type: 'train', building: b.id, unit: 'elephant' }, { player: p, type: 'train', building: b.id, unit: 'gaul' }]); expect(b.queue.length).toBe(0); expect(w.players[p]!.stock.gold).toBe(500);
-    s.tick([{ player: p, type: 'train', building: b.id, unit: 'pikeman' }]); expect(b.queue.length).toBe(1); expect(w.players[p]!.stock.gold).toBe(500 - UNITS.pikeman.cost.gold!); expect(w.players[p]!.stock.food).toBe(500 - UNITS.pikeman.cost.food!);
+    const s = europe(1), w = s.world, p = side('greeks'), f = forum(w, p); w.players[p]!.ai = null; w.players[p]!.level = 3; const stock = f.town!.store = { food: 500, wood: 500, gold: 500, stone: 500 };
+    const b = addBuilding(w, 'barracks', p, f.tx + 6, f.ty, true); s.tick([{ player: p, type: 'train', building: b.id, unit: 'elephant' }, { player: p, type: 'train', building: b.id, unit: 'gaul' }]); expect(b.queue.length).toBe(0); expect(stock.gold).toBe(500);
+    s.tick([{ player: p, type: 'train', building: b.id, unit: 'pikeman' }]); expect(b.queue.length).toBe(1); expect(stock.gold).toBe(500 - UNITS.pikeman.cost.gold!); expect(stock.food).toBe(500 - UNITS.pikeman.cost.food!);
   });
   it('go for their nearest rival, and at most two for the same one', () => {
     for (const seed of [1, 2, 3, 4, 5]) {
@@ -82,7 +83,7 @@ describe('the peoples of Europe', { timeout: 60000 }, () => {
 describe('from the campaign to Europe', () => {
   it('veterans, research and rewards come along if a province was won', () => {
     expect(companions(fresh())).toEqual({}); const c = companions({ ...fresh(), won: ['latium'], known: ['weapons1'], veterans: ['militia', 'slinger'] }), plain = europe(1).world, w = europe(1, c).world;
-    expect([...units(w, 0)].length).toBe([...units(plain, 0)].length + 2); expect(w.players[0]!.known).toContain('weapons1'); expect(w.players[0]!.lessons.length).toBeGreaterThan(0); expect(Object.values(w.players[0]!.stock).reduce((a, b) => a + b, 0)).toBeGreaterThan(Object.values(plain.players[0]!.stock).reduce((a, b) => a + b, 0));
+    expect([...units(w, 0)].length).toBe([...units(plain, 0)].length + 2); expect(w.players[0]!.known).toContain('weapons1'); expect(w.players[0]!.lessons.length).toBeGreaterThan(0); expect(sum(wealth(w, 0))).toBeGreaterThan(sum(wealth(plain, 0)));
     expect([...units(w, 1)].length).toBe([...units(plain, 1)].length);
   });
 });

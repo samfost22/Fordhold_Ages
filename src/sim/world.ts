@@ -1,8 +1,9 @@
-import { BUILDINGS, FOREST, NODES, UNITS } from './data';
+import { BUILDINGS, FOREST, FOUNDING, NODES, UNITS } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
+import { newTown } from './towns';
 import { isTech, maxHp, maxUnitHp, roadPercent, roomIn } from './upgrades';
-import { ONE, RESOURCES, Terrain, Vis, type Building, type BuildingType, type Cost, type Entity, type NodeType, type PlayerId, type ResourceKind, type ResourceNode, type Unit, type UnitType, type World } from './types';
+import { ONE, Terrain, Vis, type Building, type BuildingType, type Entity, type NodeType, type PlayerId, type ResourceNode, type Unit, type UnitType, type World } from './types';
 
 /** Queries and primitive mutations on World. All entity creation and removal goes through here. */
 export const inMap = (w: World, x: number, y: number): boolean => x >= 0 && y >= 0 && x < w.size && y < w.size;
@@ -54,8 +55,10 @@ export function* foes(w: World, me: PlayerId): Generator<Unit> { for (const u of
 export function* foeBuildings(w: World, me: PlayerId): Generator<Building> { for (const b of buildings(w)) if (hostile(w, me, b.owner)) yield b; }
 /** What soldiers may attack without being told to. In the living Europe a people goes only for the buildings of its rival, and leaves the Forum of another people standing. Rome takes on whatever is there. */
 export const prey = (w: World, me: PlayerId, b: Building): boolean => !w.europe || me === 0 || (b.owner === w.europe.rivals[me] && (b.owner === 0 || b.type !== 'townCenter'));
+/** Everyone who fights. Villagers and carts do not. */
+export const bears = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'cart';
 /** Raiders of one people let the villagers of another work on. Rome neither gives nor gets that mercy. */
-export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && u.type === 'villager';
+export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && !bears(u);
 /** Guards of a computer side leave everyone alone who stays on their own land, unless they are struck themselves. Only raiders, who march, go there. */
 export const minding = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && w.players[me]!.ai !== null && nearestForum(w, tileOf(u.x), tileOf(u.y)) === u.owner;
 /** Whose Forum lies closest to a tile. Beaten sides do not count. */
@@ -76,6 +79,8 @@ export function abroad(w: World, me: PlayerId, share = 100): (x: number, y: numb
 /** Takes a beaten side out of the match. The last one standing wins, except in the living world, which has no end. */
 export function defeat(w: World, p: PlayerId): void {
   if (w.winner !== null || w.players[p]!.out) return; w.players[p]!.out = true; w.events.push({ type: 'fallen', owner: p });
+  // The soldiers of a beaten people go home. Their villagers stay for whoever takes the town.
+  if (w.europe && w.players[p]!.ai) for (const u of [...units(w, p)]) if (bears(u)) removeEntity(w, u);
   const left = [...w.players.keys()].filter(i => !w.players[i]!.out); if (left.length === 1 && !w.europe) w.winner = left[0]!;
 }
 /** A finished road on this tile, or none. */
@@ -99,6 +104,7 @@ export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y:
 export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {
   const d = BUILDINGS[type];
   const b: Building = { kind: 'building', id: w.nextId++, owner, type, tx, ty, size: d.size, hp: Math.floor(maxHp(w, { type, owner }) / (complete ? 1 : 10)), built: complete ? d.buildTicks : 0, complete, queue: [], rally: null, cooldown: 0, seenBy: 1 << owner };
+  if (w.europe && type === 'townCenter') b.town = newTown(w, tx, ty);
   w.entities.set(b.id, b); w.actors.set(b.id, b); w.sites.set(b.id, b); occupy(w, b, b.id);
   // Walls and gates stand across a road. Anything else is built over it.
   if (type !== 'wall' && type !== 'gate' && type !== 'road') for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) setRoad(w, (ty + j) * w.size + tx + i, null);
@@ -138,23 +144,22 @@ export function inForest(w: World, tx: number, ty: number): boolean {
 }
 /** The unit stands among trees and is one that profits from it. */
 export const inCover = (w: World, u: Unit): boolean => UNITS[u.type].forest !== undefined && inForest(w, tileOf(u.x), tileOf(u.y));
-export const canAfford = (w: World, p: PlayerId, c: Cost): boolean => RESOURCES.every(r => w.players[p].stock[r] >= (c[r] ?? 0));
-export const missing = (w: World, p: PlayerId, c: Cost): ResourceKind | null => RESOURCES.find(r => w.players[p].stock[r] < (c[r] ?? 0)) ?? null;
-export function pay(w: World, p: PlayerId, c: Cost, sign: 1 | -1 = 1): void { for (const r of RESOURCES) w.players[p].stock[r] -= sign * (c[r] ?? 0); }
 
 export function population(w: World, p: PlayerId): { used: number; queued: number; cap: number } {
   let used = 0, queued = 0, cap = 0;
   for (const e of w.actors.values()) {
-    if (e.kind === 'unit' && e.owner === p) used++;
+    if (e.kind === 'unit' && e.owner === p) { if (e.type !== 'cart') used++; }
     else if (e.kind === 'building' && e.owner === p) { queued += e.queue.filter(q => !isTech(q.type)).length; if (e.complete) cap += roomIn(w, e); }
   }
   return { used, queued, cap };
 }
 /** A finished road site turns into ground. */
 export function layRoad(w: World, b: Building): void { removeEntity(w, b); setRoad(w, b.ty * w.size + b.tx, b.owner); }
+/** Living Europe: a new Forum here would stand too close to another one, whoever owns that. */
+export const crowded = (w: World, tx: number, ty: number): boolean => { for (const b of w.sites.values()) if (b.type === 'townCenter' && (b.tx - tx) * (b.tx - tx) + (b.ty - ty) * (b.ty - ty) < FOUNDING.apart * FOUNDING.apart) return true; return false; };
 /** Water, fords and banks stay clear so nobody can wall off a crossing. Roads may use fords and run under your own gates. */
 export function canPlace(w: World, type: BuildingType, tx: number, ty: number, p: PlayerId, margin = 0): boolean {
-  const s = BUILDINGS[type].size;
+  const s = BUILDINGS[type].size; if (type === 'townCenter' && w.europe && crowded(w, tx, ty)) return false;
   if (type === 'gate' && inMap(w, tx, ty)) { const on = w.entities.get(w.occupancy[ty * w.size + tx]!); if (on?.kind === 'building' && on.type === 'wall' && on.owner === p) return true; }
   if (type === 'road') {
     const t = ty * w.size + tx; if (tx < 1 || ty < 1 || tx >= w.size - 1 || ty >= w.size - 1) return false;

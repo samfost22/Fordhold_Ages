@@ -3,13 +3,14 @@ import { WARBAND } from './data';
 import { GATHERINGS } from './europeMap';
 import { randInt } from './math';
 import { around } from './ranks';
-import { ONE, RESOURCES, type Unit, type UnitType, type World } from './types';
-import { addUnit, buildings, canAttack, removeEntity, tileOf, units } from './world';
+import { sum, wealth } from './towns';
+import { ONE, type Unit, type UnitType, type World } from './types';
+import { addUnit, buildings, canAttack, population, removeEntity, tileOf, units } from './world';
 
 /** How many Gauls the wealth of Rome draws: its people, and the goods in its stores. */
 export function bandSize(w: World): number {
-  const goods = RESOURCES.reduce((n, r) => n + w.players[0]!.stock[r], 0);
-  return Math.min(WARBAND.most, WARBAND.least + Math.floor([...units(w, 0)].length / WARBAND.perPeople) + Math.floor(goods / WARBAND.perGoods));
+  const goods = sum(wealth(w, 0));
+  return Math.min(WARBAND.most, WARBAND.least + Math.floor(population(w, 0).used / WARBAND.perPeople) + Math.floor(goods / WARBAND.perGoods));
 }
 /** Leads the Gauls from beyond the Alps: they gather, march on Rome, and go home with whoever is left. Called once a second. */
 export function leadWarband(w: World): Command[] {

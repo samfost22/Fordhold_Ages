@@ -38,6 +38,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   libyan: { ...FIELD, name: 'Libyan Spearman', hp: 98, attack: 8, reload: 22, speed: 100, armor: 3, heavy: true, versus: { rider: 150 }, blurb: 'The core of the army, many of them in armor taken from Romans.' },
   spaniard: { ...FIELD, name: 'Spanish Swordsman', peoples: ['iberian'], cost: { food: 60, gold: 40 }, trainTicks: 290, vsBuilding: 6, hp: 82, attack: 9, reload: 22, speed: 110, armor: 1, blurb: 'Quick with a short, curved sword.' },
   numidian: { ...FIELD, name: 'Numidian Rider', hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, blurb: 'The fastest on the field. Throws javelins and is gone.' },
+  cart: { ...FIELD, name: 'Ox Cart', hp: 60, attack: 0, reload: 30, speed: 84, sight: 5, armor: 0, blurb: 'Carries goods to another town. Whoever strikes it down drives away with the load.' },
 };
 /** `roads` and `woods` are habits of the computer: it lays a road toward its enemy, or gathers and strikes from the forest. */
 export interface SideDef { name: string; roads: boolean; woods: boolean; army: Partial<Record<UnitType, number>> }
@@ -135,6 +136,10 @@ export const NODES: Record<NodeType, { name: string; resource: ResourceKind; amo
   stoneOutcrop: { name: 'Stone outcrop', resource: 'stone', amount: 600, ticksPerUnit: 23 },
 };
 export const CARRY = 10;
+/** Goods on one cart, and carts one order can send. */
+export const CART = { load: 250, most: 20 };
+/** Living Europe: the era from which further Forums can be founded, how far they must be from any other (tiles from middle to middle), and the health a captured one keeps, in percent. */
+export const FOUNDING = { level: 2, apart: 24, left: 30 };
 /** Places in a training queue, and people one order can add to it. */
 export const MAX_QUEUE = 40, MAX_BATCH = 20;
 /** Room in a Domus from each era on. There is no other limit on how many people a town may have. */

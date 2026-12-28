@@ -2,12 +2,13 @@ import { BATTLE, BUILDINGS, UNITS } from '../data';
 import { len, randInt } from '../math';
 import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
-import { ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
-import { blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
+import { ONE, type Building, type Order, type PathGoal, type PlayerId, type Unit, type World } from '../types';
+import { bears, blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
 import { buildingDamage, fromBehind, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
 import { filesOf } from './blocks';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
+import { rob, seize } from './towns';
 
 type Target = Unit | Building;
 const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
@@ -28,14 +29,14 @@ export function acquire(w: World, u: Unit, tiles: number, includeBuildings: bool
 const isWall = (b: Building): boolean => b.type === 'wall' || b.type === 'gate';
 export function idle(w: World, u: Unit): void {
   u.state = 'idle';
-  if (u.type === 'villager' || --u.think > 0) return;
+  if (!bears(u) || --u.think > 0) return;
   u.think = 10;
   const t = acquire(w, u, UNITS[u.type].sight, u.type === 'ram', true);
   if (t) setOrder(u, { kind: 'attack', target: t.id, resume: { kind: 'move', x: tileOf(u.x), y: tileOf(u.y), aggressive: false } });
 }
 export function attack(w: World, u: Unit, o: { target: number; resume: Order | null }): void {
   const t = w.entities.get(o.target), d = UNITS[u.type], range = unitRange(w, u);
-  if (!t || t.kind === 'node' || inTruce(w) || (u.type === 'ram' && t.kind === 'unit')) { u.think = 0; return setOrder(u, o.resume); }
+  if (!t || t.kind === 'node' || t.owner === u.owner || inTruce(w) || (u.type === 'ram' && t.kind === 'unit')) { u.think = 0; return setOrder(u, o.resume); }
   if (--u.think <= 0) {
     u.think = 10; u.goal = null;
     // While marching, soldiers hitting a building turn on defenders who show up.
@@ -133,6 +134,7 @@ export function projectiles(w: World): void {
     const t = w.entities.get(p.target);
     if (t) { p.tx = centerX(t); p.ty = centerY(t); }
     if (++p.age < p.life || !t || t.kind === 'node') continue;
+    const from = w.entities.get(p.source); if (from && from.kind !== 'node' && from.owner === t.owner) continue; // It changed sides while the missile was in the air.
     damage(w, t, missileDamage(w, t, p.damage, p.x, p.y), p.source);
   }
   w.projectiles = w.projectiles.filter(p => p.age < p.life);
@@ -142,12 +144,17 @@ export function damage(w: World, t: Target, amount: number, source: number): voi
   t.hp -= t.kind === 'unit' ? Math.max(1, amount - unitArmor(w, t)) : amount; w.events.push({ type: 'hit', id: t.id, owner: t.owner });
   const ai = w.players[t.owner].ai;
   if (ai && (t.kind === 'building' || t.type === 'villager')) ai.alarm = { x: centerX(t), y: centerY(t), tick: w.tick };
-  if (t.kind === 'unit' && t.type !== 'villager' && t.type !== 'ram' && !t.order && w.entities.has(source)) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
-  if (t.hp > 0) return;
+  if (t.kind === 'unit' && isSoldier(t) && !t.order && w.entities.has(source)) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
+  if (t.hp > 0 || (w.europe && (t.type === 'cart' ? rob(w, t, culprit(w, t, source)) : t.kind === 'building' && t.type === 'townCenter' && t.complete && seize(w, t, culprit(w, t, source))))) return;
   w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
   removeEntity(w, t);
   // Whoever threw the javelin may be dead by the time it hits. With two sides it is still clear whose it was.
   const from = w.entities.get(source), by = from && from.kind !== 'node' ? from.owner : w.players.length === 2 ? 1 - t.owner : null;
   if (t.kind === 'unit') { w.players[t.owner]!.stats.lost++; if (by !== null) w.players[by]!.stats.killed++; }
   else if (t.type === 'townCenter' && ![...buildings(w, t.owner)].some(b => b.type === 'townCenter' && b.complete)) defeat(w, t.owner);
+}
+/** Whose blow it was. A shooter may be dead by the time his missile hits: then it was the closest enemy soldier's side. */
+function culprit(w: World, t: Target, source: number): PlayerId | null {
+  const from = w.entities.get(source); if (from && from.kind !== 'node' && from.owner !== t.owner) return from.owner;
+  let best: PlayerId | null = null, bd = 12 * ONE; for (const u of foes(w, t.owner)) if (bears(u)) { const d = distanceTo(u.x, u.y, t); if (d < bd) { bd = d; best = u.owner; } } return best;
 }

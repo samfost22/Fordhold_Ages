@@ -142,3 +142,19 @@ export const TOWNS = {
 } as const;
 /** Where Gauls from beyond the Alps gather: north of the Great St Bernard, the Spluegen and the Brenner. */
 export const GATHERINGS = [[160, 272], [176, 242], [190, 216]] as const;
+/** Names for towns and where they lay. The first eleven belong to the chief towns, in the order of TOWNS above in this file: Rome, then the peoples. */
+export const PLACES: readonly (readonly [name: string, x: number, y: number])[] = [
+  ['Rome', 301, 308], ['Clusium', 269, 292], ['Circeii', 324, 312], ['Malventum', 354, 287], ['Tarentum', 398, 261], ['Mediolanum', 189, 281], ['Segontia', 162, 431], ['Scodra', 382, 209],
+  ['Pella', 415, 205], ['Mattium', 154, 207], ['Seuthopolis', 402, 161], ['Ostia', 301, 314], ['Antium', 313, 315], ['Veii', 297, 307], ['Cosa', 271, 316], ['Narnia', 288, 294],
+  ['Spoletium', 287, 286], ['Perusia', 274, 284], ['Arretium', 258, 284], ['Florentia', 242, 287], ['Pisae', 230, 301], ['Luna', 217, 299], ['Genua', 196, 307], ['Ariminum', 256, 261],
+  ['Ancona', 280, 255], ['Firmum', 293, 262], ['Hadria', 310, 270], ['Alba Fucens', 312, 289], ['Aesernia', 335, 286], ['Capua', 346, 297], ['Neapolis', 351, 301], ['Paestum', 373, 298],
+  ['Luceria', 354, 270], ['Venusia', 373, 273], ['Barium', 386, 252], ['Brundisium', 398, 250], ['Croton', 411, 289], ['Rhegium', 408, 326], ['Bononia', 228, 270], ['Mutina', 219, 273],
+  ['Parma', 206, 278], ['Placentia', 195, 282], ['Cremona', 197, 276], ['Verona', 203, 255], ['Patavium', 217, 243], ['Aquileia', 233, 213], ['Augusta Taurinorum', 183, 307], ['Massilia', 192, 360],
+  ['Nemausus', 179, 356], ['Narbo', 179, 375], ['Tolosa', 164, 377], ['Burdigala', 139, 369], ['Lugdunum', 162, 320], ['Vesontio', 157, 286], ['Augustodunum', 149, 305], ['Avaricum', 137, 317],
+  ['Limonum', 129, 338], ['Cenabum', 128, 308], ['Lutetia', 123, 292], ['Durocortorum', 131, 273], ['Rotomagus', 112, 292], ['Condate', 105, 328], ['Augusta Treverorum', 144, 245], ['Colonia Agrippina', 139, 229],
+  ['Noviomagus', 126, 227], ['Mogontiacum', 154, 228], ['Argentorate', 159, 250], ['Vindonissa', 169, 260], ['Augusta Vindelicum', 185, 220], ['Tarraco', 192, 414], ['Caesaraugusta', 170, 416], ['Valentia', 198, 442],
+  ['Carthago Nova', 214, 467], ['Corduba', 177, 480], ['Hispalis', 171, 490], ['Toletum', 164, 453], ['Emerita', 154, 473], ['Numantia', 156, 421], ['Olisipo', 132, 487], ['Bracara', 114, 449],
+  ['Asturica', 123, 428], ['Pompaelo', 152, 403], ['Emona', 247, 198], ['Siscia', 283, 184], ['Salona', 326, 210], ['Carnuntum', 249, 165], ['Aquincum', 279, 153], ['Sirmium', 328, 170],
+  ['Singidunum', 337, 167], ['Naissus', 373, 176], ['Dyrrachium', 394, 222], ['Thessalonica', 419, 203], ['Philippi', 419, 188], ['Serdica', 390, 174], ['Philippopolis', 405, 171], ['Byzantium', 439, 151],
+  ['Athenae', 454, 230], ['Corinthus', 451, 240], ['Tomis', 395, 123], ['Sarmizegetusa', 342, 147], ['Napoca', 328, 132],
+];

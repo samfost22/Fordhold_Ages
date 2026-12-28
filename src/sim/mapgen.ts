@@ -1,7 +1,7 @@
 import { AI_LEVELS, RAID_AFTER_TRUCE, SIDE_OF } from './data';
 import { randInt, nextRandom, valueNoise } from './math';
 import { findPath } from './pathfind';
-import { TOWN_SIZE as N, ONE, Terrain, TICK_RATE, type Difficulty, type Era, type NodeType, type Player, type PlayerId, type World } from './types';
+import { TOWN_SIZE as N, ONE, Terrain, TICK_RATE, type Difficulty, type Era, type NodeType, type Player, type PlayerId, type SideId, type World } from './types';
 import type { Campaign } from './veterans';
 import { startInEra } from './upgrades';
 import { addBuilding, addNode, addUnit, blockedAt, isBlocked, nodes, pathGrid, removeEntity } from './world';
@@ -18,11 +18,13 @@ const fordDistance = (x: number, y: number): number => Math.min(...FORDS.map(f =
 
 export interface WorldOptions { seed: number; ai: boolean[]; difficulty: Difficulty; prepSeconds: number; startEra: Era; maxEra: Era; campaign?: Campaign }
 
+/** A side at the start. Computer sides on big maps know the land and need no `vis`. */
+export const newPlayer = (side: SideId, size: number, sees: boolean): Player => ({ side, stock: { food: 200, wood: 200, gold: 40, stone: 0 }, vis: new Uint8Array(sees ? size * size : 0), supply: new Uint8Array(size * size), level: 1, techs: [], boons: [], known: [], lessons: [], auto: { units: [], villagers: 20, saving: true }, ai: null, out: false, stats: { trained: 0, lost: 0, killed: 0 } });
 /** Bare map: all grass, no entities, clocks and stockpiles set. As many sides as `o.ai` has entries. */
 export function emptyWorld(o: WorldOptions, rng: number, size = N): World {
   const truceUntil = o.prepSeconds * TICK_RATE;
   const nextWave = Math.max(AI_LEVELS[o.difficulty].firstWave, truceUntil ? truceUntil + RAID_AFTER_TRUCE : 0);
-  const player = (id: PlayerId): Player => ({ side: SIDE_OF[Math.min(id, 1)]!, stock: { food: 200, wood: 200, gold: 40, stone: 0 }, vis: new Uint8Array(o.ai[id] && size > N ? 0 : size * size), supply: new Uint8Array(size * size), level: 1, techs: [], boons: [...(id === 0 ? o.campaign?.boons ?? [] : [])], known: [...(id === 0 ? o.campaign?.known ?? [] : [])], lessons: [...(id === 0 ? o.campaign?.lessons ?? [] : [])], auto: { units: [], villagers: 20, saving: true }, ai: o.ai[id] ? { difficulty: o.difficulty, nextWave, waves: 0, alarm: null, staging: null } : null, out: false, stats: { trained: 0, lost: 0, killed: 0 } });
+  const player = (id: PlayerId): Player => ({ ...newPlayer(SIDE_OF[Math.min(id, 1)]!, size, !(o.ai[id] && size > N)), boons: [...(id === 0 ? o.campaign?.boons ?? [] : [])], known: [...(id === 0 ? o.campaign?.known ?? [] : [])], lessons: [...(id === 0 ? o.campaign?.lessons ?? [] : [])], ai: o.ai[id] ? { difficulty: o.difficulty, nextWave, waves: 0, alarm: null, staging: null, recall: null } : null });
   return { seed: o.seed, rng, tick: 0, truceUntil, maxEra: Math.max(o.startEra, o.maxEra), nextId: 1, size, terrain: new Uint8Array(size * size), occupancy: new Int32Array(size * size), fields: new Int32Array(size * size), roads: new Uint8Array(size * size), paved: o.ai.map(() => 0), entities: new Map(), actors: new Map(), sites: new Map(), projectiles: [], battle: null, europe: null, players: o.ai.map((_, id) => player(id)), winner: null, events: [] };
 }
 /** Mirrored across the river so both sides get the same start. Retries until the bases are connected. */

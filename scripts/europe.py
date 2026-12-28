@@ -289,6 +289,7 @@ def write(ground):
         f.write('/** Where Rome and the chief town of each people lie. */\nexport const TOWNS = {\n')
         for name, (lon, lat) in TOWNS.items(): x, y = tile(lon, lat); f.write(f"  {name}: [{math.floor(x)}, {math.floor(y)}],\n")
         f.write('} as const;\n')
+        f.write('/** Where Gauls from beyond the Alps gather: north of the Great St Bernard, the Spluegen and the Brenner. */\nexport const GATHERINGS = [' + ', '.join('[%d, %d]' % tuple(math.floor(v) for v in tile(*q)) for q in GATHERINGS) + '] as const;\n')
     print(len(text), 'characters')
 
 
@@ -297,6 +298,9 @@ TOWNS = {
     'rome': (12.52, 41.93), 'etruscans': (11.75, 42.95), 'latins': (13.72, 41.38), 'samnites': (15.05, 41.12), 'greeks': (17.0, 40.65), 'gauls': (9.2, 45.5), 'iberians': (-2.6, 41.0),
     'illyrians': (19.5, 42.1), 'macedonians': (22.3, 40.8), 'germans': (9.6, 51.0), 'thracians': (25.4, 42.6),
 }
+
+
+GATHERINGS = [(6.9, 47.6), (9.4, 47.9), (11.4, 48.3)]
 
 
 def show(ground, path):

@@ -63,7 +63,7 @@ export function hashWorld(w: World): number {
   for (const p of w.players) {
     for (const r of RESOURCES) add(p.stock[r]);
     text(p.side); text([p.boons, p.known, p.lessons].join('/')); add(p.level); add(p.stats.lost); add(p.out ? 1 : 0); for (const t of p.techs) text(t); for (const t of p.auto.units) text(t); add(p.auto.villagers); add(p.auto.saving ? 1 : 0);
-    if (p.ai) { add(p.ai.difficulty); add(p.ai.nextWave); add(p.ai.waves); add(p.ai.alarm?.x ?? -1); add(p.ai.alarm?.y ?? -1); add(p.ai.alarm?.tick ?? -1); add(p.ai.staging?.x ?? -1); add(p.ai.staging?.y ?? -1); add(p.ai.staging?.until ?? -1); }
+    if (p.ai) { add(p.ai.difficulty); add(p.ai.nextWave); add(p.ai.waves); add(p.ai.alarm?.x ?? -1); add(p.ai.alarm?.y ?? -1); add(p.ai.alarm?.tick ?? -1); add(p.ai.staging?.x ?? -1); add(p.ai.staging?.y ?? -1); add(p.ai.staging?.until ?? -1); add(p.ai.recall ?? -1); }
     for (let i = 0; i < p.supply.length; i++) add((p.vis[i] ?? 0) + p.supply[i]! * 4);
   }
   for (const e of w.entities.values()) {
@@ -81,7 +81,7 @@ export function hashWorld(w: World): number {
     } else { add(e.tx); add(e.ty); add(e.amount); }
   }
   for (const p of w.projectiles) { add(p.x); add(p.y); add(p.target); add(p.source); add(p.damage); add(p.age); add(p.life); text(p.look); }
-  if (w.europe) text(w.europe.peoples.join());
+  if (w.europe) { const { peoples, rivals, warband: { side, gap, next, band } } = w.europe; text(peoples.join()); for (const r of rivals) add(r ?? -1); for (const n of [side, gap, next, ...(band ? [band.x, band.y, band.size, band.leave, band.until] : [])]) add(n); }
   if (w.battle) {
     text(w.battle.id); add(w.battle.breaks[0]); add(w.battle.breaks[1]); add(w.battle.start[0]); add(w.battle.start[1]);
     for (const m of w.battle.minds) { add(m.step); add(m.due ?? -1); }

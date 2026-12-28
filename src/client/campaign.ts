@@ -31,6 +31,8 @@ export function configFor(p: Progress, id: string, seed: number, difficulty: Dif
   const d = available(p, map).find(d => d.id === id); if (!d) return null;
   return { seed, ai: [false, true], scenario: { ...defended(d, held(p, map).length), difficulty }, campaign: { province: id, boons: boonsOf(p, map), known: [...p.known], lessons: lessonsOf(p, map), veterans: [...p.veterans] } };
 }
+/** What Rome takes along into the living Europe: everything the campaign has earned. Nothing if no province was won yet. */
+export const companions = (p: Progress): Pick<SimConfig, 'campaign'> => (p.won.length ? { campaign: { province: 'europe', boons: boonsOf(p), known: [...p.known], lessons: lessonsOf(p), veterans: [...p.veterans] } } : {});
 /** Research carries over, eras do not. Soldiers who were not chosen settle in the new province. */
 export function afterWin(p: Progress, id: string, w: World, chosen: readonly UnitType[]): Progress {
   const me = w.players[0], learned = new Set<TechId>([...p.known, ...me.known, ...me.techs]);

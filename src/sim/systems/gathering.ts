@@ -1,6 +1,6 @@
 import { BUILDINGS, CARRY, FARM, NODES } from '../data';
 import { ONE, Vis, type Building, type ResourceKind, type ResourceNode, type Unit, type World } from '../types';
-import { buildings, distanceTo, getBuilding, getNode, removeEntity, tileOf, units } from '../world';
+import { abroad, buildings, distanceTo, getBuilding, getNode, removeEntity, tileOf, units } from '../world';
 import { gatherTicks } from '../upgrades';
 import { close } from '../routes';
 import { face, travel } from './movement';
@@ -9,12 +9,12 @@ import { setOrder } from './orders';
 const REACH = Math.floor(ONE * 1.3);
 
 export function nearestNode(w: World, u: Unit, r: ResourceKind, maxTiles = 14): ResourceNode | null {
-  let best: ResourceNode | null = null, bd = maxTiles * ONE; const p = w.players[u.owner], N = w.size, cx = tileOf(u.x), cy = tileOf(u.y);
+  let best: ResourceNode | null = null, bd = maxTiles * ONE; const p = w.players[u.owner], N = w.size, cx = tileOf(u.x), cy = tileOf(u.y), foreign = abroad(w, u.owner);
   // Rings of tiles outward, because a big map has tens of thousands of trees. Of two equally close ones, the older.
   for (let k = 0; k <= maxTiles && (k - 1) * ONE <= bd; k++) for (let y = Math.max(0, cy - k); y <= Math.min(N - 1, cy + k); y++) for (let x = cx - k; x <= cx + k; x += Math.abs(y - cy) === k ? 1 : 2 * k || 1) {
     const id = x < 0 || x >= N ? 0 : w.occupancy[y * N + x]!; if (!id) continue; const n = w.entities.get(id);
     if (n?.kind !== 'node' || NODES[n.type].resource !== r || (!p.ai && p.vis[y * N + x] === Vis.Hidden)) continue;
-    const d = distanceTo(u.x, u.y, n); if (d < bd || (d === bd && best && n.id < best.id)) { if (!close(w, cy * N + cx, y * N + x)) continue; bd = d; best = n; }
+    const d = distanceTo(u.x, u.y, n); if (d < bd || (d === bd && best && n.id < best.id)) { if (foreign(x, y) || !close(w, cy * N + cx, y * N + x)) continue; bd = d; best = n; }
   }
   return best;
 }

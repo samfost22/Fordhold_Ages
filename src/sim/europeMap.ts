@@ -140,3 +140,5 @@ export const TOWNS = {
   germans: [157, 206],
   thracians: [402, 161],
 } as const;
+/** Where Gauls from beyond the Alps gather: north of the Great St Bernard, the Spluegen and the Brenner. */
+export const GATHERINGS = [[160, 272], [176, 242], [190, 216]] as const;

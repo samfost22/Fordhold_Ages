@@ -1,6 +1,6 @@
 import { len } from './math';
 import { ONE, type Unit, type World } from './types';
-import { hostile, units } from './world';
+import { hostile, minding, spares, units } from './world';
 
 /**
  * Everyone sorted into squares of 2 tiles, so that a search looks at neighbors instead of at whole armies. Derived from
@@ -20,10 +20,10 @@ export function sortUnits(w: World): Squares {
   return s;
 }
 /** The closest enemy less than this many tiles away. Of two equally close ones, the older. */
-export function nearestFoe(w: World, u: Unit, tiles: number): Unit | null {
+export function nearestFoe(w: World, u: Unit, tiles: number, guard = false): Unit | null {
   let s = squares.get(w); if (!s || s.tick !== w.tick) s = sortUnits(w);
   const { cells, side } = s, me = u.owner, cx = cellOf(u.x, side), cy = cellOf(u.y, side); let best: Unit | null = null, bd = tiles * ONE;
-  const look = (e: Unit): void => { if (!hostile(w, me, e.owner)) return; const d = len(e.x - u.x, e.y - u.y); if ((d < bd || (d === bd && best && e.id < best.id)) && w.entities.get(e.id) === e) { bd = d; best = e; } };
+  const look = (e: Unit): void => { if (!hostile(w, me, e.owner) || spares(w, me, e)) return; const d = len(e.x - u.x, e.y - u.y); if ((d < bd || (d === bd && best && e.id < best.id)) && w.entities.get(e.id) === e && !(guard && minding(w, me, e))) { bd = d; best = e; } };
   // Rings of squares outward. Everyone in ring r stood at least r - 1 squares away when sorted, and nobody has moved a full tile since.
   for (let r = 0; r < side && (r - 1) * CELL - ONE <= bd; r++) for (let y = cy - r; y <= cy + r; y++) {
     if (y < 0 || y >= side) continue;

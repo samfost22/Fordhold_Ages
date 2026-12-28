@@ -52,9 +52,30 @@ export const hostile = (_w: World, a: PlayerId, b: PlayerId): boolean => a !== b
 /** Everyone a side may fight, in id order. */
 export function* foes(w: World, me: PlayerId): Generator<Unit> { for (const u of units(w)) if (hostile(w, me, u.owner)) yield u; }
 export function* foeBuildings(w: World, me: PlayerId): Generator<Building> { for (const b of buildings(w)) if (hostile(w, me, b.owner)) yield b; }
+/** What soldiers may attack without being told to. In the living Europe a people goes only for the buildings of its rival, and leaves the Forum of another people standing. Rome takes on whatever is there. */
+export const prey = (w: World, me: PlayerId, b: Building): boolean => !w.europe || me === 0 || (b.owner === w.europe.rivals[me] && (b.owner === 0 || b.type !== 'townCenter'));
+/** Raiders of one people let the villagers of another work on. Rome neither gives nor gets that mercy. */
+export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && u.type === 'villager';
+/** Guards of a computer side leave everyone alone who stays on their own land, unless they are struck themselves. Only raiders, who march, go there. */
+export const minding = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && w.players[me]!.ai !== null && nearestForum(w, tileOf(u.x), tileOf(u.y)) === u.owner;
+/** Whose Forum lies closest to a tile. Beaten sides do not count. */
+function nearestForum(w: World, x: number, y: number): PlayerId | null {
+  let best: PlayerId | null = null, bd = Infinity; for (const b of buildings(w)) if (b.type === 'townCenter' && !w.players[b.owner]!.out) { const d = (b.tx + 2 - x) * (b.tx + 2 - x) + (b.ty + 2 - y) * (b.ty + 2 - y); if (d < bd) { bd = d; best = b.owner; } } return best;
+}
+/**
+ * With `share` below 100 a border strip counts as foreign too: 44 keeps to where one's own Forum is at most two thirds as far as the other (squares are compared).
+ * Tells for each tile whether it lies closer to the Forum of another living side than to one of `me`. Computer sides of the living Europe keep to their own land:
+ * otherwise neighbors would cut the same wood and be at each other's throats from the first minute.
+ */
+export function abroad(w: World, me: PlayerId, share = 100): (x: number, y: number) => boolean {
+  if (!w.europe || !w.players[me]!.ai) return () => false;
+  const own: Building[] = [], others: Building[] = []; for (const b of buildings(w)) if (b.type === 'townCenter') { if (b.owner === me) own.push(b); else if (!w.players[b.owner]!.out) others.push(b); }
+  const far = (all: Building[], x: number, y: number): number => all.reduce((d, b) => Math.min(d, (b.tx + 2 - x) * (b.tx + 2 - x) + (b.ty + 2 - y) * (b.ty + 2 - y)), Infinity);
+  return (x, y) => own.length > 0 && far(others, x, y) * share < far(own, x, y) * 100;
+}
 /** Takes a beaten side out of the match. The last one standing wins, except in the living world, which has no end. */
 export function defeat(w: World, p: PlayerId): void {
-  if (w.winner !== null) return; w.players[p]!.out = true;
+  if (w.winner !== null || w.players[p]!.out) return; w.players[p]!.out = true; w.events.push({ type: 'fallen', owner: p });
   const left = [...w.players.keys()].filter(i => !w.players[i]!.out); if (left.length === 1 && !w.europe) w.winner = left[0]!;
 }
 /** A finished road on this tile, or none. */

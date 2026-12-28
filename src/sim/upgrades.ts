@@ -23,7 +23,7 @@ export function queueTicks(w: World, p: PlayerId, t: UnitType | TechId): number 
 /** Work it takes to finish a building. */
 export const buildTicks = (w: World, p: PlayerId, t: BuildingType): number => (hasBoon(w, p, 'builders') ? Math.floor((BUILDINGS[t].buildTicks * 100) / 125) : BUILDINGS[t].buildTicks);
 /** Units a side has at all, whatever its era. */
-export const knows = (w: World, p: PlayerId, t: UnitType): boolean => !UNITS[t].battle && (UNITS[t].side === undefined || UNITS[t].side === w.players[p].side);
+export const knows = (w: World, p: PlayerId, t: UnitType): boolean => (UNITS[t].battle ? UNITS[t].peoples?.includes(w.players[p].side) === true : UNITS[t].side === undefined || UNITS[t].side === w.players[p].side);
 export const canTrain = (w: World, p: PlayerId, t: UnitType): boolean => knows(w, p, t) && w.players[p].level >= UNITS[t].level;
 
 export function maxHp(w: World, b: { type: BuildingType; owner: PlayerId }): number {

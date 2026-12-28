@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { companions, fresh } from '../src/client/campaign';
+import { PEOPLE, UNITS } from '../src/sim/data';
+import { PEOPLES, sideName } from '../src/sim/europe';
+import { nearestFoe } from '../src/sim/near';
+import { chooseRivals } from '../src/sim/rivals';
+import { Sim } from '../src/sim/sim';
+import { ONE, type Building, type PlayerId, type SideId, type Unit, type UnitType, type World } from '../src/sim/types';
+import { canTrain, knows } from '../src/sim/upgrades';
+import { abroad, addBuilding, addUnit, buildings, defeat, prey, tileOf, units } from '../src/sim/world';
+import { field } from './helpers';
+
+const europe = (seed: number, more = {}): Sim => new Sim({ seed, ai: [false, ...PEOPLES.map(() => true)], europe: true, ...more });
+const forum = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b => b.type === 'townCenter')!;
+const side = (id: string): PlayerId => PEOPLES.findIndex(p => p.id === id) + 1;
+const far = (a: Building, b: Building): number => (a.tx - b.tx) ** 2 + (a.ty - b.ty) ** 2;
+const put = (w: World, t: UnitType, p: PlayerId, tx: number, ty: number): Unit => addUnit(w, t, p, tx * ONE + 512, ty * ONE + 512);
+const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle);
+
+describe('the peoples of Europe', { timeout: 60000 }, () => {
+  it('train the soldiers of their own people and nobody else\'s', () => {
+    const w = europe(1).world, own: Partial<Record<SideId, UnitType[]>> = { gallic: ['gaul', 'chariot'], greek: ['pikeman', 'archer'], macedonian: ['pikeman', 'archer', 'elephant'], iberian: ['spaniard'] };
+    for (const [p, { side: s }] of w.players.entries()) expect(FIGHTERS.filter(t => knows(w, p, t)).sort(), sideName(w, p)).toEqual([...(own[s] ?? [])].sort());
+    for (const p of w.players) p.level = 1; expect(canTrain(w, side('macedonians'), 'elephant')).toBe(false); w.players[side('macedonians')]!.level = 3; expect(canTrain(w, side('macedonians'), 'elephant')).toBe(true);
+    const f = field().world; f.players[1]!.side = 'italic'; expect(FIGHTERS.some(t => knows(f, 0, t) || knows(f, 1, t))).toBe(false);
+  });
+  it('pay for them like everyone else, and an order for foreign soldiers is refused', () => {
+    const s = europe(1), w = s.world, p = side('greeks'), f = forum(w, p); w.players[p]!.ai = null; w.players[p]!.level = 3; w.players[p]!.stock = { food: 500, wood: 500, gold: 500, stone: 500 };
+    const b = addBuilding(w, 'barracks', p, f.tx + 6, f.ty, true); s.tick([{ player: p, type: 'train', building: b.id, unit: 'elephant' }, { player: p, type: 'train', building: b.id, unit: 'gaul' }]); expect(b.queue.length).toBe(0); expect(w.players[p]!.stock.gold).toBe(500);
+    s.tick([{ player: p, type: 'train', building: b.id, unit: 'pikeman' }]); expect(b.queue.length).toBe(1); expect(w.players[p]!.stock.gold).toBe(500 - UNITS.pikeman.cost.gold!); expect(w.players[p]!.stock.food).toBe(500 - UNITS.pikeman.cost.food!);
+  });
+  it('go for their nearest rival, and at most two for the same one', () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const w = europe(seed).world, check = (): void => {
+        const r = w.europe!.rivals, alive = [...w.players.keys()].filter(p => p < 11 && !w.players[p]!.out), after = (t: PlayerId): PlayerId[] => alive.filter(p => r[p] === t); expect(r[0]).toBeNull(); expect(r[w.europe!.warband.side]).toBe(0);
+        for (const p of alive) expect(after(p).length).toBeLessThanOrEqual(PEOPLE.foes); expect(r.slice(0, 11).every(t => t === null || !w.players[t]!.out)).toBe(true);
+        // Whoever lies closer than the chosen rival was already taken by two who live closer still.
+        for (const p of alive) if (p) for (const t of alive) if (t !== p && t !== r[p]) { const d = far(forum(w, p), forum(w, t)); if (r[p] === null || d < far(forum(w, p), forum(w, r[p]!))) { expect(after(t).length, `${sideName(w, p)} at ${sideName(w, t)}`).toBe(PEOPLE.foes); for (const q of after(t)) expect(far(forum(w, q), forum(w, t))).toBeLessThanOrEqual(d); } }
+      };
+      check(); for (const p of [side('latins'), side('gauls')]) { defeat(w, p); chooseRivals(w); check(); }
+    }
+  });
+  it('a third neighbor of Rome has to look elsewhere', () => {
+    const w = europe(1).world, a = forum(w, 0); [side('latins'), side('greeks'), side('gauls'), side('germans')].forEach((p, i) => { const f = forum(w, p); f.tx = a.tx + (i % 2 ? -1 : 1) * (18 + i); f.ty = a.ty + (i > 1 ? 1 : -1) * (18 + i); });
+    chooseRivals(w); const r = w.europe!.rivals, all = [...w.players.keys()].slice(0, 11), nearest = (p: PlayerId): PlayerId => all.filter(t => t !== p).sort((x, y) => far(forum(w, p), forum(w, x)) - far(forum(w, p), forum(w, y)))[0]!;
+    expect(all.filter(p => p && nearest(p) === 0).length).toBeGreaterThan(PEOPLE.foes); expect(all.filter(p => r[p] === 0).length).toBe(PEOPLE.foes); expect(r[side('latins')]).toBe(0); for (const p of all) if (p) expect(r[p]).not.toBeNull();
+  });
+  it('a side falls only once', () => { const w = europe(1).world; w.events = []; defeat(w, 4); defeat(w, 4); expect(w.events.filter(e => e.type === 'fallen')).toEqual([{ type: 'fallen', owner: 4 }]); });
+  it('leave the villagers and the Forum of another people alone, but not those of Rome', () => {
+    const w = europe(2).world, e = side('etruscans'), l = side('latins'), f = forum(w, e), x = f.tx - 8, y = f.ty, scout = put(w, 'militia', e, x, y); for (const u of [...units(w)]) if (u !== scout) { w.entities.delete(u.id); w.actors.delete(u.id); }
+    const v = put(w, 'villager', l, x + 1, y); expect(nearestFoe(w, scout, 6)).toBeNull(); const m = put(w, 'militia', l, x + 3, y); expect(nearestFoe(w, scout, 6)).toBe(m); const r = put(w, 'villager', 0, x + 2, y); expect(nearestFoe(w, scout, 6)).toBe(r);
+    const legion = put(w, 'militia', 0, x, y + 1); expect([v.id, scout.id]).toContain(nearestFoe(w, legion, 6)!.id);
+    w.europe!.rivals[e] = l; expect(prey(w, e, forum(w, l))).toBe(false); expect(prey(w, e, addBuilding(w, 'house', l, x, y - 6, true))).toBe(true); expect(prey(w, e, forum(w, 0))).toBe(false);
+    w.europe!.rivals[e] = 0; expect(prey(w, e, forum(w, 0))).toBe(true); expect(prey(w, 0, forum(w, l))).toBe(true);
+  });
+  it('keep their guards on their own land, and build and gather there too', () => {
+    const w = europe(2).world, l = side('latins'), a = forum(w, 0), b = forum(w, l); for (const u of [...units(w)]) { w.entities.delete(u.id); w.actors.delete(u.id); }
+    const guard = put(w, 'militia', l, a.tx - 2, a.ty), v = put(w, 'villager', 0, a.tx - 1, a.ty - 1); expect(nearestFoe(w, guard, 6, true)).toBeNull(); expect(nearestFoe(w, guard, 6)).toBe(v);
+    const out = abroad(w, l); expect(out(a.tx + 2, a.ty + 2)).toBe(true); expect(out(b.tx + 2, b.ty + 2)).toBe(false); expect(abroad(w, 0)(b.tx, b.ty)).toBe(false);
+    const mid = [(a.tx + b.tx + 4) / 2, (a.ty + b.ty + 4) / 2] as const, near = [b.tx + 2 + (mid[0] - b.tx - 2) * 0.92, b.ty + 2 + (mid[1] - b.ty - 2) * 0.92] as const; expect(out(...near)).toBe(false); expect(abroad(w, l, 44)(...near)).toBe(true);
+  });
+  it('Rome has peace in its first minutes, whatever the world', () => {
+    for (const seed of [1, 2, 3]) { const s = europe(seed), w = s.world, all = [...units(w, 0)].length; let dead = 0; for (let i = 0; i < 6000; i++) { s.tick(); dead += w.events.filter(e => e.type === 'death' && e.owner === 0).length; } expect(dead, `world ${seed}`).toBe(0); expect([...units(w, 0)].length).toBe(all); }
+  });
+  it('raiders between two peoples go home after a while, and do not raid on the way', () => {
+    const s = europe(3), w = s.world, p = side('iberians'), t = w.europe!.rivals[p]!; expect(t).toBeGreaterThan(0); const f = forum(w, p); for (let i = 0; i < 12; i++) put(w, 'spaniard', p, f.tx - 3 + (i % 6), f.ty + 6 + (i > 5 ? 1 : 0)); w.players[p]!.ai!.nextWave = 0;
+    let at = 0; for (let i = 0; i < 200 && !at; i++) { s.tick(); if (w.events.some(e => e.type === 'raid' && e.owner === p && e.on === t)) at = w.tick; } expect(at).toBeGreaterThan(0); const back = w.players[p]!.ai!.recall!; expect(back).toBeGreaterThan(at + PEOPLE.stay); expect([...units(w, p)].some(u => u.order?.kind === 'move' && u.order.aggressive)).toBe(true);
+    while (w.tick < back + 100) s.tick(); expect(w.players[p]!.ai!.recall).toBeNull(); const away = [...units(w, p)].filter(u => u.type !== 'villager' && Math.max(Math.abs(tileOf(u.x) - f.tx), Math.abs(tileOf(u.y) - f.ty)) > 20); for (const u of away) expect(u.order?.kind === 'move' && !u.order.aggressive).toBe(true);
+    expect(w.players[t]!.out).toBe(false);
+  });
+});
+
+describe('from the campaign to Europe', () => {
+  it('veterans, research and rewards come along if a province was won', () => {
+    expect(companions(fresh())).toEqual({}); const c = companions({ ...fresh(), won: ['latium'], known: ['weapons1'], veterans: ['militia', 'slinger'] }), plain = europe(1).world, w = europe(1, c).world;
+    expect([...units(w, 0)].length).toBe([...units(plain, 0)].length + 2); expect(w.players[0]!.known).toContain('weapons1'); expect(w.players[0]!.lessons.length).toBeGreaterThan(0); expect(Object.values(w.players[0]!.stock).reduce((a, b) => a + b, 0)).toBeGreaterThan(Object.values(plain.players[0]!.stock).reduce((a, b) => a + b, 0));
+    expect([...units(w, 1)].length).toBe([...units(plain, 1)].length);
+  });
+});

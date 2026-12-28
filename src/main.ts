@@ -1,5 +1,5 @@
 import './style.css';
-import { provinceOf } from './client/campaign';
+import { companions, loadCampaign, provinceOf } from './client/campaign';
 import { BattleScreen, outcome, sideOf } from './client/battleScreen';
 import { CampaignScreen } from './client/campaignScreen';
 import { Editor } from './client/editor';
@@ -47,6 +47,8 @@ function boot(saved: Saved): void {
     if (e.type === 'researched') { const era = eraOf(e.tech) > 0, name = TECHS[e.tech].name; if (e.owner === client.me) say(client, era ? `Your people enter the ${name} era` : `${name} ready`); else if (era && !loop.sim.world.europe) say(client, `The enemy enters the ${name} era`); }
     if (e.type === 'truceOver') say(client, 'Prep time is over. Fighting is now allowed');
     if (e.type === 'raid' && e.on === client.me) say(client, loop.sim.world.europe ? `The ${sideName(loop.sim.world, e.owner)} are marching against you` : 'An enemy raid is on its way');
+    if (e.type === 'gathering' && e.on === client.me) say(client, 'Gauls are gathering beyond the Alps. Strengthen the north');
+    if (e.type === 'fallen' && loop.sim.world.europe && e.owner !== client.me) say(client, `The ${sideName(loop.sim.world, e.owner)} have fallen`);
     if (e.type === 'rejected' && e.owner === client.me) say(client, e.reason);
     if (e.type === 'hit' && e.owner === client.me && !loop.sim.world.battle && now - lastWarn > 14000) { lastWarn = now; say(client, 'You are under attack'); }
   }
@@ -71,7 +73,7 @@ function boot(saved: Saved): void {
 
   function menu(): void { mode('menu'); showWorld(); show('Fordhold', 'Lead Rome from a village on the Tiber to master of Italy. Gather, build, lay roads and raze the enemy Forum.', true); list(); const m = loadMatch('menu'); el('resume').hidden = !m; el('stale').hidden = !staleMatch('menu'); el('spoils').hidden = el('result').hidden = true; if (m) { const t = Math.floor(m.world.tick / 1200); el('resume').textContent = `Continue match (${ERAS[m.world.players[0].level - 1]}, ${t} min)`; } }
   let sure = -Infinity;
-  function showWorld(): void { sure = -Infinity; const k = kept[0]; el('wcont').hidden = !k; if (k) el('wcont').textContent = `Continue your world (${ERAS[k.era - 1]}, ${k.minutes} min)`; el('wnew').textContent = 'New world'; el('wnew').classList.toggle('hot', !k); }
+  function showWorld(): void { sure = -Infinity; const p = loadCampaign().progress, n = p.veterans.length; el('wbring').hidden = !p.won.length; el('wvetn').textContent = `Bring your campaign along: ${n ? `${n} veteran${n > 1 ? 's' : ''}, ` : ''}research and rewards`; const k = kept[0]; el('wcont').hidden = !k; if (k) el('wcont').textContent = `Continue your world (${ERAS[k.era - 1]}, ${k.minutes} min)`; el('wnew').textContent = 'New world'; el('wnew').classList.toggle('hot', !k); }
   function show(title: string, lead: string, main: boolean): void {
     el('panel').hidden = false; el('title').textContent = title; el('lead').textContent = lead; el('setup').hidden = !main; el('mid').hidden = main;
     if (!main) { el('go').hidden = ended; el('leave').textContent = { edit: 'Back to builder', campaign: 'Back to the map', battle: 'All battles', menu: 'Leave to menu', world: 'Leave to menu' }[from]; el('fresh').textContent = !ended ? 'Restart' : from === 'campaign' || from === 'battle' ? 'Try again' : 'Play again'; }
@@ -98,7 +100,7 @@ function boot(saved: Saved): void {
   el('play').onclick = () => { unlock(); start({ seed: newSeed(), ai: [false, true], difficulty: Number(el<HTMLSelectElement>('qdiff').value) as Difficulty, prepSeconds: Number(el<HTMLSelectElement>('qprep').value), startEra: Number(el<HTMLSelectElement>('qstart').value) as Era, maxEra: Math.max(Number(el<HTMLSelectElement>('qstart').value), Number(el<HTMLSelectElement>('qend').value)) as Era }, 'menu'); };
   el('resume').onclick = () => { const m = loadMatch('menu'); if (m) { unlock(); enter(new Sim(m.config, m), 'menu'); } };
   el('wcont').onclick = openWorld;
-  el('wnew').onclick = () => { if (kept.length && performance.now() - sure > 4000) { sure = performance.now(); el('wnew').textContent = 'Click again to replace your world'; return; } unlock(); start({ seed: newSeed(), ai: [false, ...PEOPLES.map(() => true)], europe: true, difficulty: Number(el<HTMLSelectElement>('wdif').value) as Difficulty }, 'world'); };
+  el('wnew').onclick = () => { if (kept.length && performance.now() - sure > 4000) { sure = performance.now(); el('wnew').textContent = 'Click again to replace your world'; return; } unlock(); start({ seed: newSeed(), ai: [false, ...PEOPLES.map(() => true)], europe: true, difficulty: Number(el<HTMLSelectElement>('wdif').value) as Difficulty, ...(el<HTMLInputElement>('wvets').checked && companions(loadCampaign().progress)) }, 'world'); };
   void worlds().then(k => { kept = k; if (client.mode === 'menu') showWorld(); });
   el('campaign').onclick = () => { unlock(); campaign.open(); };
   el('battles').onclick = () => { unlock(); wars.open(); };

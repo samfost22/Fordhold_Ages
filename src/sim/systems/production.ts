@@ -34,7 +34,7 @@ function standing(w: World, u: Unit, x: number, y: number): { x: number; y: numb
  * A side that never lost anybody is exempt, so a scenario can still hold an empty town that has to be razed.
  */
 export function stranded(w: World, p: PlayerId): boolean {
-  if (!w.players[p].stats.lost || !units(w, p).next().done) return false;
+  if (p === w.europe?.warband.side || !w.players[p].stats.lost || !units(w, p).next().done) return false;
   return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(w, p, queueCost(w, p, t)))));
 }
 /** Carries out the town's standing orders. Builds whichever chosen soldier there are fewest of, so a mix stays even. */

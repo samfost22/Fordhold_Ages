@@ -20,9 +20,9 @@ const duel = (a: UnitType, b: UnitType, n = 12): [number, number] => {
 };
 
 describe('soldiers of the famous battles', () => {
-  it('there are nine of them, and no town, side or building knows them', () => {
+  it('there are nine of them, and no town of Rome or Italy knows them', () => {
     expect(FIGHTERS.length).toBe(9); const w = field().world; for (const p of w.players) p.level = 3;
-    for (const t of FIGHTERS) { for (const p of [0, 1] as const) expect(knows(w, p, t) || canTrain(w, p, t)).toBe(false); expect(Object.values(BUILDINGS).some(b => b.trains.includes(t))).toBe(false); expect(canFollow(t)).toBe(false); expect(TOWNSPEOPLE).not.toContain(t); }
+    for (const t of FIGHTERS) { for (const p of [0, 1] as const) expect(knows(w, p, t) || canTrain(w, p, t)).toBe(false); expect(Object.values(BUILDINGS).some(b => b.trains.includes(t))).toBe(UNITS[t].peoples !== undefined); expect(canFollow(t)).toBe(false); expect(TOWNSPEOPLE).not.toContain(t); }
     expect(canFollow('hastatus')).toBe(true); expect(TOWNSPEOPLE).toContain('villager');
   });
   it('an order to train one is refused', () => {

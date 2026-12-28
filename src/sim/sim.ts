@@ -16,6 +16,8 @@ import { stepUnit } from './systems/orders';
 import { produce, stranded } from './systems/production';
 import { feed, updateSupply } from './systems/supply';
 import { updateVision } from './systems/vision';
+import { chooseRivals } from './rivals';
+import { leadWarband } from './warbands';
 import { AI_LEVELS, LAST_ERA } from './data';
 import { arrive, type Campaign } from './veterans';
 import { worldFromScenario, type Scenario } from './scenario';
@@ -48,6 +50,7 @@ export class Sim {
     for (const command of commands) { this.log.push({ tick: w.tick, command }); applyCommand(w, command); }
     if (w.battle) return this.fight();
     for (const [p, { ai, out }] of w.players.entries()) if (ai && !out) { const every = AI_LEVELS[ai.difficulty].thinkEvery; if (w.tick % every === (p * 7) % every) for (const c of think(w, p)) applyCommand(w, c); }
+    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); }
     sortUnits(w);
     for (const e of [...w.actors.values()]) {
       if (!w.entities.has(e.id)) continue;

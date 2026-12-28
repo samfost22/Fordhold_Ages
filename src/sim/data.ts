@@ -6,7 +6,8 @@ export interface UnitDef { name: string; hp: number; attack: number; vsBuilding:
   /** Extra armor while not marching. */ brace?: number;
   /** Only this side can train it. */ side?: SideId;
   /** Percent more damage and extra armor among trees, where these fighters also feed themselves. */ forest?: { damage: number; armor: number };
-  /** Fights only in famous battles. No town trains it and no scenario holds it. */ battle?: true;
+  /** Belongs to famous battles. No scenario holds it, and no town trains it except those of `peoples`. */ battle?: true;
+  /** Who trains it in the living Europe. */ peoples?: readonly SideId[];
   /** Hits this far away in melee, in units. */ pike?: number;
   /** Each blow also does this percent of its damage to every other enemy beside the target. */ sweep?: number;
   /** Animals in one figure, for those that are not counted in men. */ beasts?: number;
@@ -29,13 +30,13 @@ export const UNITS: Record<UnitType, UnitDef> = {
   javelineer: { name: 'Javelin Thrower', hp: 46, attack: 9, vsBuilding: 3, range: 4608, reload: 36, speed: 114, sight: 8, cost: { food: 45, gold: 25 }, trainTicks: 270, level: 2, armor: 0, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Strikes from 4 tiles away. Hits 25% harder with 1 more armor among trees.' },
   ram: { name: 'Ram', hp: 200, attack: 0, vsBuilding: 45, range: 0, reload: 46, speed: 66, sight: 6, cost: { wood: 150, gold: 60 }, trainTicks: 480, level: 3, armor: 4, blurb: 'Smashes walls, towers and halls. Cannot hit units.' },
   veles: { ...FIELD, name: 'Light Infantry', hp: 48, attack: 8, range: 4608, reload: 36, speed: 122, sight: 8, armor: 0, versus: { elephant: 500 }, blurb: 'The youngest and poorest citizens. Javelins from 4 tiles away, and the best answer to elephants.' },
-  gaul: { ...FIELD, name: 'Gallic Swordsman', hp: 78, attack: 9, reload: 26, speed: 114, armor: 0, blurb: 'Hits hard with a long sword, but wears no armor.' },
-  chariot: { ...FIELD, name: 'Gallic Chariot', hp: 150, attack: 15, reload: 34, speed: 170, sight: 9, armor: 1, versus: { rider: 180 }, blurb: 'Horses that never saw one run from it. Weak against long spears.' },
-  pikeman: { ...FIELD, name: 'Greek Pikeman', hp: 88, attack: 9, reload: 24, speed: 82, armor: 2, brace: 2, pike: 2400, versus: { rider: 200, numidian: 200 }, blurb: 'The pike strikes before a sword can. Slow, and lost once someone gets behind it.' },
-  archer: { ...FIELD, name: 'Archer', hp: 38, attack: 6, range: 6 * 1024, reload: 34, speed: 108, sight: 9, armor: 0, blurb: 'Shoots 6 tiles far. Keep others in front.' },
-  elephant: { ...FIELD, name: 'War Elephant', hp: 380, attack: 26, reload: 44, speed: 118, sight: 9, armor: 4, sweep: 60, beasts: 5, versus: { rider: 200, numidian: 150 }, blurb: 'Strikes everyone around its target. Horses fear it, javelins bring it down.' },
+  gaul: { ...FIELD, name: 'Gallic Swordsman', peoples: ['gallic'], cost: { food: 60, gold: 30 }, trainTicks: 280, vsBuilding: 6, hp: 78, attack: 9, reload: 26, speed: 114, armor: 0, blurb: 'Hits hard with a long sword, but wears no armor.' },
+  chariot: { ...FIELD, name: 'Gallic Chariot', peoples: ['gallic'], cost: { food: 110, gold: 75 }, trainTicks: 460, vsBuilding: 5, level: 2, hp: 150, attack: 15, reload: 34, speed: 170, sight: 9, armor: 1, versus: { rider: 180 }, blurb: 'Horses that never saw one run from it. Weak against long spears.' },
+  pikeman: { ...FIELD, name: 'Greek Pikeman', peoples: ['greek', 'macedonian'], cost: { food: 70, gold: 45 }, trainTicks: 320, vsBuilding: 5, level: 2, hp: 88, attack: 9, reload: 24, speed: 82, armor: 2, brace: 2, pike: 2400, versus: { rider: 200, numidian: 200 }, blurb: 'The pike strikes before a sword can. Slow, and lost once someone gets behind it.' },
+  archer: { ...FIELD, name: 'Archer', peoples: ['greek', 'macedonian'], cost: { food: 40, gold: 30 }, trainTicks: 280, vsBuilding: 2, hp: 38, attack: 6, range: 6 * 1024, reload: 34, speed: 108, sight: 9, armor: 0, blurb: 'Shoots 6 tiles far. Keep others in front.' },
+  elephant: { ...FIELD, name: 'War Elephant', peoples: ['macedonian'], cost: { food: 260, gold: 180 }, trainTicks: 900, vsBuilding: 22, level: 3, hp: 380, attack: 26, reload: 44, speed: 118, sight: 9, armor: 4, sweep: 60, beasts: 5, versus: { rider: 200, numidian: 150 }, blurb: 'Strikes everyone around its target. Horses fear it, javelins bring it down.' },
   libyan: { ...FIELD, name: 'Libyan Spearman', hp: 98, attack: 8, reload: 22, speed: 100, armor: 3, heavy: true, versus: { rider: 150 }, blurb: 'The core of the army, many of them in armor taken from Romans.' },
-  spaniard: { ...FIELD, name: 'Spanish Swordsman', hp: 82, attack: 9, reload: 22, speed: 110, armor: 1, blurb: 'Quick with a short, curved sword.' },
+  spaniard: { ...FIELD, name: 'Spanish Swordsman', peoples: ['iberian'], cost: { food: 60, gold: 40 }, trainTicks: 290, vsBuilding: 6, hp: 82, attack: 9, reload: 22, speed: 110, armor: 1, blurb: 'Quick with a short, curved sword.' },
   numidian: { ...FIELD, name: 'Numidian Rider', hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, blurb: 'The fastest on the field. Throws javelins and is gone.' },
 };
 /** `roads` and `woods` are habits of the computer: it lays a road toward its enemy, or gathers and strikes from the forest. */
@@ -43,6 +44,10 @@ export interface SideDef { name: string; roads: boolean; woods: boolean; army: P
 export const SIDES: Record<SideId, SideDef> = {
   rome: { name: 'Rome', roads: true, woods: false, army: { militia: 4, slinger: 3, rider: 3, hastatus: 4, princeps: 3, triarius: 2 } },
   italic: { name: 'The peoples of Italy', roads: false, woods: true, army: { militia: 3, slinger: 2, rider: 2, hillman: 5, javelineer: 4 } },
+  gallic: { name: 'Gauls', roads: false, woods: false, army: { militia: 2, gaul: 7, chariot: 2, rider: 1 } },
+  greek: { name: 'Greeks', roads: false, woods: false, army: { militia: 3, slinger: 1, rider: 2, pikeman: 5, archer: 3 } },
+  macedonian: { name: 'Macedonians', roads: false, woods: false, army: { militia: 2, rider: 3, pikeman: 6, archer: 2, elephant: 1 } },
+  iberian: { name: 'Iberians', roads: false, woods: false, army: { militia: 2, slinger: 3, rider: 2, spaniard: 6 } },
 };
 /** Everyone a town, a scenario or the campaign can have. */
 export const TOWNSPEOPLE = (Object.keys(UNITS) as UnitType[]).filter(t => !UNITS[t].battle);
@@ -59,7 +64,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   mill: { name: 'Granary', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food. Feeds soldiers within 12 tiles, so build one near the front.' },
   lumberCamp: { name: 'Lumber Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['wood'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for wood.' },
   miningCamp: { name: 'Mining Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['gold', 'stone'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for gold and stone.' },
-  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'hillman', 'javelineer', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
+  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'hillman', 'javelineer', 'gaul', 'chariot', 'spaniard', 'pikeman', 'archer', 'elephant', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
   farm: { name: 'Field', size: 3, hp: 120, cost: { wood: 60 }, buildTicks: 160, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Endless food for 2 villagers. Plant it beside a Granary or the Forum.' },
   wall: { name: 'Fence', size: 1, hp: 180, cost: { wood: 2 }, buildTicks: 36, pop: 0, sight: 2, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drag to draw a line. Tufa walls turn it to stone.' },
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },
@@ -141,5 +146,12 @@ export const AI_LEVELS: readonly [AiLevel, AiLevel, AiLevel] = [
   { name: 'Even', villagers: 15, firstWave: 390 * 20, waveGap: 100 * 20, waveSize: 6, waveGrowth: 2, army: 22, thinkEvery: 40 },
   { name: 'Ruthless', villagers: 26, firstWave: 250 * 20, waveGap: 70 * 20, waveSize: 8, waveGrowth: 5, army: 44, thinkEvery: 20 },
 ];
+/**
+ * How the computer leads the peoples of the living Europe. `foes`: how many may go for the same side at a time. `share`: each of them raids Rome this many times more rarely than a lone enemy would. `growth`: villagers a town adds over time,
+ * and `every` how many of its thoughts it takes for one. `pause`: raids between two peoples are this many times rarer than raids on Rome. `stay`: ticks before such a raid turns back.
+ */
+export const PEOPLE = { foes: 2, share: 2, growth: 25, every: 60, pause: 3, stay: 75 * 20 };
+/** Gauls from beyond the Alps: `first` and `gap` in raids of the computer, the time they take to gather, how long they stay away from home, and their numbers. */
+export const WARBAND = { first: 2, gap: 5, gather: 90 * 20, away: 300 * 20, least: 6, perPeople: 6, perGoods: 400, most: 250 };
 /** Breathing room between the end of the truce and the first raid. */
 export const RAID_AFTER_TRUCE = 20 * 20;

@@ -3,7 +3,7 @@ import { len, randInt } from '../math';
 import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
-import { blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
+import { blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
 import { buildingDamage, fromBehind, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
 import { filesOf } from './blocks';
 import { face, travel } from './movement';
@@ -18,11 +18,11 @@ export const VOLLEY_RANGE = 4 * ONE;
 /** Soldiers sent at a building turn on people this near, and let them go this far from the building. */
 const ENGAGE = 5, LEASH = 8 * ONE;
 
-export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean): Target | null {
+export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean, guard = false): Target | null {
   if (inTruce(w)) return null;
-  let best: Target | null = u.type === 'ram' ? null : nearestFoe(w, u, tiles), bd = tiles * ONE;
+  let best: Target | null = u.type === 'ram' ? null : nearestFoe(w, u, tiles, guard), bd = tiles * ONE;
   // Walls come last: a real target is better if there is a way round to it.
-  for (const walls of [false, true]) if (!best && includeBuildings) for (const b of foeBuildings(w, u.owner)) if (isWall(b) === walls && canAttack(b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
+  for (const walls of [false, true]) if (!best && includeBuildings) for (const b of foeBuildings(w, u.owner)) if (isWall(b) === walls && canAttack(b) && prey(w, u.owner, b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 const isWall = (b: Building): boolean => b.type === 'wall' || b.type === 'gate';
@@ -30,7 +30,7 @@ export function idle(w: World, u: Unit): void {
   u.state = 'idle';
   if (u.type === 'villager' || --u.think > 0) return;
   u.think = 10;
-  const t = acquire(w, u, UNITS[u.type].sight, u.type === 'ram');
+  const t = acquire(w, u, UNITS[u.type].sight, u.type === 'ram', true);
   if (t) setOrder(u, { kind: 'attack', target: t.id, resume: { kind: 'move', x: tileOf(u.x), y: tileOf(u.y), aggressive: false } });
 }
 export function attack(w: World, u: Unit, o: { target: number; resume: Order | null }): void {
@@ -90,6 +90,7 @@ function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of 
 function beside(w: World, u: Unit, range: number): Unit | null {
   let best: Unit | null = null, bd = ENGAGE * ONE + 1, near: Set<number> | null = null;
   for (const e of foes(w, u.owner)) {
+    if (spares(w, u.owner, e)) continue;
     const d = len(e.x - u.x, e.y - u.y);
     if (d < bd && (d <= range || (near ??= stepsFrom(w, u, ENGAGE + 2)).has(tileOf(e.y) * w.size + tileOf(e.x)))) { bd = d; best = e; }
   }

@@ -1,5 +1,6 @@
 import type { LoggedCommand, SimConfig } from './sim';
 import { MAX_SIDES, type Entity, type NodeType, type Player, type World } from './types';
+import { peoplesOf } from './europe';
 import { occupy } from './world';
 
 type Derived = 'paved' | 'occupancy' | 'fields' | 'actors' | 'sites' | 'events';
@@ -31,6 +32,7 @@ export function readSnapshot(raw: unknown): { config: SimConfig; log: LoggedComm
     all.sort((a, b) => a.id - b.id);
     const w: World = { ...rest, terrain, roads, paved, occupancy: new Int32Array(n), fields: new Int32Array(n), entities: new Map(all.map(e => [e.id, e])), actors: new Map(), sites: new Map(), players, events: [] };
     for (const e of all) { if (e.kind !== 'unit') occupy(w, e, e.id); if (e.kind !== 'node') w.actors.set(e.id, e); if (e.kind === 'building') w.sites.set(e.id, e); }
+    if (w.europe && !w.europe.rivals) peoplesOf(w, s.config.difficulty ?? 1); // Saved before the peoples had rivals.
     return { config: s.config, log: s.log, world: w };
   } catch { return null; }
 }

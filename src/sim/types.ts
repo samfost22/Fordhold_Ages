@@ -11,7 +11,7 @@ export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'ston
 export type Cost = Partial<Record<ResourceKind, number>>;
 
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
-  /* Only in famous battles. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian';
+  /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
@@ -23,7 +23,7 @@ export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
 /** Index into World.players. In a match of two sides 0 is Rome and 1 the rival. */
 export type PlayerId = number;
 /** Who a player leads. A key into SIDES, so later chapters can add rivals. */
-export type SideId = 'rome' | 'italic';
+export type SideId = 'rome' | 'italic' /* Only in the living Europe. */ | 'gallic' | 'greek' | 'macedonian' | 'iberian';
 export type Difficulty = 0 | 1 | 2;
 export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -101,7 +101,8 @@ export interface Player {
   auto: { units: UnitType[]; villagers: number; saving: boolean };
   ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null;
     /** Wood where a raid gathers before it strikes, and when it stops waiting for stragglers. */
-    staging: { x: number; y: number; until: number } | null } | null;
+    staging: { x: number; y: number; until: number } | null;
+    /** Living Europe: when a raid on another people turns back. */ recall: number | null } | null;
   /** Beaten: no Forum left, or nobody to go on with. */ out: boolean;
   stats: { trained: number; lost: number; killed: number };
 }
@@ -116,6 +117,8 @@ export type SimEvent =
   | { type: 'researched'; owner: PlayerId; tech: TechId }
   | { type: 'truceOver' }
   | { type: 'raid'; owner: PlayerId; /** Whom it is meant for. */ on: PlayerId }
+  /** Gauls gather beyond the Alps and will set out in so many ticks. */ | { type: 'gathering'; on: PlayerId; ticks: number }
+  /** A side is beaten. */ | { type: 'fallen'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 
 /** `attack` goes for whoever is near, `withdraw` steps back facing the enemy and only parries. */
@@ -135,7 +138,12 @@ export interface Mind { step: number; due: number | null }
 export interface Battle { id: string; blocks: Block[]; /** One for each block. */ minds: Mind[]; /** Percent of each army that has to fall before the rest runs, and its figures at the start. */ breaks: [number, number]; start: [number, number] }
 
 /** `peoples[i]` leads side i + 1. Side 0 is Rome. */
-export interface Europe { peoples: string[] }
+export interface Europe { peoples: string[];
+  /** Whom each side goes for, or null for nobody. */ rivals: (PlayerId | null)[];
+  warband: Warband }
+/** Gauls from beyond the Alps. They have a side of their own without any town, which therefore can never be beaten. */
+export interface Warband { side: PlayerId; /** Ticks between one band and the next. */ gap: number; /** When the next one gathers. */ next: number;
+  /** The one on the way: its gathering place, its size at the start, when it sets out and when it turns back. */ band: { x: number; y: number; size: number; leave: number; until: number } | null }
 
 export interface World {
   seed: number; rng: number; tick: number; nextId: number;

@@ -14,7 +14,7 @@ export class Minimap {
   toTile(cx: number, cy: number): Pt { const [a, b] = this.toPlane(cx, cy); return [(a / HX + b / HY) / 2, (b / HY - a / HX) / 2]; }
   private readonly layer = document.createElement('canvas'); private fresh = 0;
   /** Roads, trees and mines. They change slowly, so a big map looks through all of them only every other second. */
-  private standing(): HTMLCanvasElement {
+  standing(): HTMLCanvasElement {
     const { layer } = this, w = this.loop.sim.world, N = w.size; if (layer.width !== N) { layer.width = layer.height = N; this.fresh = 0; }
     if (this.fresh-- > 0) return layer; this.fresh = N > 128 ? 20 : 0;
     const g = layer.getContext('2d')!, vis = this.view.sight(); g.clearRect(0, 0, N, N); g.fillStyle = '#d9bd8a'; for (let t = 0; t < N * N; t++) if (w.roads[t] && (!vis || vis[t])) g.fillRect(t % N, Math.floor(t / N), 1, 1);

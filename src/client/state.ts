@@ -15,12 +15,14 @@ export interface ClientState {
   /** Famous battles: chosen blocks, and the way they will face while the order is being dragged, both in screen pixels. */
   blocks: number[]; aim: { x0: number; y0: number; x1: number; y1: number } | null;
   debug: boolean; paused: boolean; speed: number; message: string; messageUntil: number;
+  /** The view of the whole empire is open. */ empire: boolean;
+  /** Tile the message on screen is about, and what was reported lately, newest last. */ place: [number, number] | null; news: { text: string; place: [number, number] | null; tick: number; bad: boolean }[];
   send(c: Intent): void;
 }
 export function createClient(queue: Command[]): ClientState {
   const c: ClientState = {
     mode: 'menu', stamp: null, stroke: new Map(), me: 0, selection: [], placing: null, batch: 1, wallFrom: null, attackMove: false, pointer: { x: 0, y: 0, inside: false }, box: null, blocks: [], aim: null,
-    debug: false, paused: false, speed: 1, message: '', messageUntil: 0,
+    debug: false, paused: false, speed: 1, message: '', messageUntil: 0, empire: false, place: null, news: [],
     send: cmd => { queue.push({ ...cmd, player: c.me } as Command); },
   };
   return c;
@@ -29,4 +31,6 @@ export function createClient(queue: Command[]): ClientState {
 export const isRun = (t: BuildingType | null): t is 'wall' | 'road' => t === 'wall' || t === 'road';
 export const selected = (c: ClientState, w: World): Entity[] => c.selection.map(i => w.entities.get(i)).filter((e): e is Entity => e !== undefined);
 export const myUnits = (c: ClientState, w: World): Unit[] => c.selection.map(i => getUnit(w, i)).filter((u): u is Unit => u !== null && u.owner === c.me);
-export function say(c: ClientState, text: string): void { c.message = text; c.messageUntil = performance.now() + 2600; }
+export function say(c: ClientState, text: string, place: [number, number] | null = null): void { c.message = text; c.place = place; c.messageUntil = performance.now() + (place ? 5000 : 2600); }
+/** Says it and keeps it for the list in the view of the empire. */
+export function report(c: ClientState, tick: number, text: string, place: [number, number] | null, bad = false): void { say(c, text, place); c.news.push({ text, place, tick, bad }); if (c.news.length > 12) c.news.shift(); }

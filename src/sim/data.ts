@@ -140,6 +140,12 @@ export const CARRY = 10;
 export const CART = { load: 250, most: 20 };
 /** Living Europe: the era from which further Forums can be founded, how far they must be from any other (tiles from middle to middle), and the health a captured one keeps, in percent. */
 export const FOUNDING = { level: 2, apart: 24, left: 30 };
+/**
+ * Living Europe, how towns look after each other. Soldiers within `guard` tiles of a Forum belong to that town, and enemy soldiers within `alarm` tiles threaten it.
+ * No town gives away its last `goods` of a kind or its last `soldiers` by itself, nor anything below its own target. Goods set out once a `share` (one in so many) of the target is missing,
+ * looked at every so many ticks. After a robbery carts stay at home for `wary` ticks. A call for help brings `help` soldiers or more.
+ */
+export const KEEPING = { guard: 16, alarm: 14, goods: 200, soldiers: 5, share: 5, every: 100, wary: 2400, help: 5 };
 /** Places in a training queue, and people one order can add to it. */
 export const MAX_QUEUE = 40, MAX_BATCH = 20;
 /** Room in a Domus from each era on. There is no other limit on how many people a town may have. */

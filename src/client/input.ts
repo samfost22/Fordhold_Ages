@@ -12,7 +12,7 @@ import type { Camera } from '../render/camera';
 import type { Minimap } from '../render/minimap';
 import type { Renderer } from '../render/renderer';
 
-export interface InputHooks { hotkey(letter: string): boolean; togglePause(): void; autoTrain(): void; verifyReplay(): void; edit(phase: 'down' | 'move' | 'up', e: PointerEvent): void; editKey(e: KeyboardEvent): void }
+export interface InputHooks { hotkey(letter: string): boolean; togglePause(): void; autoTrain(): void; verifyReplay(): void; /** True if the view of the empire has dealt with a key. */ empireKey(code: string): boolean; empirePan(dx: number, dy: number): void; /** The wheel was turned further out than the view goes. */ zoomedOut(): void; lastNews(): void; edit(phase: 'down' | 'move' | 'up', e: PointerEvent): void; editKey(e: KeyboardEvent): void }
 
 /** Turns pointer and keyboard activity into selection changes and Commands. */
 export class Input {
@@ -23,7 +23,7 @@ export class Input {
     canvas.addEventListener('contextmenu', e => e.preventDefault());
     canvas.addEventListener('pointerdown', e => this.down(e)); canvas.addEventListener('pointermove', e => this.move(e)); canvas.addEventListener('pointerup', e => this.up(e));
     canvas.addEventListener('pointercancel', e => { if (c.mode === 'edit') hooks.edit('up', e); this.touches.delete(e.pointerId); this.drag = null; this.c.box = null; }); canvas.addEventListener('pointerleave', () => { c.stamp = null; this.c.pointer.inside = false; });
-    canvas.addEventListener('wheel', e => { e.preventDefault(); cam.zoomAt(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0016), e.clientX, e.clientY); }, { passive: false });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); if (e.deltaY > 0 && cam.zoom <= cam.least && c.mode === 'play') return hooks.zoomedOut(); cam.zoomAt(Math.exp(-Math.max(-120, Math.min(120, e.deltaY)) * 0.0016), e.clientX, e.clientY); }, { passive: false });
     const m = map.canvas, jump = (e: PointerEvent): void => { if (e.buttons & 1) { [cam.x, cam.y] = map.toPlane(e.clientX, e.clientY); cam.clamp(); } };
     m.addEventListener('pointerdown', jump); m.addEventListener('pointermove', jump);
     m.addEventListener('contextmenu', e => { e.preventDefault(); const [x, y] = map.toTile(e.clientX, e.clientY), us = myUnits(c, loop.sim.world); if (loop.sim.world.battle) return this.send(x, y, null); if (us.length) c.send({ type: 'move', units: us.map(u => u.id), x, y, aggressive: false }); });
@@ -31,6 +31,7 @@ export class Input {
   }
   pan(dt: number): void {
     const v = (720 * dt) / this.cam.zoom, k = this.keys, d = (a: string, b: string): number => (k.has(a) || k.has(b) ? v : 0);
+    if (this.c.empire) return this.hooks.empirePan((d('KeyD', 'ArrowRight') - d('KeyA', 'ArrowLeft')) * this.cam.zoom, (d('KeyS', 'ArrowDown') - d('KeyW', 'ArrowUp')) * this.cam.zoom);
     this.cam.x += d('KeyD', 'ArrowRight') - d('KeyA', 'ArrowLeft'); this.cam.y += d('KeyS', 'ArrowDown') - d('KeyW', 'ArrowUp'); this.cam.clamp();
   }
   nextIdle(): void {
@@ -123,7 +124,7 @@ export class Input {
     if (/^Digit[1-5]$/.test(code)) { const n = code.slice(5); if (e.ctrlKey || e.metaKey || e.altKey) { e.preventDefault(); this.groups.set(n, [...c.selection]); say(c, `Group ${n} saved`); } else { const g = this.groups.get(n)?.filter(i => w.entities.has(i)); if (g) c.selection = g; } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^(Arrow|Key[WASD]$)/.test(code)) { e.preventDefault(); this.keys.add(code); return; }
-    if (code === 'KeyP') return this.hooks.togglePause(); if (code === 'KeyY') { if (!w.battle) this.hooks.autoTrain(); return; } if (w.battle && code === 'Escape') { c.aim = null; c.blocks = []; return; } if (e.key === '.') { if (!w.battle) this.nextIdle(); return; }
+    if (code === 'KeyP') return this.hooks.togglePause(); if (code === 'Space') { e.preventDefault(); return this.hooks.lastNews(); } if (this.hooks.empireKey(code)) return; if (code === 'KeyY') { if (!w.battle) this.hooks.autoTrain(); return; } if (w.battle && code === 'Escape') { c.aim = null; c.blocks = []; return; } if (e.key === '.') { if (!w.battle) this.nextIdle(); return; }
     if (code === 'KeyH' && w.battle) { const all = mine(w, c.me).map(i => w.battle!.blocks[i]!); this.cam.lookAt(all.reduce((n, b) => n + b.x, 0) / all.length / ONE, all.reduce((n, b) => n + b.y, 0) / all.length / ONE); return; }
     if (code === 'KeyH') return this.nextTown();
     if (code === 'Escape') { if (c.placing || c.attackMove) { c.placing = null; c.wallFrom = null; c.attackMove = false; } else c.selection = []; return; }

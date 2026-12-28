@@ -3,13 +3,16 @@ import { clamp } from './math';
 import { farmFor, nearestSource } from './systems/gathering';
 import { muster } from './ranks';
 import { directionTo, halt, march, middleOf, musters } from './systems/blocks';
+import { footway } from './routes';
 import { setOrder } from './systems/orders';
-import { sendCarts } from './systems/towns';
-import { add, canAfford, empty, isForum, missing, pay, storeAt, storeOf, sum } from './towns';
-import { ONE, RESOURCES, type BuildingType, type Cost, type PlayerId, type TechId, type Unit, type UnitType, type World } from './types';
+import { choose, help, relocate, sendCarts } from './systems/towns';
+import { add, canAfford, census, empty, isForum, missing, pay, storeAt, storeOf, sum } from './towns';
+import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type Stock, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, knows, levelOf, queueCost, techsAt } from './upgrades';
 import { addBuilding, canAttack, canPlace, clearFootprint, crowded, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity } from './world';
 
+/** How many of each kind. */
+export type People = Partial<Record<UnitType, number>>;
 /** The only way anything outside the simulation may change it. Plain JSON, so a log of these is a replay. */
 export type Command = { player: PlayerId } & (
   | { type: 'move'; units: number[]; x: number; y: number; aggressive: boolean }
@@ -29,8 +32,14 @@ export type Command = { player: PlayerId } & (
   | { type: 'cancel'; building: number; index: number }
   | { type: 'rally'; building: number; x: number; y: number; target: number | null }
   | { type: 'endTruce' }
-  /** Living Europe: load goods from the store of one of your towns onto carts and send them to another. */
-  | { type: 'send'; from: number; to: number; goods: Cost }
+  /** Living Europe: goods on carts, and people, from one of your towns to another, or to a Forum that is being built. */
+  | { type: 'send'; from: number; to: number; goods: Cost; people?: People }
+  /** Living Europe: people from a town found a new one at (tx, ty), and it pays. `goods` follow them on carts for the start. */
+  | { type: 'settle'; from: number; tx: number; ty: number; goods: Cost; people: People }
+  /** Living Europe: what this town should always have. Others send it by themselves if they can spare it. */
+  | { type: 'keep'; town: number; soldiers: number; goods: Cost }
+  /** Living Europe: the closest free soldiers hurry to this town. */
+  | { type: 'help'; town: number }
   /** Living Europe: carts on the way go to this Forum instead. */
   | { type: 'haul'; units: number[]; to: number }
   /** Famous battles. Several blocks keep their places toward each other. Without a heading they face the way they faced. */
@@ -40,6 +49,10 @@ export type Command = { player: PlayerId } & (
   | { type: 'demolish'; building: number }
 );
 
+/** Goods from an order as whole numbers, or null if they make no sense. */
+function load(goods: Cost): Stock | null { const out = empty(); for (const r of RESOURCES) { out[r] = Math.floor(Number(goods?.[r] ?? 0)); if (!Number.isSafeInteger(out[r]) || out[r] < 0) return null; } return out; }
+/** Why carts cannot leave a town with these goods, or null. */
+function lacks(from: Building, goods: Stock): string | null { const lack = missing(from.town!.store, goods), most = CART.load * CART.most; return lack ? `Not enough ${lack}` : sum(goods) > most ? `At most ${most} at once` : null; }
 /** Blocks take four orders. Everything about towns or single soldiers is ignored in a battle. */
 function command(w: World, c: Command, own: (ids: number[]) => Unit[]): void {
   const blocks = w.battle!.blocks; if (c.type === 'stance') { for (const u of own(c.units)) if (UNITS[u.type].heavy) u.shield = c.shield === true; return; }
@@ -155,13 +168,25 @@ export function applyCommand(w: World, c: Command): void {
       removeEntity(w, b); break;
     }
     case 'send': {
-      const from = site(c.from), to = site(c.to), goods = empty(); if (!from?.town || !to?.town || from === to || !from.complete || !to.complete) return;
-      for (const r of RESOURCES) goods[r] = Math.floor(Number(c.goods?.[r] ?? 0)); if (!RESOURCES.every(r => Number.isSafeInteger(goods[r]) && goods[r] >= 0) || !sum(goods)) return;
-      const lack = missing(from.town.store, goods); if (lack) return reject(`Not enough ${lack}`);
-      if (sum(goods) > CART.load * CART.most) return reject(`At most ${CART.load * CART.most} at once`);
-      if (!sendCarts(w, from, to, goods)) return reject('The carts cannot get out of the town');
-      break;
+      const from = site(c.from), to = site(c.to), goods = load(c.goods); if (!from?.town || !to?.town || from === to || !from.complete || !goods) return;
+      const us = c.people ? choose(census(w, c.player).towns.get(from.id)!, c.people) : []; if (!sum(goods) && !us.length) return;
+      const stop = lacks(from, goods); if (stop) return reject(stop);
+      if (sum(goods) && !sendCarts(w, from, to, goods)) return reject('The carts cannot get out of the town');
+      relocate(w, us, to); break;
     }
+    case 'settle': {
+      const from = site(c.from), goods = load(c.goods); if (!from?.town || !from.complete || !goods || !c.people || !Number.isInteger(c.tx) || !Number.isInteger(c.ty)) return;
+      const cost = buildCost(w, c.player, 'townCenter'), us = choose(census(w, c.player).towns.get(from.id)!, c.people), settlers = us.filter(u => u.type === 'villager'); if (!settlers.length) return reject('Nobody there can build a Forum');
+      if (levelOf(w, 'townCenter') > w.players[c.player].level) return reject(`Needs the ${ERAS[levelOf(w, 'townCenter') - 1]} era`);
+      const all = { ...goods }; add(all, cost); const stop = lacks(from, goods) ?? (missing(from.town.store, all) && `Not enough ${missing(from.town.store, all)}`); if (stop) return reject(stop);
+      if (!canPlace(w, 'townCenter', c.tx, c.ty, c.player)) return reject(crowded(w, c.tx, c.ty) ? 'Too close to another Forum' : 'Cannot build there');
+      if (footway(w, (from.ty + 2) * w.size + from.tx + 2, (c.ty + 2) * w.size + c.tx + 2) === null) return reject('There is no way by land');
+      pay(from.town.store, cost); const b = addBuilding(w, 'townCenter', c.player, c.tx, c.ty, false); clearFootprint(w, b);
+      for (const u of settlers) setOrder(u, { kind: 'build', target: b.id }); relocate(w, us.filter(u => u.type !== 'villager'), b);
+      if (sum(goods) && !sendCarts(w, from, b, goods)) reject('The carts cannot get out of the town'); break;
+    }
+    case 'keep': { const b = site(c.town), goods = load(c.goods); if (b?.town && goods && Number.isSafeInteger(c.soldiers) && c.soldiers >= 0) b.town.keep = { soldiers: Math.min(c.soldiers, 9999), goods }; break; }
+    case 'help': { const b = site(c.town); if (b?.town && b.complete && !help(w, c.player, b)) reject('No free soldiers. Those left stand guard at their own towns'); break; }
     case 'haul': { const to = site(c.to); if (to?.complete && isForum(to)) for (const u of own(c.units)) if (u.type === 'cart') setOrder(u, { kind: 'haul', to: to.id }); }
   }
 }

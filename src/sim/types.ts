@@ -35,8 +35,8 @@ export const enum Vis { Hidden = 0, Explored = 1, Visible = 2 }
 export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking';
 
 export type Order =
-  /** With `via`, a group walks toward one tile together until everyone is `near` it, and only then to their own places. */
-  | { kind: 'move'; x: number; y: number; aggressive: boolean; via?: { x: number; y: number; near: number } }
+  /** With `via`, a group walks toward one tile together until everyone is `near` it, and only then to their own places. `to` is the Forum of the town they are moving to. */
+  | { kind: 'move'; x: number; y: number; aggressive: boolean; via?: { x: number; y: number; near: number }; to?: number }
   | { kind: 'gather'; target: number; resource: ResourceKind }
   | { kind: 'return'; resource: ResourceKind; resume: number | null }
   | { kind: 'build'; target: number }
@@ -66,8 +66,10 @@ export interface Unit {
   /** Battles only: index into Battle.blocks, and the place in that block, counted along the ranks from the front. */
   block?: number; slot?: number;
 }
-/** Living Europe: what makes a Forum a town. `place` stands for its name, see `placeName`. */
-export interface Town { place: number; store: Stock }
+/** What a town should always have. Other towns send what is missing, as far as they can spare it. */
+export interface Keep { soldiers: number; goods: Stock }
+/** Living Europe: what makes a Forum a town. `place` stands for its name, see `placeName`. After a robbery no carts set out for it by themselves until tick `wary`. */
+export interface Town { place: number; store: Stock; keep: Keep; wary: number }
 export interface Building {
   kind: 'building'; id: number; owner: PlayerId; type: BuildingType;
   tx: number; ty: number; size: number; hp: number;
@@ -130,6 +132,7 @@ export type SimEvent =
   /** A Forum has fallen to `by`, who either lives in it now or has razed it. */ | { type: 'taken'; owner: PlayerId; by: PlayerId; place: number; razed: boolean; people: number }
   | { type: 'robbed'; owner: PlayerId; by: PlayerId; x: number; y: number; goods: number }
   | { type: 'delivered'; owner: PlayerId; place: number; goods: number }
+  /** Living Europe: goods that people brought into the store of a town, or ate from it. */ | { type: 'flow'; owner: PlayerId; town: number; resource: ResourceKind; amount: number }
   /** A side is beaten. */ | { type: 'fallen'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 

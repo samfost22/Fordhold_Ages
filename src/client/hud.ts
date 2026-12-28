@@ -10,7 +10,7 @@ import type { Loop } from './loop';
 import { BattleHud } from './battleHud';
 import { GLYPH } from './glyphs';
 import { Guide } from './guide';
-import { SendPanel } from './sendPanel';
+import type { MovePanel } from './movePanel';
 import { isRun, myUnits, say, selected, type ClientState } from './state';
 
 const PEOPLE = '<svg viewBox="0 0 20 20"><circle cx="10" cy="6" r="4" fill="#eab98f"/><path d="M3 19q0-9 7-9t7 9z" fill="#d8474f"/></svg>';
@@ -27,10 +27,11 @@ const stepOf = (n: number): number => (n >= 200 ? 25 : n >= 50 ? 10 : 5);
 
 /** DOM overlay. Rebuilds buttons only when the selection's shape changes, so clicks never land on a vanished node. */
 export class Hud {
-  private signature = ''; private actions: Action[] = []; private readonly guide = new Guide(); readonly battle: BattleHud; readonly carts: SendPanel;
+  private signature = ''; private actions: Action[] = []; private readonly guide = new Guide(); readonly battle: BattleHud;
   /** `middle` is the tile in the middle of the screen. */
-  constructor(private readonly loop: Loop, private readonly c: ClientState, private readonly middle: () => [number, number], nextTown: () => void) {
-    this.battle = new BattleHud(loop, c); this.carts = new SendPanel(loop, c);
+  /** Food a minute for a town of the living Europe, once it is known. */ eaten: (town: number) => number | null = () => null;
+  constructor(private readonly loop: Loop, private readonly c: ClientState, private readonly middle: () => [number, number], nextTown: () => void, private readonly carts: MovePanel) {
+    this.battle = new BattleHud(loop, c);
     el('stock').innerHTML = `<button id="s-town" title="This town pays. Click for the next one (H)" hidden></button>` + RESOURCES.map(r => `<span class="rs" title="${r}">${GLYPH[r]}<b id="s-${r}"></b>${r === 'food' ? '<small id="s-eat" title="Eaten by soldiers out of supply"></small>' : ''}</span>`).join('') + `<span class="rs" title="Population">${PEOPLE}<b id="s-pop"></b></span>`;
     el('s-town').addEventListener('click', nextTown);
     el('card').addEventListener('contextmenu', e => { const b = (e.target as HTMLElement).closest('button'), a = b && this.actions[Number(b.dataset['i'])]; e.preventDefault(); if (a?.unit) this.toggleAuto(a.unit); });
@@ -62,19 +63,20 @@ export class Hud {
   hotkey(letter: string): boolean { if (this.loop.sim.world.battle) return this.battle.hotkey(letter); const a = this.actions.find(a => a.key === letter); a?.run(); return !!a; }
   update(): void {
     const battle = this.loop.sim.world.battle !== null; el('armies').hidden = !battle; el('stock').hidden = battle; for (const id of ['idle', 'autobtn']) el(id).hidden = battle;
+    el('map').hidden = !this.loop.sim.world.europe; el('map').classList.toggle('act', this.c.empire); el('pause').classList.toggle('hot', this.c.paused);
     if (battle) { for (const id of ['truce', 'guide', 'auto', 'send']) el(id).hidden = true; return this.battle.update(); }
     const { c } = this, w = this.loop.sim.world, p = w.players[c.me], pop = population(w, c.me);
     const town = this.town(), stock = this.store(), tb = el('s-town'), many = w.europe ? [...forums(w, c.me)] : []; tb.hidden = !town; if (town) { const label = placeName(town.town!.place) + (many.length > 1 ? ` ${many.indexOf(town) + 1}/${many.length}` : ''); if (tb.textContent !== label) tb.textContent = label; }
-    for (const r of RESOURCES) el(`s-${r}`).textContent = String(stock[r]); this.carts.update();
-    const away = [...units(w, c.me)].filter(u => !inSupply(w, u)), starving = away.some(u => u.hungry) || (away.length > 0 && !w.europe && stock.food === 0); el('s-eat').textContent = away.length ? `−${Math.round((away.length * 60 * TICK_RATE) / MEAL_TICKS)}/min` : ''; el('s-food').classList.toggle('low', starving);
+    for (const r of RESOURCES) el(`s-${r}`).textContent = String(stock[r]);
+    const away = [...units(w, c.me)].filter(u => !inSupply(w, u)), starving = away.some(u => u.hungry) || (away.length > 0 && !w.europe && stock.food === 0); const food = town ? this.eaten(town.id) : null; el('s-eat').textContent = w.europe ? (food ? `${food > 0 ? '+' : '−'}${Math.abs(food)}/min` : '') : away.length ? `−${Math.round((away.length * 60 * TICK_RATE) / MEAL_TICKS)}/min` : ''; el('s-food').classList.toggle('low', starving);
     const po = el('s-pop'); po.textContent = `${pop.used}/${pop.cap}`; po.classList.toggle('low', pop.used >= pop.cap);
     const s = Math.floor(w.tick / TICK_RATE); el('clock').textContent = `${ERAS[p.level - 1]}, `+`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const left = Math.ceil((w.truceUntil - w.tick) / TICK_RATE); const foe = w.europe ? null : w.players[c.me === 0 ? 1 : 0]!.ai, prep = inTruce(w), band = c.me === 0 ? w.europe?.warband.band : null, raid = band ? Math.ceil((band.leave - w.tick) / TICK_RATE) : foe && foe.waves === 0 ? Math.ceil((foe.nextWave - w.tick) / TICK_RATE) : 0;
     // Shown in real seconds, so it stays honest at 2x and 4x speed.
     const secs = Math.ceil((prep ? left : raid) / c.speed); el('truce').hidden = secs <= 0; el('what').textContent = prep ? 'Prep time, no fighting' : band ? 'Gauls set out over the Alps in' : 'No raid for at least'; el('ready').hidden = !prep; if (secs > 0) el('left').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`; if (!prep) disarm();
     const idle = [...units(w, c.me)].filter(u => u.type === 'villager' && u.state === 'idle').length, ib = el('idle'); ib.textContent = `Idle ${idle}`; ib.classList.toggle('hot', idle > 0);
-    el('toast').textContent = performance.now() < c.messageUntil ? c.message : '';
-    const tip = this.guide.current(this.loop.sim, c.me), gb = el('guide'); gb.hidden = c.debug || !tip; if (tip && gb.dataset['t'] !== tip.title + tip.text) { gb.dataset['t'] = tip.title + tip.text; gb.innerHTML = `<b>${tip.title}</b><p>${tip.text}</p>`; }
+    const toast = el('toast'), shown = performance.now() < c.messageUntil; toast.textContent = shown ? c.message : ''; toast.classList.toggle('there', shown && c.place !== null);
+    const tip = this.guide.current(this.loop.sim, c.me), gb = el('guide'); gb.hidden = c.debug || c.empire || !tip; if (tip && gb.dataset['t'] !== tip.title + tip.text) { gb.dataset['t'] = tip.title + tip.text; gb.innerHTML = `<b>${tip.title}</b><p>${tip.text}</p>`; }
     this.drawAuto();
     c.selection = c.selection.filter(i => w.entities.has(i));
     const sel = selected(c, w), f = sel[0], sig = `${many.length}/${p.level}/${p.techs.length}/${[...buildings(w, c.me)].flatMap(b => b.queue).filter(q => isTech(q.type)).length}/` + sel.map(e => e.id + (e.kind === 'building' ? `${e.complete}${e.queue.map(q => q.type)}` : '')).join();
@@ -118,7 +120,7 @@ export class Hud {
       const busy = new Set([...buildings(w, c.me)].flatMap(b => b.queue.map(q => q.type)));
       for (const t of techsAt(w, c.me, f.type)) if (!busy.has(t)) out.push({ key: KEYS[out.length]!, name: TECHS[t].name, hint: TECHS[t].blurb, cost: TECHS[t].cost, level: TECHS[t].level, icon: icon(t, era), active: none, run: () => c.send({ type: 'research', building: f.id, tech: t }) });
     }
-    if (f.town && f.complete && [...forums(w, c.me)].length > 1) out.push({ key: 'N', name: 'Send goods', hint: 'Load carts for another town', cost: null, level: 1, icon: icon('cart', era), active: () => this.carts.from === f.id, run: () => this.carts.open(f.id) });
+    if (f.town && f.complete && [...forums(w, c.me)].length > 1) out.push({ key: 'N', name: 'Move', hint: 'People and goods to another town', cost: null, level: 1, icon: icon('cart', era), active: () => this.carts.from === f.id, run: () => this.carts.open(f.id) });
     if (f.type !== 'townCenter' || !f.complete) out.push({ key: '', name: f.complete ? 'Demolish' : 'Cancel site', hint: f.complete ? 'No refund' : 'Full refund', cost: null, level: 1, icon: null, active: none, run: () => c.send({ type: 'demolish', building: f.id }) });
     return out;
   }

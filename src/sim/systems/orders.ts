@@ -6,7 +6,8 @@ import { acquire, attack, idle } from './combat';
 import { construct } from './construction';
 import { gather, returnCargo } from './gathering';
 import { sight, travel } from './movement';
-import { haul } from './towns';
+import { findWork } from './production';
+import { astray, haul } from './towns';
 import { soldier } from './soldiers';
 
 export function setOrder(u: Unit, o: Order | null): void { u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
@@ -26,6 +27,7 @@ export function stepUnit(w: World, u: Unit): void {
     case 'haul': return haul(w, u, o);
     case 'rank': return;
     case 'move':
+      if (o.to !== undefined && astray(w, u, o.to)) return;
       if (o.aggressive && --u.think <= 0) {
         u.think = 8;
         const t = acquire(w, u, UNITS[u.type].sight, true);
@@ -35,9 +37,9 @@ export function stepUnit(w: World, u: Unit): void {
       if (o.via) {
         const { x, y, near } = o.via;
         if (len(tileOf(u.x) - x, tileOf(u.y) - y) > near && !travel(w, u, { x, y, size: 0 })) return;
-        u.order = { kind: 'move', x: o.x, y: o.y, aggressive: o.aggressive };
+        u.order = { kind: 'move', x: o.x, y: o.y, aggressive: o.aggressive, ...(o.to !== undefined && { to: o.to }) };
         if (sight(w, u, o.x, o.y)) { u.goal = { x: o.x, y: o.y, size: 0 }; u.path = [o.y * w.size + o.x]; return; }
       }
-      if (travel(w, u, { x: o.x, y: o.y, size: 0 })) setOrder(u, null);
+      if (travel(w, u, { x: o.x, y: o.y, size: 0 })) { setOrder(u, null); if (o.to !== undefined && u.type === 'villager') findWork(w, u); }
   }
 }

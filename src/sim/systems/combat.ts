@@ -85,7 +85,7 @@ function blow(w: World, usual: number): number {
   return Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1)) + randInt(w, 100)) / 100));
 }
 /** An elephant does not pick one man out of a crowd. */
-function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
+function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && !spares(w, u.owner, e) && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
 /** The nearest enemy close by who can be shot at or reached in a few steps. Someone behind a wall does not count, or soldiers would keep switching between the two. */
 function beside(w: World, u: Unit, range: number): Unit | null {
   let best: Unit | null = null, bd = ENGAGE * ONE + 1, near: Set<number> | null = null;
@@ -124,7 +124,7 @@ export function towers(w: World, b: Building): void {
   const d = BUILDINGS[b.type]; if (b.cooldown > 0) b.cooldown--;
   if (!d.attack || !b.complete || b.cooldown > 0 || inTruce(w)) return;
   let best: Unit | null = null, bd = d.range;
-  for (const u of foes(w, b.owner)) { const q = distanceTo(u.x, u.y, b); if (q < bd) { bd = q; best = u; } }
+  for (const u of foes(w, b.owner)) if (!spares(w, b.owner, u)) { const q = distanceTo(u.x, u.y, b); if (q < bd) { bd = q; best = u; } }
   b.cooldown = best ? 28 : 6;
   if (best) launch(w, b, best, buildingDamage(w, b));
 }

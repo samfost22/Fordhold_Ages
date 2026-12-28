@@ -90,3 +90,24 @@ A test checks on every run that Ruthless beats Gentle in at least 5 of 6 such ga
 
 ## Speed
 Cannae has 1,360 figures and 50 ms are available for a step of the rules. In three games played alone the slowest step took 13 to 17 ms. In the 240 games above, three at a time on one machine, the slowest took 46 ms.
+
+# Living Europe
+24 computer worlds of 20 minutes, 8 for each strength of the rivals. A simple computer general also leads Rome. It only defends itself, and it thinks as slowly as the rivals do at that strength. So the table does not show how hard the world is for a person. It shows that a Rome that keeps soldiers at home can last, and that one without them cannot.
+
+| Rivals | Rome still stands after 20 minutes | First raid on Rome | First Gauls from beyond the Alps gather | How many |
+|---|---|---|---|---|
+| Gentle | 4 of 8 | minute 9 to 10 | minute 18 | 14 to 22 |
+| Even | 6 of 8 | minute 9 | minute 13 | 7 to 17 |
+| Ruthless | 1 of 8 | minute 5 to 7 | minute 8 | 13 to 17 |
+
+- **No people was wiped out by another one.** Six fell, all Latins, and each time Roman soldiers stood in their town.
+- **Rome has peace at first.** The first raids were timed in 24 more games with a Rome that nobody led. It lost nobody before the first raid came.
+- In two worlds of 60 minutes, played before the last two changes below, all ten peoples were still there at the end, with about 800 people in the world. The slowest step after the first 10 minutes took 35 ms.
+
+## What these worlds changed
+- **Neighbors stay on their own land.** Latins and Romans live only 23 tiles apart. They cut the same woods, and Rome lost its villagers from minute 2 on. Now nobody attacks Rome in the first 5 minutes, and a test checks it for three worlds at Even.
+- **Raids between peoples end after a while, and Forums and villagers are spared.** Before that, 3 to 6 peoples were gone after 20 minutes.
+- **Half of an army stays at home when the rest goes on a raid.**
+- **Two peoples with the same target share the raids**, so each goes for Rome half as often.
+- **Forums spare the villagers of other peoples too.** The Illyrians once sent one builder after another past the Forum of the Macedonians, until nobody was left.
+- **Nobody builds where only a long way round leads.** That was why those builders walked there.

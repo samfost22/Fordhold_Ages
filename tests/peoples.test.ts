@@ -4,6 +4,7 @@ import { PEOPLE, UNITS } from '../src/sim/data';
 import { PEOPLES, sideName } from '../src/sim/europe';
 import { nearestFoe } from '../src/sim/near';
 import { chooseRivals } from '../src/sim/rivals';
+import { close } from '../src/sim/routes';
 import { Sim } from '../src/sim/sim';
 import { ONE, type Building, type PlayerId, type SideId, type Unit, type UnitType, type World } from '../src/sim/types';
 import { canTrain, knows } from '../src/sim/upgrades';
@@ -58,6 +59,14 @@ describe('the peoples of Europe', { timeout: 60000 }, () => {
     const guard = put(w, 'militia', l, a.tx - 2, a.ty), v = put(w, 'villager', 0, a.tx - 1, a.ty - 1); expect(nearestFoe(w, guard, 6, true)).toBeNull(); expect(nearestFoe(w, guard, 6)).toBe(v);
     const out = abroad(w, l); expect(out(a.tx + 2, a.ty + 2)).toBe(true); expect(out(b.tx + 2, b.ty + 2)).toBe(false); expect(abroad(w, 0)(b.tx, b.ty)).toBe(false);
     const mid = [(a.tx + b.tx + 4) / 2, (a.ty + b.ty + 4) / 2] as const, near = [b.tx + 2 + (mid[0] - b.tx - 2) * 0.92, b.ty + 2 + (mid[1] - b.ty - 2) * 0.92] as const; expect(out(...near)).toBe(false); expect(abroad(w, l, 44)(...near)).toBe(true);
+  });
+  it('Forums and elephants spare the villagers of other peoples as well', () => {
+    const s = europe(2), w = s.world, m = side('macedonians'), i = side('illyrians'), f = forum(w, m), v = put(w, 'villager', i, f.tx + 5, f.ty + 6), hp = v.hp; for (const p of w.players) p.ai = null; for (let k = 0; k < 100; k++) s.tick(); expect(v.hp).toBe(hp);
+    const r = put(w, 'villager', 0, f.tx + 5, f.ty + 7), full = r.hp; for (let k = 0; k < 100; k++) s.tick(); expect(w.entities.has(r.id) ? r.hp : 0).toBeLessThan(full); expect(v.hp).toBe(hp);
+    const x = f.tx - 12, y = f.ty, e = put(w, 'elephant', m, x, y), foe = put(w, 'gaul', i, x + 1, y), by = put(w, 'villager', i, x + 1, y); foe.hp = 9999; for (let k = 0; k < 100; k++) { by.x = foe.x; by.y = foe.y; s.tick(); } expect(foe.hp).toBeLessThan(9999); expect(e.hp).toBeGreaterThan(0); expect(by.hp).toBe(hp);
+  });
+  it('never build where only a long way round leads', () => {
+    const s = europe(2, { difficulty: 2 }), w = s.world; for (let i = 0; i < 4200; i++) s.tick(); for (const b of buildings(w)) if (b.type !== 'road' && b.type !== 'townCenter') { const f = forum(w, b.owner), t = b.ty * w.size + b.tx; expect(close(w, (f.ty + 4) * w.size + f.tx + 1, t), `${sideName(w, b.owner)} ${b.type} at ${b.tx},${b.ty}`).toBe(true); }
   });
   it('Rome has peace in its first minutes, whatever the world', () => {
     for (const seed of [1, 2, 3]) { const s = europe(seed), w = s.world, all = [...units(w, 0)].length; let dead = 0; for (let i = 0; i < 6000; i++) { s.tick(); dead += w.events.filter(e => e.type === 'death' && e.owner === 0).length; } expect(dead, `world ${seed}`).toBe(0); expect([...units(w, 0)].length).toBe(all); }

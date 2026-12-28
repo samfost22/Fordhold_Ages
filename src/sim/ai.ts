@@ -2,7 +2,7 @@ import type { Command } from './commands';
 import { AI_LEVELS, BUILDINGS, PEOPLE, SIDES, TECHS, UNITS } from './data';
 import { randInt } from './math';
 import { findPath } from './pathfind';
-import { inLegs, route } from './routes';
+import { close, inLegs, route } from './routes';
 import { nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
 import { canTrain, queueCost, techsAt } from './upgrades';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
@@ -32,7 +32,7 @@ export function think(w: World, me: PlayerId): Command[] {
     if (!afford(BUILDINGS[t].cost) || bs.some(b => !b.complete && b.type === t) || out.some(c => c.type === 'build')) return;
     for (let r = rMin; r < 16; r++) for (let k = 0; k < 14; k++) {
       const tx = cx + randInt(w, 2 * r + 1) - r, ty = cy + randInt(w, 2 * r + 1) - r;
-      if (Math.max(Math.abs(tx - cx), Math.abs(ty - cy)) < rMin || outside(tx, ty) || !canPlace(w, t, tx, ty, me, t === 'farm' ? 0 : 1)) continue; // Fields can be walked over, so they need no gap.
+      if (Math.max(Math.abs(tx - cx), Math.abs(ty - cy)) < rMin || outside(tx, ty) || !canPlace(w, t, tx, ty, me, t === 'farm' ? 0 : 1) || !close(w, (tc.ty + 4) * w.size + tc.tx + 1, ty * w.size + tx)) continue; // Fields can be walked over, so they need no gap.
       const team = builders(tx, ty, n); if (!team.length) return;
       for (const u of team) claimed.add(u.id);
       spend(BUILDINGS[t].cost); out.push({ player: me, type: 'build', units: team.map(u => u.id), building: t, tx, ty }); return;

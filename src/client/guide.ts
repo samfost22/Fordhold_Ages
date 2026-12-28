@@ -19,7 +19,7 @@ const STEPS: readonly Step[] = [
   { title: 'Gather wood', text: 'Select the other 2 villagers and right-click a tree. Wood pays for every building.', done: working('wood') },
   { title: 'Train villagers', text: 'Click the Forum and press Q, or press Y and switch on Villager to keep training on its own. New villagers find work by themselves.', done: (w, me) => [...units(w, me)].length >= 6 },
   { title: 'Plant a field', text: 'Select a villager, press E, then click open ground beside the Forum. It costs 60 wood, feeds 2 villagers and never runs out.', done: has('farm', false) },
-  { title: 'Build a Domus', text: 'Select a villager and press Q. Each Domus makes room for 6 more people.', done: has('house') },
+  { title: 'Build a Domus', text: 'Select a villager and press Q. Each Domus makes room for 6 more people, later for 10 and 15. Nothing else limits how many you can have.', done: has('house') },
   { title: 'Mine stone', text: 'Right-click the pale grey rocks near your base. A Castra needs 60 stone.', done: (w, me) => w.players[me].stock.stone >= 60 || has('barracks', false)(w, me) },
   { title: 'Build a Castra', text: 'Select a villager and press X. It costs 140 wood and 60 stone.', done: has('barracks') },
   { title: 'Fence your base', text: 'Select a villager, press C and drag a line across the open side. Then press V and click a piece to make a gate. 2 wood per piece.', done: has('wall') },
@@ -32,7 +32,7 @@ const STEPS: readonly Step[] = [
   { title: 'Upgrade your sites', text: 'Click a Granary, Lumber Camp, Mining Camp or Castra to research its upgrades.', done: (w, me) => w.players[me].techs.length >= 4 },
   { title: 'Enter the Early Republic', text: `Costs ${price('era3')}. It unlocks the three battle lines, Rams and the best gear.`, done: (w, me) => w.players[me].level >= w.maxEra },
   { title: 'Raise the shield wall', text: 'Select Hastati, Principes or Triarii and press X. Missiles from the front do 30% of their damage, but from behind 150%, and they walk at half speed. Press X again to lower shields.', done: (w, me) => [...units(w, me)].some(u => u.shield) },
-  { title: 'Raze the enemy Forum', text: (w, me) => `It stands toward the ${enemySide(w, me)} of the minimap. Press F, then click there to march and fight on the way. Bring Rams for walls and towers, and keep out of the trees, where hill fighters hit harder.`, done: () => false },
+  { title: 'Raze the enemy Forum', text: (w, me) => w.europe ? 'The Latins live to the southeast, the Etruscans to the north across the Tiber. Press F, then click the map to march and fight on the way. Never send everyone: at most two peoples go for you at a time, and Gauls come over the Alps, more of them the richer you are. You are warned 90 seconds ahead.' : `It stands toward the ${enemySide(w, me)} of the minimap. Press F, then click there to march and fight on the way. Bring Rams for walls and towers, and keep out of the trees, where hill fighters hit harder.`, done: () => false },
 ];
 /** Walks a new player through the opening. Steps only move forward within one match. */
 export class Guide {

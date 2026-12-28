@@ -5,11 +5,11 @@ import { Sim } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { inSupply, updateSupply } from '../src/sim/systems/supply';
 import { unitDamage, unitSpeed } from '../src/sim/upgrades';
-import { MAP_SIZE as N, type World } from '../src/sim/types';
-import { addBuilding, addUnit, lineTiles, removeEntity } from '../src/sim/world';
+import { TOWN_SIZE as N, type World } from '../src/sim/types';
+import { addBuilding, addUnit, lineTiles, removeEntity, setRoad } from '../src/sim/world';
 import { field, mid, run, townCenter } from './helpers';
 
-const pave = (w: World, x0: number, y0: number, x1: number, y1: number): void => { for (const [x, y] of lineTiles(x0, y0, x1, y1)) w.roads[y * N + x] = 1; };
+const pave = (w: World, x0: number, y0: number, x1: number, y1: number): void => { for (const [x, y] of lineTiles(x0, y0, x1, y1)) setRoad(w, y * N + x, 0); };
 const fedAt = (w: World, x: number, y: number, p: 0 | 1 = 0): boolean => { updateSupply(w); return w.players[p].supply[y * N + x] === 1; };
 
 describe('supply', () => {

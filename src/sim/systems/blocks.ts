@@ -1,7 +1,7 @@
 import { BATTLE, UNITS } from '../data';
 import { headingOf, HEADINGS, len } from '../math';
 import { findPath } from '../pathfind';
-import { MAP_SIZE as N, ONE, type Block, type BlockMode, type PlayerId, type Unit, type World } from '../types';
+import { ONE, type Block, type BlockMode, type PlayerId, type Unit, type World } from '../types';
 import { unitSpeed } from '../upgrades';
 import { blockedAt, pathGrid, tileOf, units } from '../world';
 
@@ -47,26 +47,26 @@ function head(b: Block, us: readonly Unit[]): [number, number] {
   const [mx, my] = middleOf(us), deep = Math.floor(((Math.ceil(us.length / b.files) - 1) * b.gap) / 2), [fx, fy] = axes(b.heading);
   return [mx + Math.trunc((fx * deep) / 1024), my + Math.trunc((fy * deep) / 1024)];
 }
-const inside = (v: number): number => Math.max(ONE / 2, Math.min(N * ONE - ONE / 2, v));
+const inside = (w: World, v: number): number => Math.max(ONE / 2, Math.min(w.size * ONE - ONE / 2, v));
 /** Sends a block to a point. Give a heading to have it face that way, otherwise it keeps the one it has. */
 export function march(w: World, b: Block, us: readonly Unit[], x: number, y: number, heading: number | null, mode: BlockMode, target: number | null = null): void {
   if (!us.length) return;
   if (heading !== null) wheel(b, us, heading);
-  b.mode = mode; b.target = target; b.round = null; b.wait = 0; form(b, us); b.goal = { x: inside(x), y: inside(y) }; route(w, b);
+  b.mode = mode; b.target = target; b.round = null; b.wait = 0; form(b, us); b.goal = { x: inside(w, x), y: inside(w, y) }; route(w, b);
   // An order counts at once, also for those in the middle of a fight.
   for (const u of us) u.think = 0;
 }
-export function halt(b: Block, us: readonly Unit[]): void {
+export function halt(w: World, b: Block, us: readonly Unit[]): void {
   b.goal = null; b.target = null; b.path = []; b.round = null; b.wait = 0; b.mode = 'hold'; if (!us.length) return;
   // Stay where the people are, not where the front should have been by now.
   let x = 0, y = 0; const [fx, fy] = axes(b.heading); for (const u of us) { const back = Math.floor(u.slot! / b.files) * b.gap; x += u.x + Math.trunc((fx * back) / 1024); y += u.y + Math.trunc((fy * back) / 1024); }
-  b.x = inside(Math.floor(x / us.length)); b.y = inside(Math.floor(y / us.length));
+  b.x = inside(w, Math.floor(x / us.length)); b.y = inside(w, Math.floor(y / us.length));
 }
 export const directionTo = (b: { x: number; y: number }, x: number, y: number): number => headingOf(x - b.x, y - b.y);
 
 function route(w: World, b: Block): void {
   b.path = []; const g = b.goal!, d = len(g.x - b.x, g.y - b.y), steps = Math.ceil(d / (ONE / 2));
-  for (let i = 1; i <= steps; i++) if (blockedAt(w, tileOf(b.x + Math.trunc(((g.x - b.x) * i) / steps)), tileOf(b.y + Math.trunc(((g.y - b.y) * i) / steps)))) { b.path = findPath(pathGrid(w), tileOf(b.y) * N + tileOf(b.x), { x: tileOf(g.x), y: tileOf(g.y), size: 0 }).path; return; }
+  for (let i = 1; i <= steps; i++) if (blockedAt(w, tileOf(b.x + Math.trunc(((g.x - b.x) * i) / steps)), tileOf(b.y + Math.trunc(((g.y - b.y) * i) / steps)))) { b.path = findPath(pathGrid(w), tileOf(b.y) * w.size + tileOf(b.x), { x: tileOf(g.x), y: tileOf(g.y), size: 0 }).path; return; }
 }
 /** A charge goes for a block, a march for a place. */
 export const manner = (b: Block): BlockMode | 'march' => (b.mode === 'attack' && b.target === null ? 'march' : b.mode);
@@ -146,7 +146,7 @@ function friendsAhead(w: World, i: number, all: readonly Unit[][], tx: number, t
   // Friends who stand side by side with too little room between them are one obstacle.
   let { lo, hi } = first; for (let more = true; more;) { more = false; for (const o of others) if (o.near < first.far + ONE && o.far > first.near - ONE && o.lo < hi + wide && o.hi > lo - wide && (o.lo < lo || o.hi > hi)) { lo = Math.min(lo, o.lo); hi = Math.max(hi, o.hi); more = true; } }
   const mid = (me.lo + me.hi) >> 1, left = lo - (wide >> 1) - ONE, right = hi + (wide >> 1) + ONE, side = mid - left <= right - mid ? left : right, far = Math.abs(side - mid); if (far > BATTLE.detour * ONE) return 'wait';
-  const x = b.x + Math.trunc((-dy * (side - mid)) / 1024), y = b.y + Math.trunc((dx * (side - mid)) / 1024); return x < ONE || y < ONE || x > (N - 1) * ONE || y > (N - 1) * ONE || blockedAt(w, tileOf(x), tileOf(y)) ? 'wait' : { x, y };
+  const x = b.x + Math.trunc((-dy * (side - mid)) / 1024), y = b.y + Math.trunc((dx * (side - mid)) / 1024); return x < ONE || y < ONE || x > (w.size - 1) * ONE || y > (w.size - 1) * ONE || blockedAt(w, tileOf(x), tileOf(y)) ? 'wait' : { x, y };
 }
 /** Moves every block one tick. The soldiers follow in `soldier`. */
 export function stepBlocks(w: World): void {
@@ -155,15 +155,15 @@ export function stepBlocks(w: World): void {
     const us = all[i]!; if (!us.length) return;
     const beat = (w.tick + i * 7) % 20 === 0; if (beat) closeRanks(b, us);
     if (beat && b.target !== null) {
-      const foes = all[b.target]!; if (!foes.length) return halt(b, us);
+      const foes = all[b.target]!; if (!foes.length) return halt(w, b, us);
       const [x, y] = middleOf(foes), h = directionTo(b, x, y); b.goal = { x, y };
       if (h !== b.heading && !b.round && !counted[i]!.fighting && len(x - b.x, y - b.y) > 5 * ONE) { wheel(b, us, h); form(b, us); }
       // A fight wanders. When most of a block has been carried away by it, the ranks form again where the people are.
-      if (us.filter(u => u.state === 'attacking').length * 2 > us.length) { const [hx, hy] = head(b, us); if (len(hx - b.x, hy - b.y) > 3 * ONE) { b.x = inside(hx); b.y = inside(hy); b.round = null; b.heading = directionTo(b, x, y); form(b, us); } }
+      if (us.filter(u => u.state === 'attacking').length * 2 > us.length) { const [hx, hy] = head(b, us); if (len(hx - b.x, hy - b.y) > 3 * ONE) { b.x = inside(w, hx); b.y = inside(w, hy); b.round = null; b.heading = directionTo(b, x, y); form(b, us); } }
       route(w, b);
     }
     if (!b.goal) return;
-    const next = b.path[0], [gx, gy] = b.round ? [b.round.x, b.round.y] : next === undefined ? [b.goal.x, b.goal.y] : [(next % N) * ONE + ONE / 2, Math.floor(next / N) * ONE + ONE / 2];
+    const next = b.path[0], [gx, gy] = b.round ? [b.round.x, b.round.y] : next === undefined ? [b.goal.x, b.goal.y] : [(next % w.size) * ONE + ONE / 2, Math.floor(next / w.size) * ONE + ONE / 2];
     if (beat && !b.round) {
       const way = friendsAhead(w, i, all, gx, gy); if (way && way !== 'wait') { b.round = way; b.wait = 0; return; }
       // Two blocks could wait for each other forever, so after a while they squeeze past, and do not stop again until they are through.

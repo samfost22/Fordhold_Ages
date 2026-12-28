@@ -1,14 +1,17 @@
 /** Shared simulation types. Positions are integers: ONE units = 1 tile. */
 export const ONE = 1024;
 export const TICK_RATE = 20;
-export const MAP_SIZE = 64;
+/** Tiles along each edge of the maps for towns, scenarios and famous battles. Any other map has its own `World.size`, so nothing but the makers of those maps may use this. */
+export const TOWN_SIZE = 64;
+/** One tile and one road mark is a character in a save, and `Building.seenBy` holds one bit per side. */
+export const MAX_SIDES = 16;
 
 export type ResourceKind = 'food' | 'wood' | 'gold' | 'stone';
 export const RESOURCES: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export type Cost = Partial<Record<ResourceKind, number>>;
 
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
-  /* Only in famous battles. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian';
+  /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
@@ -17,19 +20,21 @@ export type TechId =
 /** A lasting reward for winning a province. */
 export type BoonId = 'stores' | 'builders' | 'levy';
 export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
-export type PlayerId = 0 | 1;
+/** Index into World.players. In a match of two sides 0 is Rome and 1 the rival. */
+export type PlayerId = number;
 /** Who a player leads. A key into SIDES, so later chapters can add rivals. */
-export type SideId = 'rome' | 'italic';
+export type SideId = 'rome' | 'italic' /* Only in the living Europe. */ | 'gallic' | 'greek' | 'macedonian' | 'iberian';
 export type Difficulty = 0 | 1 | 2;
 export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-export const enum Terrain { Grass = 0, Water = 1, Ford = 2 }
+export const enum Terrain { Grass = 0, Water = 1, Ford = 2, /** Nobody crosses. */ Rock = 3 }
 export const enum Vis { Hidden = 0, Explored = 1, Visible = 2 }
 
 export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking';
 
 export type Order =
-  | { kind: 'move'; x: number; y: number; aggressive: boolean }
+  /** With `via`, a group walks toward one tile together until everyone is `near` it, and only then to their own places. */
+  | { kind: 'move'; x: number; y: number; aggressive: boolean; via?: { x: number; y: number; near: number } }
   | { kind: 'gather'; target: number; resource: ResourceKind }
   | { kind: 'return'; resource: ResourceKind; resume: number | null }
   | { kind: 'build'; target: number }
@@ -96,7 +101,9 @@ export interface Player {
   auto: { units: UnitType[]; villagers: number; saving: boolean };
   ai: { difficulty: Difficulty; nextWave: number; waves: number; alarm: { x: number; y: number; tick: number } | null;
     /** Wood where a raid gathers before it strikes, and when it stops waiting for stragglers. */
-    staging: { x: number; y: number; until: number } | null } | null;
+    staging: { x: number; y: number; until: number } | null;
+    /** Living Europe: when a raid on another people turns back. */ recall: number | null } | null;
+  /** Beaten: no Forum left, or nobody to go on with. */ out: boolean;
   stats: { trained: number; lost: number; killed: number };
 }
 
@@ -109,7 +116,9 @@ export type SimEvent =
   | { type: 'built'; owner: PlayerId; building: BuildingType }
   | { type: 'researched'; owner: PlayerId; tech: TechId }
   | { type: 'truceOver' }
-  | { type: 'raid'; owner: PlayerId }
+  | { type: 'raid'; owner: PlayerId; /** Whom it is meant for. */ on: PlayerId }
+  /** Gauls gather beyond the Alps and will set out in so many ticks. */ | { type: 'gathering'; on: PlayerId; ticks: number }
+  /** A side is beaten. */ | { type: 'fallen'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 
 /** `attack` goes for whoever is near, `withdraw` steps back facing the enemy and only parries. */
@@ -128,8 +137,17 @@ export interface Block {
 export interface Mind { step: number; due: number | null }
 export interface Battle { id: string; blocks: Block[]; /** One for each block. */ minds: Mind[]; /** Percent of each army that has to fall before the rest runs, and its figures at the start. */ breaks: [number, number]; start: [number, number] }
 
+/** `peoples[i]` leads side i + 1. Side 0 is Rome. */
+export interface Europe { peoples: string[];
+  /** Whom each side goes for, or null for nobody. */ rivals: (PlayerId | null)[];
+  warband: Warband }
+/** Gauls from beyond the Alps. They have a side of their own without any town, which therefore can never be beaten. */
+export interface Warband { side: PlayerId; /** Ticks between one band and the next. */ gap: number; /** When the next one gathers. */ next: number;
+  /** The one on the way: its gathering place, its size at the start, when it sets out and when it turns back. */ band: { x: number; y: number; size: number; leave: number; until: number } | null }
+
 export interface World {
   seed: number; rng: number; tick: number; nextId: number;
+  /** Tiles along each edge. */ size: number;
   terrain: Uint8Array;
   /** Nobody can deal damage before this tick. */
   truceUntil: number;
@@ -141,13 +159,19 @@ export interface World {
   fields: Int32Array;
   /** Finished roads: 0 for none, otherwise 1 + the player who laid it. Part of the ground, open to both sides. */
   roads: Uint8Array;
+  /** How many road tiles each side has laid. Derived from `roads`: change those only with `setRoad`. */
+  paved: number[];
   entities: Map<number, Entity>;
   /** Units and buildings again, without the thousands of trees, so that searches stay quick. Derived from entities, like occupancy. */
   actors: Map<number, Unit | Building>;
+  /** Only the buildings, for the same reason. */
+  sites: Map<number, Building>;
   projectiles: Projectile[];
-  players: [Player, Player];
+  players: Player[];
   winner: PlayerId | null;
   /** Set in famous battles: two armies in blocks, no towns, no hunger and nothing hidden. */
   battle: Battle | null;
+  /** Set in the living world of Europe, which goes on until you have no Forum left. */
+  europe: Europe | null;
   events: SimEvent[];
 }

@@ -12,6 +12,8 @@ Controls are on the start screen under How to play.
 ## What is in it
 - **A campaign, chapter one: Italy.** Latium first, then Etruria and Samnium in either order. Each province is one match, about 15 to 25 minutes
 - **Things that carry over:** a reward and a lesson from each province, all your research, and up to 10 surviving soldiers of your choice. Losing costs nothing
+- **Living Europe:** one world without an end, 512 by 512 tiles with real coasts, rivers and mountains, from Spain to the Black Sea. Ten peoples live in it, several with soldiers of their own. They fight their neighbors, at most two go for you at a time, and Gauls come over the Alps, more of them the richer you are. Bring your campaign veterans, research and rewards along if you like. The world saves itself
+- **As many people as you can feed and house.** No rule sets a limit
 - **Famous battles:** Sentinum 295 BC, Heraclea 280 BC, Cannae 216 BC and Zama 202 BC. Play Rome or its enemy with the troop numbers of the ancient authors, 1 figure for every 100 men. No towns, only two armies in blocks. At the end your losses stand beside the real ones
 - **Three eras:** Village, Kingdom and Early Republic, each with its own buildings, soldiers and research. Four later eras exist by name only
 - **Two different sides:** Rome fights in three lines, Hastati, Principes and Triarii. The peoples of Italy fight from the forest with hill fighters and javelin throwers
@@ -20,7 +22,7 @@ Controls are on the start screen under How to play.
 - **Shield wall:** strong against missiles from the front, weak from behind, slow
 - Four resources, fields, fences, gates, Watchtowers, town-wide auto-train, optional prep time, three enemy strengths
 - Single matches, and a scenario builder with shareable codes
-- One saved campaign match, one single match and one battle per browser
+- One saved campaign match, one single match, one battle and one living world per browser
 - **Copies of your campaign progress:** as a file or as text, for another device or in case the browser data gets cleared. Starting over can be undone
 - Deterministic simulation with a replay check and a pathfinding overlay (F3)
 
@@ -32,13 +34,14 @@ Codes from the seven-age version still load. Footmen become Spear Militia, bowme
 ## Known limits
 - The enemy is scripted and knows the map layout. It gets no bonus income, but it calls up 8 extra fighters once you hold a province and 20 once you hold two. The map shows how many. It advances, researches and builds towers, but not walls.
 - A match ends when a Forum falls, or when a side has lost all its people and cannot pay for anyone new. There are no other ways to win.
+- In the living Europe the peoples weaken each other but never wipe each other out, by rule. The Gauls from beyond the Alps come from outside the map's towns, so nobody pays for them. There are no ships yet, so Britain, the islands and Africa are out of reach.
 - Touch controls are basic.
 - Balance has been measured by the computer playing both sides, not by people. The numbers are in [docs/balance.md](docs/balance.md).
 - Rewards add up without a limit. That is fine for three provinces, but a longer campaign will need a cap or a choice.
 - In a famous battle elephants never panic, there are no hills, and nobody is chased down after an army breaks. How well each kind of soldier fights is an assumption, the same for both sides. Some battles are therefore much harder from one side, and the battle page says which.
 
 ## Roadmap
-1. Chapters beyond Italy, with rivals of their own. A province is an entry in `src/sim/provinces.ts` plus a map and art
+1. The living Europe: towns with stores of their own, carts between them, a view of the whole empire, seasons and weather. Then ships and the Punic Wars
 2. More famous battles, such as Trebia, Trasimene, Carrhae, Alesia and Pharsalus. A battle is an entry in `src/sim/battles.ts`. Sea battles would need ships first
 3. Claude as the enemy leader: names its civilization, sets the plan, adapts and sends messages, with the scripted AI carrying out orders
 4. Heroes, and upgrade points per unit type

@@ -2,8 +2,8 @@ import { BATTLE, BUILDINGS, UNITS } from '../data';
 import { len, randInt } from '../math';
 import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
-import { MAP_SIZE as N, ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
-import { blockedAt, buildings, canAttack, centerX, centerY, distanceTo, inTruce, pathGrid, removeEntity, tileOf, units } from '../world';
+import { ONE, type Building, type Order, type PathGoal, type Unit, type World } from '../types';
+import { blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
 import { buildingDamage, fromBehind, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
 import { filesOf } from './blocks';
 import { face, travel } from './movement';
@@ -18,11 +18,11 @@ export const VOLLEY_RANGE = 4 * ONE;
 /** Soldiers sent at a building turn on people this near, and let them go this far from the building. */
 const ENGAGE = 5, LEASH = 8 * ONE;
 
-export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean): Target | null {
+export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean, guard = false): Target | null {
   if (inTruce(w)) return null;
-  let best: Target | null = u.type === 'ram' ? null : nearestFoe(w, u, tiles), bd = tiles * ONE;
+  let best: Target | null = u.type === 'ram' ? null : nearestFoe(w, u, tiles, guard), bd = tiles * ONE;
   // Walls come last: a real target is better if there is a way round to it.
-  for (const walls of [false, true]) if (!best && includeBuildings) for (const b of buildings(w)) if (b.owner !== u.owner && isWall(b) === walls && canAttack(b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
+  for (const walls of [false, true]) if (!best && includeBuildings) for (const b of foeBuildings(w, u.owner)) if (isWall(b) === walls && canAttack(b) && prey(w, u.owner, b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }
   return best;
 }
 const isWall = (b: Building): boolean => b.type === 'wall' || b.type === 'gate';
@@ -30,7 +30,7 @@ export function idle(w: World, u: Unit): void {
   u.state = 'idle';
   if (u.type === 'villager' || --u.think > 0) return;
   u.think = 10;
-  const t = acquire(w, u, UNITS[u.type].sight, u.type === 'ram');
+  const t = acquire(w, u, UNITS[u.type].sight, u.type === 'ram', true);
   if (t) setOrder(u, { kind: 'attack', target: t.id, resume: { kind: 'move', x: tileOf(u.x), y: tileOf(u.y), aggressive: false } });
 }
 export function attack(w: World, u: Unit, o: { target: number; resume: Order | null }): void {
@@ -85,23 +85,24 @@ function blow(w: World, usual: number): number {
   return Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1)) + randInt(w, 100)) / 100));
 }
 /** An elephant does not pick one man out of a crowd. */
-function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
+function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && !spares(w, u.owner, e) && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
 /** The nearest enemy close by who can be shot at or reached in a few steps. Someone behind a wall does not count, or soldiers would keep switching between the two. */
 function beside(w: World, u: Unit, range: number): Unit | null {
   let best: Unit | null = null, bd = ENGAGE * ONE + 1, near: Set<number> | null = null;
-  for (const e of units(w)) if (e.owner !== u.owner) {
+  for (const e of foes(w, u.owner)) {
+    if (spares(w, u.owner, e)) continue;
     const d = len(e.x - u.x, e.y - u.y);
-    if (d < bd && (d <= range || (near ??= stepsFrom(w, u, ENGAGE + 2)).has(tileOf(e.y) * N + tileOf(e.x)))) { bd = d; best = e; }
+    if (d < bd && (d <= range || (near ??= stepsFrom(w, u, ENGAGE + 2)).has(tileOf(e.y) * w.size + tileOf(e.x)))) { bd = d; best = e; }
   }
   return best;
 }
 /** Tiles this unit can walk to in so many steps, without cutting corners. */
 function stepsFrom(w: World, u: Unit, steps: number): Set<number> {
-  const free = (x: number, y: number): boolean => !blockedAt(w, x, y, u.owner), start = tileOf(u.y) * N + tileOf(u.x), seen = new Set([start]);
+  const free = (x: number, y: number): boolean => !blockedAt(w, x, y, u.owner), start = tileOf(u.y) * w.size + tileOf(u.x), seen = new Set([start]);
   for (let i = 0, edge = [start]; i < steps && edge.length; i++) {
     const next: number[] = [];
     for (const t of edge) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const x = (t % N) + dx, y = Math.floor(t / N) + dy, to = y * N + x;
+      const x = (t % w.size) + dx, y = Math.floor(t / w.size) + dy, to = y * w.size + x;
       if (free(x, y) && !seen.has(to) && (!dx || !dy || (free(x - dx, y) && free(x, y - dy)))) { seen.add(to); next.push(to); }
     }
     edge = next;
@@ -110,9 +111,9 @@ function stepsFrom(w: World, u: Unit, steps: number): Set<number> {
 }
 /** The first enemy building on the shortest way through their walls. The way up to it is open, so it can always be reached. */
 function obstacle(w: World, u: Unit, goal: PathGoal): Building | null {
-  const grid = pathGrid(w, u.owner), foe = (t: number): Building | null => { const e = w.entities.get(w.occupancy[t]!); return e?.kind === 'building' && e.owner !== u.owner && canAttack(e) ? e : null; };
-  let at = tileOf(u.y) * N + tileOf(u.x);
-  for (const t of findPath({ ...grid, blocked: t => grid.blocked(t) && !foe(t) }, at, goal).path) { const hit = foe(t) ?? foe(at - (at % N) + (t % N)) ?? foe(t - (t % N) + (at % N)); if (hit) return hit; at = t; } // Corners count, because nobody cuts them.
+  const grid = pathGrid(w, u.owner), foe = (t: number): Building | null => { const e = w.entities.get(w.occupancy[t]!); return e?.kind === 'building' && hostile(w, u.owner, e.owner) && canAttack(e) ? e : null; };
+  let at = tileOf(u.y) * w.size + tileOf(u.x);
+  for (const t of findPath({ ...grid, blocked: t => grid.blocked(t) && !foe(t) }, at, goal).path) { const hit = foe(t) ?? foe(at - (at % w.size) + (t % w.size)) ?? foe(t - (t % w.size) + (at % w.size)); if (hit) return hit; at = t; } // Corners count, because nobody cuts them.
   return null;
 }
 function launch(w: World, from: Unit | Building, t: Target, dmg: number): void {
@@ -123,7 +124,7 @@ export function towers(w: World, b: Building): void {
   const d = BUILDINGS[b.type]; if (b.cooldown > 0) b.cooldown--;
   if (!d.attack || !b.complete || b.cooldown > 0 || inTruce(w)) return;
   let best: Unit | null = null, bd = d.range;
-  for (const u of units(w)) if (u.owner !== b.owner) { const q = distanceTo(u.x, u.y, b); if (q < bd) { bd = q; best = u; } }
+  for (const u of foes(w, b.owner)) if (!spares(w, b.owner, u)) { const q = distanceTo(u.x, u.y, b); if (q < bd) { bd = q; best = u; } }
   b.cooldown = best ? 28 : 6;
   if (best) launch(w, b, best, buildingDamage(w, b));
 }
@@ -145,7 +146,8 @@ export function damage(w: World, t: Target, amount: number, source: number): voi
   if (t.hp > 0) return;
   w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
   removeEntity(w, t);
-  const foe = t.owner === 0 ? 1 : 0;
-  if (t.kind === 'unit') { w.players[t.owner].stats.lost++; w.players[foe].stats.killed++; }
-  else if (t.type === 'townCenter' && w.winner === null && ![...buildings(w, t.owner)].some(b => b.type === 'townCenter' && b.complete)) w.winner = foe;
+  // Whoever threw the javelin may be dead by the time it hits. With two sides it is still clear whose it was.
+  const from = w.entities.get(source), by = from && from.kind !== 'node' ? from.owner : w.players.length === 2 ? 1 - t.owner : null;
+  if (t.kind === 'unit') { w.players[t.owner]!.stats.lost++; if (by !== null) w.players[by]!.stats.killed++; }
+  else if (t.type === 'townCenter' && ![...buildings(w, t.owner)].some(b => b.type === 'townCenter' && b.complete)) defeat(w, t.owner);
 }

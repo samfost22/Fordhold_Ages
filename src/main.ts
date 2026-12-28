@@ -1,5 +1,5 @@
 import './style.css';
-import { provinceOf } from './client/campaign';
+import { companions, loadCampaign, provinceOf } from './client/campaign';
 import { BattleScreen, outcome, sideOf } from './client/battleScreen';
 import { CampaignScreen } from './client/campaignScreen';
 import { Editor } from './client/editor';
@@ -7,6 +7,7 @@ import { confirmSkip, Hud } from './client/hud';
 import { Input } from './client/input';
 import { clearMatch, deleteScenario, listSaved, loadDraft, loadMatch, randomMap, samples, saveMatch, staleMatch, type Slot } from './client/library';
 import { Loop } from './client/loop';
+import { keepWorld, worlds, type Kept } from './client/vault';
 import { hear, unlock } from './client/sound';
 import { createClient, say } from './client/state';
 import { Camera } from './render/camera';
@@ -14,6 +15,7 @@ import { debugText } from './render/debug';
 import { Minimap } from './render/minimap';
 import { Renderer } from './render/renderer';
 import { AI_LEVELS, ERAS, TECHS } from './sim/data';
+import { PEOPLES, sideName } from './sim/europe';
 import { scenarioProblems, type Scenario } from './sim/scenario';
 import { Sim, type Replay, type SimConfig } from './sim/sim';
 import { readSnapshot, takeSnapshot } from './sim/snapshot';
@@ -24,7 +26,7 @@ import { buildings, units } from './sim/world';
 /** Composition root: the only file that knows about every layer. */
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 /** Where a match was started, which is also where leaving it leads. */
-type Origin = Slot | 'edit';
+type Origin = Slot | 'edit' | 'world';
 interface Saved { match?: unknown; from?: Origin; editing?: boolean }
 interface HotHost { snapshot?(f: () => unknown): void; ready?(f: (d: Saved) => void): void; data?: Saved }
 const hot = (window as unknown as { claude?: { hot?: HotHost } }).claude?.hot;
@@ -42,9 +44,11 @@ function boot(saved: Saved): void {
   const wars = new BattleScreen({ start: c => { unlock(); start(c, 'battle'); }, resume: () => { const m = loadMatch('battle'); if (m) { unlock(); enter(new Sim(m.config, m), 'battle'); } }, menu: () => menu(), seed: newSeed });
 
   function announce(e: SimEvent, now: number): void {
-    if (e.type === 'researched') { const era = eraOf(e.tech) > 0, name = TECHS[e.tech].name; if (e.owner === client.me) say(client, era ? `Your people enter the ${name} era` : `${name} ready`); else if (era) say(client, `The enemy enters the ${name} era`); }
+    if (e.type === 'researched') { const era = eraOf(e.tech) > 0, name = TECHS[e.tech].name; if (e.owner === client.me) say(client, era ? `Your people enter the ${name} era` : `${name} ready`); else if (era && !loop.sim.world.europe) say(client, `The enemy enters the ${name} era`); }
     if (e.type === 'truceOver') say(client, 'Prep time is over. Fighting is now allowed');
-    if (e.type === 'raid' && e.owner !== client.me) say(client, 'An enemy raid is on its way');
+    if (e.type === 'raid' && e.on === client.me) say(client, loop.sim.world.europe ? `The ${sideName(loop.sim.world, e.owner)} are marching against you` : 'An enemy raid is on its way');
+    if (e.type === 'gathering' && e.on === client.me) say(client, 'Gauls are gathering beyond the Alps. Strengthen the north');
+    if (e.type === 'fallen' && loop.sim.world.europe && e.owner !== client.me) say(client, `The ${sideName(loop.sim.world, e.owner)} have fallen`);
     if (e.type === 'rejected' && e.owner === client.me) say(client, e.reason);
     if (e.type === 'hit' && e.owner === client.me && !loop.sim.world.battle && now - lastWarn > 14000) { lastWarn = now; say(client, 'You are under attack'); }
   }
@@ -53,17 +57,26 @@ function boot(saved: Saved): void {
     client.mode = m; client.selection = []; client.placing = null; client.wallFrom = null; client.attackMove = false; client.stamp = null; client.blocks = []; client.aim = null; client.message = ''; el('toast').textContent = '';
     for (const id of ['top', 'dock']) el(id).hidden = m !== 'play'; for (const id of ['guide', 'dbg', 'truce', 'auto']) if (m !== 'play') el(id).hidden = true; el('edit').hidden = m !== 'edit'; if (m !== 'play') client.debug = false; client.paused = m !== 'play'; resize();
   };
-  const keep = (): void => { if (client.mode === 'play' && !ended && from !== 'edit') saveMatch(takeSnapshot(loop.sim.world, loop.sim.config, loop.sim.log), from); };
+  /** The living world goes to the large store. Its log starts again at each save. */
+  let kept: Kept[] = [], saving = false;
+  const keepEurope = (): void => {
+    const { sim } = loop, w = sim.world; if (saving) return; const text = JSON.stringify(takeSnapshot(w, sim.config, [])); sim.restart(text); saving = true;
+    const k = { text, era: w.players[0]!.level, minutes: Math.floor(w.tick / 1200) }; void keepWorld(k).then(ok => { saving = false; if (ok) { kept = [k, ...kept].slice(0, 2); if (client.mode === 'menu') showWorld(); } else say(client, 'Your browser could not save this world'); });
+  };
+  const openWorld = (): void => { for (const k of kept) { let m: ReturnType<typeof readSnapshot> = null; try { m = readSnapshot(JSON.parse(k.text)); } catch { /* damaged, so the one before it gets its turn */ } if (m) { const sim = new Sim(m.config, m); sim.restart(k.text); unlock(); return enter(sim, 'world'); } } el('wcont').textContent = 'This world is damaged and cannot be opened'; };
+  const keep = (): void => { if (client.mode === 'play' && !ended && from === 'world') keepEurope(); else if (client.mode === 'play' && !ended && from !== 'edit' && from !== 'world') saveMatch(takeSnapshot(loop.sim.world, loop.sim.config, loop.sim.log), from); };
   function start(config: SimConfig, origin: Origin): void { enter(new Sim(config), origin); }
-  function enter(sim: Sim, origin: Origin): void { from = origin; loop.sim = sim; client.me = sideOf(sim.config); el('result').hidden = true; client.speed = 1; el('speed').textContent = 'Speed 1×'; loop.queue.length = 0; loop.previous.clear(); view.reset(); hud.reset(); ended = false; check = 'press V'; mode('play'); el('panel').hidden = true; home(); }
+  function enter(sim: Sim, origin: Origin): void { from = origin; loop.sim = sim; client.me = sideOf(sim.config); el('result').hidden = true; client.speed = 1; el('speed').textContent = 'Speed 1×'; loop.queue.length = 0; loop.previous.clear(); view.reset(); map.reset(); hud.reset(); ended = false; check = 'press V'; mode('play'); el('panel').hidden = true; home(); }
   function edit(s: Scenario): void { mode('edit'); el('panel').hidden = true; editor.open(s); home(); if (innerWidth > 700) cam.x -= 162 / cam.zoom; else cam.y += innerHeight * 0.2 / cam.zoom; }
   const again = (): void => start({ ...loop.sim.config, seed: newSeed() }, from);
   const leave = (): void => { keep(); if (from === 'edit') edit(loadDraft() ?? randomMap()); else if (from === 'campaign') { mode('menu'); campaign.open(); } else if (from === 'battle') { mode('menu'); wars.open(); } else menu(); };
 
-  function menu(): void { mode('menu'); show('Fordhold', 'Lead Rome from a village on the Tiber to master of Italy. Gather, build, lay roads and raze the enemy Forum.', true); list(); const m = loadMatch('menu'); el('resume').hidden = !m; el('stale').hidden = !staleMatch('menu'); el('spoils').hidden = el('result').hidden = true; if (m) { const t = Math.floor(m.world.tick / 1200); el('resume').textContent = `Continue match (${ERAS[m.world.players[0].level - 1]}, ${t} min)`; } }
+  function menu(): void { mode('menu'); showWorld(); show('Fordhold', 'Lead Rome from a village on the Tiber to master of Italy. Gather, build, lay roads and raze the enemy Forum.', true); list(); const m = loadMatch('menu'); el('resume').hidden = !m; el('stale').hidden = !staleMatch('menu'); el('spoils').hidden = el('result').hidden = true; if (m) { const t = Math.floor(m.world.tick / 1200); el('resume').textContent = `Continue match (${ERAS[m.world.players[0].level - 1]}, ${t} min)`; } }
+  let sure = -Infinity;
+  function showWorld(): void { sure = -Infinity; const p = loadCampaign().progress, n = p.veterans.length; el('wbring').hidden = !p.won.length; el('wvetn').textContent = `Bring your campaign along: ${n ? `${n} veteran${n > 1 ? 's' : ''}, ` : ''}research and rewards`; const k = kept[0]; el('wcont').hidden = !k; if (k) el('wcont').textContent = `Continue your world (${ERAS[k.era - 1]}, ${k.minutes} min)`; el('wnew').textContent = 'New world'; el('wnew').classList.toggle('hot', !k); }
   function show(title: string, lead: string, main: boolean): void {
     el('panel').hidden = false; el('title').textContent = title; el('lead').textContent = lead; el('setup').hidden = !main; el('mid').hidden = main;
-    if (!main) { el('go').hidden = ended; el('leave').textContent = { edit: 'Back to builder', campaign: 'Back to the map', battle: 'All battles', menu: 'Leave to menu' }[from]; el('fresh').textContent = !ended ? 'Restart' : from === 'campaign' || from === 'battle' ? 'Try again' : 'Play again'; }
+    if (!main) { el('go').hidden = ended; el('leave').textContent = { edit: 'Back to builder', campaign: 'Back to the map', battle: 'All battles', menu: 'Leave to menu', world: 'Leave to menu' }[from]; el('fresh').textContent = !ended ? 'Restart' : from === 'campaign' || from === 'battle' ? 'Try again' : 'Play again'; }
   }
   const result = (rows: [string, string, string][]): void => { const t = el<HTMLTableElement>('result'); t.textContent = ''; t.hidden = false; rows.forEach((r, i) => { const tr = document.createElement('tr'); r.forEach((c, k) => { const d = document.createElement(i && k ? 'td' : 'th'); d.textContent = c; tr.append(d); }); (i ? t : t.createTHead()).append(tr); }); };
   const toggle = (): void => { if (client.mode !== 'play' || ended) return; if (client.paused && !el('panel').hidden) { client.paused = false; el('panel').hidden = true; } else { client.paused = true; keep(); show('Paused', from === 'edit' ? 'Test matches are not saved.' : 'Your match is saved in this browser.', false); } };
@@ -86,6 +99,9 @@ function boot(saved: Saved): void {
 
   el('play').onclick = () => { unlock(); start({ seed: newSeed(), ai: [false, true], difficulty: Number(el<HTMLSelectElement>('qdiff').value) as Difficulty, prepSeconds: Number(el<HTMLSelectElement>('qprep').value), startEra: Number(el<HTMLSelectElement>('qstart').value) as Era, maxEra: Math.max(Number(el<HTMLSelectElement>('qstart').value), Number(el<HTMLSelectElement>('qend').value)) as Era }, 'menu'); };
   el('resume').onclick = () => { const m = loadMatch('menu'); if (m) { unlock(); enter(new Sim(m.config, m), 'menu'); } };
+  el('wcont').onclick = openWorld;
+  el('wnew').onclick = () => { if (kept.length && performance.now() - sure > 4000) { sure = performance.now(); el('wnew').textContent = 'Click again to replace your world'; return; } unlock(); start({ seed: newSeed(), ai: [false, ...PEOPLES.map(() => true)], europe: true, difficulty: Number(el<HTMLSelectElement>('wdif').value) as Difficulty, ...(el<HTMLInputElement>('wvets').checked && companions(loadCampaign().progress)) }, 'world'); };
+  void worlds().then(k => { kept = k; if (client.mode === 'menu') showWorld(); });
   el('campaign').onclick = () => { unlock(); campaign.open(); };
   el('battles').onclick = () => { unlock(); wars.open(); };
   el('qstart').onchange = () => { const a = el<HTMLSelectElement>('qstart'), b = el<HTMLSelectElement>('qend'); if (Number(b.value) < Number(a.value)) b.value = a.value; };
@@ -102,13 +118,14 @@ function boot(saved: Saved): void {
   const frame = (now: number): void => {
     requestAnimationFrame(frame); const dt = Math.max(0, now - last) / 1000; last = now; if (dt > 0) fps += (1 / dt - fps) * 0.05;
     input.pan(Math.min(dt, 0.1)); loop.advance(dt, client.speed, client.paused); if (client.mode !== 'edit' && !loop.sim.world.battle) view.fog.update(loop.sim.world.players[client.me].vis); view.draw(now, dt);
-    if ((saveClock += dt) > 15) { saveClock = 0; if (!client.paused) keep(); }
+    if ((saveClock += dt) > (from === 'world' ? 60 : 15)) { saveClock = 0; if (!client.paused) keep(); }
     if ((uiClock += dt) > 0.1) {
       uiClock = 0; if (client.mode === 'edit') el('toast').textContent = now < client.messageUntil ? client.message : '';
       if (client.mode === 'play') { hud.update(); map.draw(); const d = el('dbg'); d.hidden = !client.debug; el('debug').classList.toggle('hot', client.debug); if (client.debug) d.textContent = debugText(loop, fps, check) + '\n\nN step   V verify replay   F3 close'; }
     }
+    if (client.mode === 'play' && !ended && loop.sim.world.europe && loop.sim.world.players[client.me]!.out) { ended = true; client.paused = true; const s = loop.sim.world.players[client.me]!.stats; show('Rome has fallen', `Your Forum is lost, after ${Math.floor(loop.sim.world.tick / 1200)} minutes. You trained ${s.trained}, lost ${s.lost} and defeated ${s.killed}. From the menu you can go back to your last save.`, false); }
     const winner = loop.sim.world.winner;
-    if (client.mode === 'play' && winner !== null && !ended) { ended = true; client.paused = true; const s = loop.sim.world.players[client.me].stats, id = loop.sim.config.campaign?.province, at = provinceOf(id), won = winner === client.me, loser = client.me === winner ? (client.me === 0 ? 1 : 0) : client.me, stood = [...buildings(loop.sim.world, loser)].some(b => b.type === 'townCenter' && b.complete), sum = `${stood ? (won ? 'The enemy has nobody left and cannot train anyone. ' : 'Nobody is left, and you cannot pay for anyone new. ') : ''}You trained ${s.trained}, lost ${s.lost} and defeated ${s.killed}.`; if (from !== 'edit') clearMatch(from); const fought = outcome(loop.sim.world, client.me); if (fought) { result(fought.rows); return show(fought.title, fought.lead, false); }
+    if (client.mode === 'play' && winner !== null && !ended) { ended = true; client.paused = true; const s = loop.sim.world.players[client.me].stats, id = loop.sim.config.campaign?.province, at = provinceOf(id), won = winner === client.me, loser = client.me === winner ? (client.me === 0 ? 1 : 0) : client.me, stood = [...buildings(loop.sim.world, loser)].some(b => b.type === 'townCenter' && b.complete), sum = `${stood ? (won ? 'The enemy has nobody left and cannot train anyone. ' : 'Nobody is left, and you cannot pay for anyone new. ') : ''}You trained ${s.trained}, lost ${s.lost} and defeated ${s.killed}.`; if (from !== 'edit' && from !== 'world') clearMatch(from); const fought = outcome(loop.sim.world, client.me); if (fought) { result(fought.rows); return show(fought.title, fought.lead, false); }
       show(won ? (at ? `${at.name} is yours` : 'Victory') : 'Defeat', won || !at ? sum : `${sum} Nothing is lost: your veterans and research are as they were.${loop.sim.config.scenario?.difficulty ? ' To make it easier, go back to the map and set the enemy to Gentle.' : ''}`, false); if (won && id && from === 'campaign') { el('mid').hidden = true; campaign.spoils(loop.sim.world, id); }
     }
   };

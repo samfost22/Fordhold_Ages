@@ -10,7 +10,7 @@ export interface ClientState {
   mode: 'menu' | 'play' | 'edit';
   /** Builder only: what the pointer would place, and terrain painted in the stroke still in progress. */
   stamp: { tiles: [number, number][]; ok: boolean; art: BuildingType | UnitType | NodeType | null; owner: PlayerId } | null; stroke: Map<number, Terrain>;
-  me: PlayerId; selection: number[]; placing: BuildingType | null; wallFrom: [number, number] | null; attackMove: boolean;
+  me: PlayerId; selection: number[]; placing: BuildingType | null; /** People trained with one click. */ batch: number; wallFrom: [number, number] | null; attackMove: boolean;
   pointer: { x: number; y: number; inside: boolean }; box: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Famous battles: chosen blocks, and the way they will face while the order is being dragged, both in screen pixels. */
   blocks: number[]; aim: { x0: number; y0: number; x1: number; y1: number } | null;
@@ -19,7 +19,7 @@ export interface ClientState {
 }
 export function createClient(queue: Command[]): ClientState {
   const c: ClientState = {
-    mode: 'menu', stamp: null, stroke: new Map(), me: 0, selection: [], placing: null, wallFrom: null, attackMove: false, pointer: { x: 0, y: 0, inside: false }, box: null, blocks: [], aim: null,
+    mode: 'menu', stamp: null, stroke: new Map(), me: 0, selection: [], placing: null, batch: 1, wallFrom: null, attackMove: false, pointer: { x: 0, y: 0, inside: false }, box: null, blocks: [], aim: null,
     debug: false, paused: false, speed: 1, message: '', messageUntil: 0,
     send: cmd => { queue.push({ ...cmd, player: c.me } as Command); },
   };

@@ -1,5 +1,5 @@
 import type { Sim } from '../sim/sim';
-import { MAP_SIZE as N, ONE, type Entity, type Unit } from '../sim/types';
+import { ONE, type Entity, type Unit } from '../sim/types';
 import { units } from '../sim/world';
 import { HX, HY, iso, type Camera } from '../render/camera';
 import type { Renderer } from '../render/renderer';
@@ -10,8 +10,8 @@ export function pick(sim: Sim, view: Renderer, cam: Camera, sx: number, sy: numb
   if (best) return best;
   // Sprites rise above their footprint, so also probe the tiles further down the screen.
   for (const drop of [0, 16, 32, 48]) {
-    const y = b + drop, tx = Math.floor((a / HX + y / HY) / 2), ty = Math.floor((y / HY - a / HX) / 2); if (tx < 0 || ty < 0 || tx >= N || ty >= N) continue;
-    const e = w.entities.get(w.occupancy[ty * N + tx]! || (drop === 0 ? w.fields[ty * N + tx]! : 0)); if (!e || !view.visible(e)) continue;
+    const y = b + drop, tx = Math.floor((a / HX + y / HY) / 2), ty = Math.floor((y / HY - a / HX) / 2); if (tx < 0 || ty < 0 || tx >= w.size || ty >= w.size) continue;
+    const e = w.entities.get(w.occupancy[ty * w.size + tx]! || (drop === 0 ? w.fields[ty * w.size + tx]! : 0)); if (!e || !view.visible(e)) continue;
     if (e.kind === 'building' || drop <= (e.kind === 'node' && e.type === 'tree' ? 32 : 16)) return e;
   }
   return null;

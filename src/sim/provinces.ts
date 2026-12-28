@@ -1,7 +1,7 @@
 import { nextRandom } from './math';
 import { emptyWorld } from './mapgen';
 import { exportScenario, fits, type Scenario } from './scenario';
-import { MAP_SIZE as N, ONE, Terrain, type BoonId, type BuildingType, type Era, type NodeType, type PlayerId, type ResourceKind, type TechId, type UnitType, type World } from './types';
+import { TOWN_SIZE as N, ONE, Terrain, type BoonId, type BuildingType, type Era, type NodeType, type PlayerId, type ResourceKind, type TechId, type UnitType, type World } from './types';
 import { addBuilding, addNode, addUnit, blockedAt, lineTiles, nodes, removeEntity } from './world';
 
 /**

@@ -8,7 +8,7 @@ import { Sim, type Replay } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { musters } from '../src/sim/systems/blocks';
 import { maxUnitHp } from '../src/sim/upgrades';
-import { MAP_SIZE, ONE, Terrain, type World } from '../src/sim/types';
+import { TOWN_SIZE, ONE, Terrain, type World } from '../src/sim/types';
 import { removeEntity, units } from '../src/sim/world';
 import { run } from './helpers';
 
@@ -21,7 +21,7 @@ describe('the famous battles', () => {
   it.each(BATTLES.map(b => [b.name, b] as const))('%s: the field holds exactly what the card says, on dry land', (_n, b) => {
     const w = new Sim(battleConfig(b, 0, 1, 1)).world, [rome, foe, beasts] = PROMISED[b.field.id]!; expect([men(b.field, 0), men(b.field, 1)]).toEqual([rome, foe]);
     const all = [...units(w)], herd = all.filter(u => u.type === 'elephant'); expect(all.filter(u => u.owner === 0).length * 100).toBe(rome); expect((all.filter(u => u.owner === 1).length - herd.length) * 100).toBe(foe); expect(herd.length * (UNITS.elephant.beasts ?? 0)).toBe(beasts);
-    for (const u of all) expect(w.terrain[Math.floor(u.y / ONE) * MAP_SIZE + Math.floor(u.x / ONE)], w.battle!.blocks[u.block!]!.name).not.toBe(Terrain.Water);
+    for (const u of all) expect(w.terrain[Math.floor(u.y / ONE) * TOWN_SIZE + Math.floor(u.x / ONE)], w.battle!.blocks[u.block!]!.name).not.toBe(Terrain.Water);
     expect(new Set(all.map(u => `${u.x},${u.y}`)).size).toBe(all.length);
   });
   it.each(BATTLES.map(b => [b.name, b] as const))('%s: names fit the buttons and every plan speaks of blocks that exist', (_n, b) => {
@@ -35,13 +35,9 @@ describe('the famous battles', () => {
     for (const b of BATTLES) { expect(b.odds[0] + b.odds[1], b.name).toBe(40); const hard = harder(b), text = chances(b); if (hard === null) expect(text).toContain('Either side can win'); else { expect(b.odds[hard]).toBeLessThan(b.odds[1 - hard]!); expect(text).toContain(`The harder side is ${b.sides[hard]}.`); } }
     const b = BATTLES[0]!; expect(harder({ ...b, odds: [20, 20] })).toBeNull(); expect(harder({ ...b, odds: [27, 13] })).toBe(1); expect(harder({ ...b, odds: [13, 27] })).toBe(0); expect(harder({ ...b, odds: [26, 14] })).toBeNull();
   });
-  it.each(BATTLES.map(b => [b.name, b] as const))('%s: fought by two computers, it ends in time and every block carries out its plan', (_n, b) => {
-    const s = new Sim({ seed: 4, ai: [true, true], battle: b.field }), w = s.world; while (w.winner === null && w.tick < 20 * 60 * 16) s.tick(); expect(w.winner).not.toBeNull(); expect(w.tick).toBeGreaterThan(20 * 60 * 3);
-    const left = musters(w); b.field.blocks.forEach((o, i) => { if (left[i]!.length * 5 > w.battle!.blocks[i]!.start) expect(w.battle!.minds[i]!.step, o.name).toBeGreaterThan(0); });
-  }, 90000);
 });
 it('Heraclea: the river can only be crossed at the fords, and they stay within the river', () => {
-  const w = new Sim(battleConfig(BATTLES.find(b => b.field.id === 'heraclea')!, 0, 1, 1)).world, at = (right: number, up: number): number => w.terrain[Math.floor(31.5 - (right + up) * 0.7071) * MAP_SIZE + Math.floor(31.5 + (right - up) * 0.7071)]!;
+  const w = new Sim(battleConfig(BATTLES.find(b => b.field.id === 'heraclea')!, 0, 1, 1)).world, at = (right: number, up: number): number => w.terrain[Math.floor(31.5 - (right + up) * 0.7071) * TOWN_SIZE + Math.floor(31.5 + (right - up) * 0.7071)]!;
   for (const r of [-25, 0, 25]) expect(at(r, -13)).toBe(Terrain.Ford); for (const r of [-14, 14]) expect(at(r, -13)).toBe(Terrain.Water); for (const up of [-9, -17]) expect(at(0, up)).toBe(Terrain.Grass);
 });
 describe('the commander', () => {

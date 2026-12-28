@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { len } from '../src/sim/math';
 import { closePairs, nearestFoe, sortUnits } from '../src/sim/near';
-import { MAP_SIZE, ONE, type Unit, type World } from '../src/sim/types';
+import { TOWN_SIZE, ONE, type Unit, type World } from '../src/sim/types';
 import { addUnit, removeEntity, units } from '../src/sim/world';
 import { field } from './helpers';
 
@@ -9,7 +9,7 @@ let r = 1; const dice = (n: number): number => { r = (Math.imul(r, 48271) >>> 0)
 /** What the fast search has to agree with: everyone in id order, the first of the closest wins. */
 function plain(w: World, u: Unit, tiles: number): Unit | null { let best: Unit | null = null, bd = tiles * ONE; for (const e of units(w)) if (e.owner !== u.owner) { const d = len(e.x - u.x, e.y - u.y); if (d < bd) { bd = d; best = e; } } return best; }
 function crowd(n: number, spread: number, step = 1): World {
-  const w = field().world, at = (MAP_SIZE * ONE - spread) >> 1;
+  const w = field().world, at = (TOWN_SIZE * ONE - spread) >> 1;
   for (let i = 0; i < n; i++) addUnit(w, 'militia', dice(2) as 0 | 1, at + Math.floor(dice(spread) / step) * step, at + Math.floor(dice(spread) / step) * step);
   return w;
 }
@@ -37,7 +37,7 @@ describe('looking only at neighbors', () => {
       const make = (): Unit[] => [...units(crowd(220, spread))], from = r, a = make(); r = from; const b = make(), R = 480, one: string[] = [], two: string[] = [];
       const push = (log: string[]) => (p: Unit, q: Unit): boolean => { const dx = p.x - q.x, dy = p.y - q.y, d = len(dx, dy); if (d >= R) return false; log.push(`${p.id} ${q.id}`); const k = R - d, px = d ? Math.trunc((dx * k) / d) : k, py = d ? Math.trunc((dy * k) / d) : k; p.x += px; p.y += py; q.x -= px; q.y -= py; return true; };
       const slow = push(one); for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) if (Math.abs(a[i]!.x - a[j]!.x) < R && Math.abs(a[i]!.y - a[j]!.y) < R) slow(a[i]!, a[j]!);
-      closePairs(b, R, push(two)); expect(one.length).toBeGreaterThan(5); expect(two).toEqual(one); expect(b.map(u => [u.x, u.y])).toEqual(a.map(u => [u.x, u.y]));
+      closePairs(TOWN_SIZE, b, R, push(two)); expect(one.length).toBeGreaterThan(5); expect(two).toEqual(one); expect(b.map(u => [u.x, u.y])).toEqual(a.map(u => [u.x, u.y]));
     }
   });
 });

@@ -85,6 +85,23 @@ For these the ancient texts were read in full, in the public Perseus editions: L
 - **At Zama, Dacamas and his 1,600 riders**, whom only Appian mentions.
 - **At Heraclea, the men of Tarentum.** Nobody counts them. The 3,000 men who had gone ahead and those lost in the storm are not subtracted.
 
+## Living Europe
+The passages on the Gauls below were read in Paton's translation of [Polybius, book 2](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/2*.html).
+
+| Item | Basis | Sure? |
+|---|---|---|
+| Coasts, rivers, mountains | [Natural Earth](https://www.naturalearthdata.com/), public domain, turned into tiles by `scripts/europe.py`. These are today's coasts | Good, but Italy is drawn about twice its size, narrow places are widened, and woods and mines are ours |
+| Where the towns stand | One town for a whole people, near a place they are known from. The Latin and Samnite towns are moved apart, because at this scale they would touch Rome | A game rule |
+| Gauls from beyond the Alps | Polybius 2.18 to 2.19: they came again thirty years after taking Rome, and Transalpine Gauls later marched with those of Italy through Etruria. 2.21: a force of them reached Ariminum. 2.22 to 2.23: the Gaesatae, "dwelling among the Alps and near the Rhone", crossed the Alps for hire | Good that they came, and that they came for pay and plunder. How often and how many is a game rule |
+| Three places where they gather | North of the Great St Bernard, the Spluegen and the Brenner | An assumption. Polybius does not name the passes |
+| Gallic Swordsman and Chariot | The host of 225 BC had "about fifty thousand foot and twenty thousand horse and chariots" (2.23), with chariots at the ends of both wings (2.28) | Good for the Gauls. Germans, Illyrians and Thracians still use the soldiers of Italy, for want of their own |
+| Greek pikes and archers | Pyrrhus brought pikes and archers to Italy in 280 BC. The Greek cities there mostly fought as hoplites with shorter spears | A simplification: the Greeks of Italy get them earlier than they should |
+| War Elephants | Only the Macedonians train them, and only in the last era. Italy first saw them with Pyrrhus in 280 BC, see Heraclea above | Good for Italy. We did not look up how early Macedon had them |
+| Spanish Swordsman | From the battle of Cannae, see above | Fair |
+| Whom each people goes for, and that none is ever wiped out | Nothing. The real Latins, Samnites and Gauls all met their end as free peoples | A game rule, so that the world stays alive |
+
+**Rome gets here far too early.** It reached most of these lands long after the eras built so far. The living Europe is a "what if", not a chronicle.
+
 ## Simplifications, all in one place
 - **Centuries in minutes.** One match runs from huts to the Republic. Rome never went through its eras during a single war.
 - **"The peoples of Italy" are one side.** Latins, Etruscans and Samnites had different languages, towns and ways of war, and often fought each other. Here they share one army and one color.

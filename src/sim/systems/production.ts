@@ -1,7 +1,8 @@
 import { BUILDINGS, NODES, TECHS } from '../data';
 import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks } from '../upgrades';
 import { ONE, RESOURCES, type Building, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
-import { addUnit, blockedAt, buildings, canAfford, getNode, pay, population, units } from '../world';
+import { addUnit, blockedAt, buildings, canAfford, getNode, pay, population, tileOf, units } from '../world';
+import { around } from '../ranks';
 import { farmFor, nearestSource } from './gathering';
 import { setOrder } from './orders';
 
@@ -21,14 +22,19 @@ export function produce(w: World, b: Building): void {
   const n = b.rally.target === null ? null : getNode(w, b.rally.target);
   const field = u.type === 'villager' && b.rally.target !== null && w.entities.get(b.rally.target)?.kind === 'building' ? farmFor(w, u, b.rally.target) ?? nearestSource(w, u, 'food') : null;
   if (field) return setOrder(u, { kind: 'gather', target: field.id, resource: 'food' });
-  setOrder(u, n && u.type === 'villager' ? { kind: 'gather', target: n.id, resource: NODES[n.type].resource } : { kind: 'move', x: b.rally.x, y: b.rally.y, aggressive: false });
+  setOrder(u, n && u.type === 'villager' ? { kind: 'gather', target: n.id, resource: NODES[n.type].resource } : { kind: 'move', ...standing(w, u, b.rally.x, b.rally.y), aggressive: false });
+}
+/** The closest place to the flag where nobody of `u`'s side stands or is about to, so that recruits do not pile up on one tile. */
+function standing(w: World, u: Unit, x: number, y: number): { x: number; y: number } {
+  const taken = new Set<number>(); for (const o of units(w, u.owner)) if (o.id !== u.id) taken.add(o.order?.kind === 'move' ? o.order.y * w.size + o.order.x : tileOf(o.y) * w.size + tileOf(o.x));
+  const t = around(w, y * w.size + x, 400, u.owner).find(t => !taken.has(t)) ?? y * w.size + x; return { x: t % w.size, y: Math.floor(t / w.size) };
 }
 /**
  * True for a side that lost all its people and can never train anyone again. Without this rule such a match has no end.
  * A side that never lost anybody is exempt, so a scenario can still hold an empty town that has to be razed.
  */
 export function stranded(w: World, p: PlayerId): boolean {
-  if (!w.players[p].stats.lost || !units(w, p).next().done) return false;
+  if (p === w.europe?.warband.side || !w.players[p].stats.lost || !units(w, p).next().done) return false;
   return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(w, p, queueCost(w, p, t)))));
 }
 /** Carries out the town's standing orders. Builds whichever chosen soldier there are fewest of, so a mix stays even. */

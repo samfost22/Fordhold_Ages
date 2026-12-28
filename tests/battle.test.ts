@@ -6,7 +6,7 @@ import { HEADINGS } from '../src/sim/math';
 import { Sim, type Replay } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { broken, middleOf, musters, slotOf } from '../src/sim/systems/blocks';
-import { MAP_SIZE, ONE, Terrain, type Unit } from '../src/sim/types';
+import { TOWN_SIZE, ONE, Terrain, type Unit } from '../src/sim/types';
 import { fromBehind, missileDamage, strike } from '../src/sim/upgrades';
 import { removeEntity, units } from '../src/sim/world';
 import { run } from './helpers';
@@ -38,14 +38,14 @@ describe('famous battles', () => {
     }
   });
   it('blocks go round water, and nobody ends up in it', () => {
-    const s = fight({ ground: [{ kind: 'water', from: [0, 32], to: [63, 32], wide: 3 }, { kind: 'ford', from: [50, 32], to: [54, 32], wide: 4 }] }), w = s.world; expect(w.terrain[32 * MAP_SIZE + 52]).toBe(Terrain.Ford);
+    const s = fight({ ground: [{ kind: 'water', from: [0, 32], to: [63, 32], wide: 3 }, { kind: 'ford', from: [50, 32], to: [54, 32], wide: 4 }] }), w = s.world; expect(w.terrain[32 * TOWN_SIZE + 52]).toBe(Terrain.Ford);
     for (const u of [...units(w, 1)]) removeEntity(w, u); go(s, march([0], 30, 24));
-    for (let i = 0; i < 130; i++) { run(s, 10); for (const u of units(w)) expect(w.terrain[Math.floor(u.y / ONE) * MAP_SIZE + Math.floor(u.x / ONE)]).not.toBe(Terrain.Water); if (w.battle!.blocks[0]!.goal === null) break; }
+    for (let i = 0; i < 130; i++) { run(s, 10); for (const u of units(w)) expect(w.terrain[Math.floor(u.y / ONE) * TOWN_SIZE + Math.floor(u.x / ONE)]).not.toBe(Terrain.Water); if (w.battle!.blocks[0]!.goal === null) break; }
     run(s, 200); expect(late(s, 0)).toBeLessThan(ONE);
   });
   it('a flank that would stand in the water moves in toward the middle', () => {
     const s = fight({ ground: [{ kind: 'water', from: [32, 0], to: [32, 63], wide: 2 }] }), w = s.world; expect(musters(w)[0]!.length).toBe(45);
-    for (const u of units(w)) expect(w.terrain[Math.floor(u.y / ONE) * MAP_SIZE + Math.floor(u.x / ONE)]).not.toBe(Terrain.Water);
+    for (const u of units(w)) expect(w.terrain[Math.floor(u.y / ONE) * TOWN_SIZE + Math.floor(u.x / ONE)]).not.toBe(Terrain.Water);
   });
   it('waits for people who fell behind', () => {
     const s = fight(), w = s.world, b = w.battle!.blocks[0]!, us = musters(w)[0]!; go(s, march([0], 30, 30)); const at = b.y; us.slice(0, 25).forEach(u => { u.y += 12 * ONE; }); run(s, 40); expect(b.y).toBe(at); run(s, 400); expect(b.y).toBeLessThan(at - 4 * ONE);
@@ -93,7 +93,7 @@ describe('famous battles', () => {
   it('refuses orders for the other side, nonsense and anything about towns', () => {
     const s = fight(), w = s.world, before = JSON.stringify(w.battle), us = musters(w)[0]!.map(u => u.id);
     go(s, march([2], 5, 5), march([9, -1, 0.5], 5, 5), march([0], NaN, 5), { player: 0, type: 'charge', blocks: [0], target: 1 }, { player: 0, type: 'charge', blocks: [0], target: 77 }, { player: 0, type: 'halt', blocks: [2] }, { player: 0, type: 'move', units: us, x: 5, y: 5, aggressive: true }, { player: 0, type: 'stop', units: us }, { player: 0, type: 'endTruce' });
-    expect(JSON.stringify(w.battle)).toBe(before); expect(musters(w)[0]!.every(u => u.order?.kind === 'rank')).toBe(true); go(s, march([0], 5000, -9, { heading: 99 })); run(s, 5); expect(w.battle!.blocks[0]!.heading).toBe(6); expect(w.battle!.blocks[0]!.goal!.x).toBeLessThan(MAP_SIZE * ONE);
+    expect(JSON.stringify(w.battle)).toBe(before); expect(musters(w)[0]!.every(u => u.order?.kind === 'rank')).toBe(true); go(s, march([0], 5000, -9, { heading: 99 })); run(s, 5); expect(w.battle!.blocks[0]!.heading).toBe(6); expect(w.battle!.blocks[0]!.goal!.x).toBeLessThan(TOWN_SIZE * ONE);
   });
   it('replays and saved battles go on exactly the same', () => {
     const s = fight({ ground: [{ kind: 'trees', from: [20, 30], to: [40, 30], wide: 2 }] }); go(s, march([0, 1], 28, 26), { player: 1, type: 'charge', blocks: [2], target: 1 }); run(s, 700); go(s, march([1], 10, 10, { heading: 4, mode: 'withdraw' }));

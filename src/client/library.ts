@@ -1,4 +1,4 @@
-import { Terrain, MAP_SIZE as N } from '../sim/types';
+import { Terrain, TOWN_SIZE as N } from '../sim/types';
 import { DEFAULT_RULES, exportScenario, fits, readScenario, type Parsed, type Scenario } from '../sim/scenario';
 import { Sim } from '../sim/sim';
 import { LAST_ERA } from '../sim/data';

@@ -1,15 +1,21 @@
 import { BUILDINGS } from '../sim/data';
 import type { BuildingType, NodeType, PlayerId, ResourceKind } from '../sim/types';
-import { iso } from './camera';
+import { iso, type Pt } from './camera';
 import { Pen, type Tones } from './pen';
 
 /** `square` marks the Roman side: square banners and oblong shields against forked pennants and round shields. */
 export interface Team { base: string; dark: string; light: string; square: boolean; roof: Tones; wall: Tones }
 const TERRACOTTA: Tones = ['#cf7148', '#96492c', '#e39468'], SHAKE: Tones = ['#8d8172', '#5f574d', '#aba08f'], PLASTER: Tones = ['#f1e6cf', '#bfae92', '#e6d9bd'], LIMESTONE: Tones = ['#d3d2c8', '#96968e', '#e6e5dc'];
-export const TEAMS: Record<PlayerId, Team> = {
-  0: { base: '#b3242c', dark: '#741219', light: '#f0c14b', square: true, roof: TERRACOTTA, wall: PLASTER },
-  1: { base: '#4fb0e8', dark: '#1f6ea6', light: '#dff3ff', square: false, roof: SHAKE, wall: LIMESTONE },
-};
+const SLATE: Tones = ['#8d8172', '#5f574d', '#aba08f'], REED: Tones = ['#c39a58', '#8d6a37', '#dcbb7f'], CLAY: Tones = ['#b9684a', '#84452d', '#d58d6e'], CHALK: Tones = ['#e9e4d6', '#b5ad99', '#f6f2e8'], LOAM: Tones = ['#c2a27a', '#8c7050', '#d6bb97'];
+const rival = (base: string, dark: string, light: string, roof: Tones = SHAKE, wall: Tones = LIMESTONE): Team => ({ base, dark, light, square: false, roof, wall });
+/** By number of the side. In Europe that is Rome and then the peoples in the order of `PEOPLES`. */
+export const TEAMS: readonly Team[] = [
+  { base: '#b3242c', dark: '#741219', light: '#f0c14b', square: true, roof: TERRACOTTA, wall: PLASTER },
+  rival('#4fb0e8', '#1f6ea6', '#dff3ff'),
+  rival('#8e5bc4', '#5a3288', '#eadcff', CLAY, PLASTER), rival('#e8862e', '#a5530f', '#ffe3bf', SLATE, LIMESTONE), rival('#f4f1ea', '#8c8a84', '#3a68b0', CLAY, CHALK), rival('#3f9b57', '#1f6335', '#d8f5c9', REED, LOAM),
+  rival('#2fb3a6', '#16746b', '#d2fbf5', SLATE, LIMESTONE), rival('#f2cf3a', '#a3830f', '#7a2f8f', CLAY, CHALK), rival('#d85c9b', '#8f2f61', '#ffdcec', CLAY, LOAM), rival('#6b7a34', '#414b1c', '#e6f0b0', REED, LOAM),
+  rival('#4a5568', '#262d3b', '#d9e2f2', REED, LOAM), rival('#a0673a', '#643b1c', '#f7ddc3', REED, LOAM), rival('#5a7de0', '#2f4aa0', '#e0e8ff'), rival('#c44b3a', '#7e281b', '#ffe0d8'), rival('#7fbf3f', '#4b7a1e', '#efffd8'), rival('#9a9aa8', '#5e5e6c', '#ffffff'),
+];
 export const RESOURCE_COLOR: Record<ResourceKind, string> = { food: '#d8375f', wood: '#a87a4c', gold: '#f0b92e', stone: '#a9adb8' };
 const TIMBER: Tones = ['#b98d60', '#825f41', '#a37a52'], WATTLE: Tones = ['#cdb083', '#96784f', '#dcc49b'], THATCH: Tones = ['#cf9f55', '#9a713a', '#e8c37e'], TUFA: Tones = ['#cbb48a', '#8f7b57', '#dccaa4'];
 
@@ -146,4 +152,15 @@ export const nodeSprite = (type: NodeType, variant: number): Sprite => sprite(`$
     for (const [x, y, w, h] of [[8, -3, 15, 24], [-9, -1, 16, 18], [2, 4, 14, 13]] as const) { p.poly([[x - w, y], [x - w * 0.6, y - h * 0.8], [x, y - h], [x + w * 0.2, y + 3]], L); p.poly([[x, y - h], [x + w * 0.7, y - h * 0.6], [x + w, y], [x + w * 0.2, y + 3]], D); }
     if (gold) for (const [x, y] of [[-11, -7], [4, -17], [12, -9], [1, -1], [-3, -11]] as const) { p.poly([[x - 4, y], [x, y - 6], [x + 5, y - 1], [x + 1, y + 4]], '#f0b92e'); p.poly([[x - 4, y], [x, y - 6], [x, y]], '#ffe39a'); }
   }
+});
+
+/** A mountain top. `size` 0 is a boulder at the foot, 2 a peak in the middle of a range, and `snow` caps it. */
+export const peakSprite = (size: number, variant: number, snow: boolean): Sprite => sprite(`peak${size}/${variant}/${snow}`, 170, 140, 80, 105, p => {
+  const h = [17, 42, 72][size]! + variant * [2, 6, 9][size]!, w = [19, 46, 70][size]!, lean = [-0.16, 0.1, 0.24, -0.04][variant]! * w, foot = w * 0.42;
+  p.dot(5, 3, w * 1.02, '#1b233a33', foot);
+  const top: Pt = [lean, -h], left: Pt = [-w, 0], right: Pt = [w, 0], low: Pt = [w * 0.12, foot], mid: Pt = [lean * 0.4 + w * 0.05, -h * 0.42];
+  p.poly([left, [-w * 0.55, -h * 0.5], top, mid, low], '#a39a8a'); p.poly([top, [w * 0.5 + lean * 0.5, -h * 0.55], right, low, mid], '#6f685e');
+  p.poly([left, [-w * 0.55, -h * 0.5], [-w * 0.3, -h * 0.36], [-w * 0.42, foot * 0.4]], '#b8af9d'); p.poly([[w * 0.5 + lean * 0.5, -h * 0.55], right, [w * 0.45, foot * 0.35], [w * 0.36, -h * 0.25]], '#5b554d');
+  if (size) { p.line([[-w * 0.2, -h * 0.3], [-w * 0.12, foot * 0.5]], '#8a8274', 1.6); p.line([[w * 0.3, -h * 0.3], [w * 0.28, foot * 0.2]], '#4f4a43', 1.6); }
+  if (snow && size) { p.poly([top, [lean - w * 0.3, -h * 0.7], [lean - w * 0.16, -h * 0.63], [lean - w * 0.05, -h * 0.72], [lean * 0.7, -h * 0.6]], '#f7fafd'); p.poly([top, [lean * 0.7, -h * 0.6], [lean + w * 0.1, -h * 0.7], [lean + w * 0.22, -h * 0.72]], '#c9d6e6'); }
 });

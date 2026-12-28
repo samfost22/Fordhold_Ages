@@ -1,24 +1,25 @@
-import { BUILDINGS, FOREST, NODES, POP_LIMIT, UNITS } from './data';
+import { BUILDINGS, FOREST, NODES, UNITS } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
 import { isTech, maxHp, maxUnitHp, roadPercent, roomIn } from './upgrades';
-import { MAP_SIZE as N, ONE, RESOURCES, Terrain, Vis, type Building, type BuildingType, type Cost, type Entity, type NodeType, type PlayerId, type ResourceKind, type ResourceNode, type Unit, type UnitType, type World } from './types';
+import { ONE, RESOURCES, Terrain, Vis, type Building, type BuildingType, type Cost, type Entity, type NodeType, type PlayerId, type ResourceKind, type ResourceNode, type Unit, type UnitType, type World } from './types';
 
 /** Queries and primitive mutations on World. All entity creation and removal goes through here. */
-export const inMap = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < N && y < N;
+export const inMap = (w: World, x: number, y: number): boolean => x >= 0 && y >= 0 && x < w.size && y < w.size;
 /** The outermost row of tiles. Nothing can be built there, so nobody may walk there either, or every wall would have a way round it. */
-export const isEdge = (tile: number): boolean => { const x = tile % N; return x === 0 || x === N - 1 || tile < N || tile >= N * (N - 1); };
+export const isEdge = (w: World, tile: number): boolean => { const x = tile % w.size; return x === 0 || x === w.size - 1 || tile < w.size || tile >= w.size * (w.size - 1); };
+/** Ground that nobody ever crosses. */
+export const closed = (w: World, tile: number): boolean => w.terrain[tile] === Terrain.Water || w.terrain[tile] === Terrain.Rock;
 /** Pass `mover` to let that player's units through their own finished gates. */
 export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
-  if (w.terrain[tile] === Terrain.Water || (!w.battle && isEdge(tile))) return true;
+  if (closed(w, tile) || (!w.battle && isEdge(w, tile))) return true;
   const id = w.occupancy[tile]!; if (id === 0) return false;
   if (mover === undefined) return true;
   const e = w.entities.get(id); return !(e?.kind === 'building' && e.type === 'gate' && e.owner === mover && e.complete);
 }
-export const blockedAt = (w: World, x: number, y: number, mover?: PlayerId): boolean => !inMap(x, y) || isBlocked(w, y * N + x, mover);
+export const blockedAt = (w: World, x: number, y: number, mover?: PlayerId): boolean => !inMap(w, x, y) || isBlocked(w, y * w.size + x, mover);
 export function pathGrid(w: World, mover?: PlayerId): PathGrid {
-  const grid: PathGrid = { size: N, blocked: t => isBlocked(w, t, mover) }, steps = [1000];
-  for (const p of [0, 1] as const) steps.push(w.roads.includes(p + 1) ? Math.floor(100000 / roadPercent(w, p)) : 1000);
+  const grid: PathGrid = { size: w.size, blocked: t => isBlocked(w, t, mover) }, steps = [1000, ...w.players.map((_, p) => (w.paved[p] ? Math.floor(100000 / roadPercent(w, p)) : 1000))];
   const least = Math.min(...steps);
   return least < 1000 ? { ...grid, least, cost: t => steps[w.roads[t]!]! } : grid;
 }
@@ -43,8 +44,45 @@ export const getUnit = (w: World, id: number): Unit | null => { const e = w.enti
 export const getBuilding = (w: World, id: number): Building | null => { const e = w.entities.get(id); return e?.kind === 'building' ? e : null; };
 export const getNode = (w: World, id: number): ResourceNode | null => { const e = w.entities.get(id); return e?.kind === 'node' ? e : null; };
 export function* units(w: World, owner?: PlayerId): Generator<Unit> { for (const e of w.actors.values()) if (e.kind === 'unit' && (owner === undefined || e.owner === owner)) yield e; }
-export function* buildings(w: World, owner?: PlayerId): Generator<Building> { for (const e of w.actors.values()) if (e.kind === 'building' && (owner === undefined || e.owner === owner)) yield e; }
+export function* buildings(w: World, owner?: PlayerId): Generator<Building> { for (const e of w.sites.values()) if (owner === undefined || e.owner === owner) yield e; }
 export function* nodes(w: World): Generator<ResourceNode> { for (const e of w.entities.values()) if (e.kind === 'node') yield e; }
+
+/** Who fights whom. Everyone but oneself. */
+export const hostile = (_w: World, a: PlayerId, b: PlayerId): boolean => a !== b;
+/** Everyone a side may fight, in id order. */
+export function* foes(w: World, me: PlayerId): Generator<Unit> { for (const u of units(w)) if (hostile(w, me, u.owner)) yield u; }
+export function* foeBuildings(w: World, me: PlayerId): Generator<Building> { for (const b of buildings(w)) if (hostile(w, me, b.owner)) yield b; }
+/** What soldiers may attack without being told to. In the living Europe a people goes only for the buildings of its rival, and leaves the Forum of another people standing. Rome takes on whatever is there. */
+export const prey = (w: World, me: PlayerId, b: Building): boolean => !w.europe || me === 0 || (b.owner === w.europe.rivals[me] && (b.owner === 0 || b.type !== 'townCenter'));
+/** Raiders of one people let the villagers of another work on. Rome neither gives nor gets that mercy. */
+export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && u.type === 'villager';
+/** Guards of a computer side leave everyone alone who stays on their own land, unless they are struck themselves. Only raiders, who march, go there. */
+export const minding = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && w.players[me]!.ai !== null && nearestForum(w, tileOf(u.x), tileOf(u.y)) === u.owner;
+/** Whose Forum lies closest to a tile. Beaten sides do not count. */
+function nearestForum(w: World, x: number, y: number): PlayerId | null {
+  let best: PlayerId | null = null, bd = Infinity; for (const b of buildings(w)) if (b.type === 'townCenter' && !w.players[b.owner]!.out) { const d = (b.tx + 2 - x) * (b.tx + 2 - x) + (b.ty + 2 - y) * (b.ty + 2 - y); if (d < bd) { bd = d; best = b.owner; } } return best;
+}
+/**
+ * With `share` below 100 a border strip counts as foreign too: 44 keeps to where one's own Forum is at most two thirds as far as the other (squares are compared).
+ * Tells for each tile whether it lies closer to the Forum of another living side than to one of `me`. Computer sides of the living Europe keep to their own land:
+ * otherwise neighbors would cut the same wood and be at each other's throats from the first minute.
+ */
+export function abroad(w: World, me: PlayerId, share = 100): (x: number, y: number) => boolean {
+  if (!w.europe || !w.players[me]!.ai) return () => false;
+  const own: Building[] = [], others: Building[] = []; for (const b of buildings(w)) if (b.type === 'townCenter') { if (b.owner === me) own.push(b); else if (!w.players[b.owner]!.out) others.push(b); }
+  const far = (all: Building[], x: number, y: number): number => all.reduce((d, b) => Math.min(d, (b.tx + 2 - x) * (b.tx + 2 - x) + (b.ty + 2 - y) * (b.ty + 2 - y)), Infinity);
+  return (x, y) => own.length > 0 && far(others, x, y) * share < far(own, x, y) * 100;
+}
+/** Takes a beaten side out of the match. The last one standing wins, except in the living world, which has no end. */
+export function defeat(w: World, p: PlayerId): void {
+  if (w.winner !== null || w.players[p]!.out) return; w.players[p]!.out = true; w.events.push({ type: 'fallen', owner: p });
+  const left = [...w.players.keys()].filter(i => !w.players[i]!.out); if (left.length === 1 && !w.europe) w.winner = left[0]!;
+}
+/** A finished road on this tile, or none. */
+export function setRoad(w: World, tile: number, owner: PlayerId | null): void {
+  const was = w.roads[tile]!; if (was) w.paved[was - 1]!--;
+  w.roads[tile] = owner === null ? 0 : owner + 1; if (owner !== null) w.paved[owner]!++;
+}
 
 /** People walk over these, so they live in `fields` instead of `occupancy`. */
 export const isFlat = (t: BuildingType | NodeType): boolean => t === 'farm' || t === 'road';
@@ -52,7 +90,7 @@ export const isFlat = (t: BuildingType | NodeType): boolean => t === 'farm' || t
 export const canAttack = (e: Entity): boolean => e.kind === 'unit' || (e.kind === 'building' && e.type !== 'road');
 export function occupy(w: World, e: Building | ResourceNode, value: number): void {
   const grid = isFlat(e.type) ? w.fields : w.occupancy;
-  for (let j = 0; j < e.size; j++) for (let i = 0; i < e.size; i++) grid[(e.ty + j) * N + e.tx + i] = value;
+  for (let j = 0; j < e.size; j++) for (let i = 0; i < e.size; i++) grid[(e.ty + j) * w.size + e.tx + i] = value;
 }
 export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y: number): Unit {
   const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, heading: owner === 0 ? 7 : 3, shield: false, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, hungry: false, carry: null };
@@ -61,9 +99,9 @@ export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y:
 export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {
   const d = BUILDINGS[type];
   const b: Building = { kind: 'building', id: w.nextId++, owner, type, tx, ty, size: d.size, hp: Math.floor(maxHp(w, { type, owner }) / (complete ? 1 : 10)), built: complete ? d.buildTicks : 0, complete, queue: [], rally: null, cooldown: 0, seenBy: 1 << owner };
-  w.entities.set(b.id, b); w.actors.set(b.id, b); occupy(w, b, b.id);
+  w.entities.set(b.id, b); w.actors.set(b.id, b); w.sites.set(b.id, b); occupy(w, b, b.id);
   // Walls and gates stand across a road. Anything else is built over it.
-  if (type !== 'wall' && type !== 'gate' && type !== 'road') for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) w.roads[(ty + j) * N + tx + i] = 0;
+  if (type !== 'wall' && type !== 'gate' && type !== 'road') for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) setRoad(w, (ty + j) * w.size + tx + i, null);
   return b;
 }
 /**
@@ -75,7 +113,7 @@ export function clearFootprint(w: World, b: Building): void {
   if (isFlat(b.type) || b.size < 2) return;
   const lo = -1, hi = b.size;
   for (const u of units(w)) {
-    if (w.occupancy[tileOf(u.y) * N + tileOf(u.x)] !== b.id) continue;
+    if (w.occupancy[tileOf(u.y) * w.size + tileOf(u.x)] !== b.id) continue;
     let best: [number, number] | null = null, bd = Infinity;
     for (let j = lo; j <= hi; j++) for (let i = lo; i <= hi; i++) {
       const sideX = i === lo || i === hi, sideY = j === lo || j === hi;
@@ -90,12 +128,12 @@ export function addNode(w: World, type: NodeType, tx: number, ty: number): Resou
   const r: ResourceNode = { kind: 'node', id: w.nextId++, type, tx, ty, size: 1, amount: NODES[type].amount };
   w.entities.set(r.id, r); occupy(w, r, r.id); return r;
 }
-export function removeEntity(w: World, e: Entity): void { w.entities.delete(e.id); w.actors.delete(e.id); if (e.kind !== 'unit') occupy(w, e, 0); }
+export function removeEntity(w: World, e: Entity): void { w.entities.delete(e.id); w.actors.delete(e.id); w.sites.delete(e.id); if (e.kind !== 'unit') occupy(w, e, 0); }
 
 /** Worked out from the trees, so felling a wood takes the cover away. */
 export function inForest(w: World, tx: number, ty: number): boolean {
   let n = 0;
-  for (let y = Math.max(0, ty - 2); y <= Math.min(N - 1, ty + 2); y++) for (let x = Math.max(0, tx - 2); x <= Math.min(N - 1, tx + 2); x++) { const id = w.occupancy[y * N + x]!; if (id && w.entities.get(id)?.type === 'tree' && ++n >= FOREST) return true; }
+  for (let y = Math.max(0, ty - 2); y <= Math.min(w.size - 1, ty + 2); y++) for (let x = Math.max(0, tx - 2); x <= Math.min(w.size - 1, tx + 2); x++) { const id = w.occupancy[y * w.size + x]!; if (id && w.entities.get(id)?.type === 'tree' && ++n >= FOREST) return true; }
   return false;
 }
 /** The unit stands among trees and is one that profits from it. */
@@ -110,21 +148,21 @@ export function population(w: World, p: PlayerId): { used: number; queued: numbe
     if (e.kind === 'unit' && e.owner === p) used++;
     else if (e.kind === 'building' && e.owner === p) { queued += e.queue.filter(q => !isTech(q.type)).length; if (e.complete) cap += roomIn(w, e); }
   }
-  return { used, queued, cap: Math.min(cap, POP_LIMIT) };
+  return { used, queued, cap };
 }
 /** A finished road site turns into ground. */
-export function layRoad(w: World, b: Building): void { removeEntity(w, b); w.roads[b.ty * N + b.tx] = b.owner + 1; }
+export function layRoad(w: World, b: Building): void { removeEntity(w, b); setRoad(w, b.ty * w.size + b.tx, b.owner); }
 /** Water, fords and banks stay clear so nobody can wall off a crossing. Roads may use fords and run under your own gates. */
 export function canPlace(w: World, type: BuildingType, tx: number, ty: number, p: PlayerId, margin = 0): boolean {
   const s = BUILDINGS[type].size;
-  if (type === 'gate' && inMap(tx, ty)) { const on = w.entities.get(w.occupancy[ty * N + tx]!); if (on?.kind === 'building' && on.type === 'wall' && on.owner === p) return true; }
+  if (type === 'gate' && inMap(w, tx, ty)) { const on = w.entities.get(w.occupancy[ty * w.size + tx]!); if (on?.kind === 'building' && on.type === 'wall' && on.owner === p) return true; }
   if (type === 'road') {
-    const t = ty * N + tx; if (tx < 1 || ty < 1 || tx >= N - 1 || ty >= N - 1) return false;
+    const t = ty * w.size + tx; if (tx < 1 || ty < 1 || tx >= w.size - 1 || ty >= w.size - 1) return false;
     return !isBlocked(w, t, p) && w.fields[t] === 0 && w.roads[t] === 0 && (w.players[p].ai !== null || w.players[p].vis[t] !== Vis.Hidden);
   }
   for (let y = ty - margin; y < ty + s + margin; y++) for (let x = tx - margin; x < tx + s + margin; x++) {
-    if (x < 1 || y < 1 || x >= N - 1 || y >= N - 1) return false;
-    const t = y * N + x;
+    if (x < 1 || y < 1 || x >= w.size - 1 || y >= w.size - 1) return false;
+    const t = y * w.size + x;
     if (w.terrain[t] !== Terrain.Grass || w.occupancy[t] !== 0 || w.fields[t] !== 0) return false;
     if (w.players[p].ai ? w.roads[t] !== 0 : w.players[p].vis[t] === Vis.Hidden) return false;
   }

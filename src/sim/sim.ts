@@ -23,7 +23,7 @@ import { chooseRivals } from './rivals';
 import { regrow } from './systems/woods';
 import { leadWarband } from './warbands';
 import { dayOf, WINTER_DAY } from './calendar';
-import { AI_LEVELS, KEEPING, LAST_ERA, WINTER } from './data';
+import { AI_LEVELS, EUROPE_ERA, KEEPING, LAST_ERA, WINTER } from './data';
 import { refill } from './systems/towns';
 import { arrive, type Campaign } from './veterans';
 import { worldFromScenario, type Scenario } from './scenario';
@@ -45,7 +45,7 @@ export class Sim {
   private from: string | undefined;
   constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
     if (resume) { this.world = resume.world; this.log.push(...resume.log); this.chart(); return; }
-    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA, ...(config.campaign && { campaign: config.campaign }) };
+    const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? (config.europe ? EUROPE_ERA : LAST_ERA), ...(config.campaign && { campaign: config.campaign }) };
     if (config.battle) { this.world = worldFromBattle(config.battle, o); return; }
     this.world = config.europe ? createEurope(o) : config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world); this.chart();
   }

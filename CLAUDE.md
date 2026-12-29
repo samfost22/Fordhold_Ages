@@ -83,7 +83,7 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - `voyage` is the exact way over the sea, kept for one tick (`forgetVoyages`). `overWater` and `reach` are rough and cheap, for comparing many.
 - **Warships** (`warship`, `UnitDef.marines`) are led by `sim/systems/seafight.ts`: ram, board, watch, patrol, escort. They are `afloat` but no `bears`, so armies, `census` and standing orders do not count them. `capture` is the only place where a ship changes sides: people on board, goods and orders must follow.
 - A warship on watch stays within `SEAFIGHT.guard` of its post, and twice that while an enemy is `close`. When it broke off in the middle of a fight, it was struck from behind and the side that stood further west won 6 of 10 duels.
-- After any change to `SEAFIGHT` or a warship, play a few hundred duels with swapped sides, different ids and different places in the rhythm of `think`. The same ships must win half of them, and ramming and boarding must stay about equal.
+- After any change to `SEAFIGHT` or a warship, play a few hundred duels with swapped sides, different ids and different places in the rhythm of `think`. The same ships must win half of them, and ramming and boarding must stay about equal, apart from the boarding bridge. A Quinquereme should be worth its price in Triremes in fights of 3 against 6.
 - **Winter counts at sea and nowhere else.** `sim/calendar.ts` is the clock of the year, for the sim and `render/season.ts`. In the sim only ships ask for it, through `stormy`. `wear` never takes the last `WINTER.least` percent.
 - Harbors and ships must never get into a scenario or the campaign (`TOWNSPEOPLE`, `placeable`, `knows`).
 
@@ -96,7 +96,8 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - Look at pictures of all four seasons, north and south, after any change here.
 
 ## Eras and saves
-- `ERAS` names seven eras, `LAST_ERA` marks the last one with units, art and balance. `UnitDef.level` says when a unit appears, `World.maxEra` caps the climb.
+- `ERAS` names seven eras. `LAST_ERA` is the last one in towns, scenarios and the campaign, `EUROPE_ERA` the last one in the living Europe. Raising `LAST_ERA` changes every campaign match, so it needs balancing of its own.
+- `TechDef.side` marks research that only one side can do. Older worlds get a new era in `readSnapshot`. `UnitDef.level` says when a unit appears, `World.maxEra` caps the climb.
 - Research that was carried over waits in `Player.known` until the town reaches its era. `Player.lessons` lists the research that provinces taught.
 - `sim/snapshot.ts` saves a match between ticks. New World fields that are typed arrays or Maps need handling there. Raise its version when old matches can no longer continue.
 - History: nothing appears before Rome had it. Every new item gets a source and a date in `docs/history.md`, or an honest note that it is an assumption.

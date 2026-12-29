@@ -1,4 +1,4 @@
-import { ABOARD, BUILDINGS, ERAS, FARM, FOUNDING, MEAL_TICKS, NODES, TECHS, TOWNSPEOPLE, UNITS } from '../sim/data';
+import { ABOARD, BUILDINGS, ERAS, FARM, FOUNDING, MEAL_TICKS, NODES, TECHS, UNITS } from '../sim/data';
 import { RESOURCES, TICK_RATE, type Building, type BuildingType, type Cost, type ResourceKind, type Stock, type Tactic, type Unit, type UnitType } from '../sim/types';
 import { buildCost, buildingDamage, canTrain, buildTicks, isTech, knows, levelOf, maxHp, maxUnitHp, queueCost, queueTicks, techsAt, tierOf, unitArmor, unitDamage } from '../sim/upgrades';
 import { sideName } from '../sim/europe';
@@ -17,7 +17,7 @@ import type { MovePanel } from './movePanel';
 import { isRun, myUnits, say, selected, type ClientState } from './state';
 
 const PEOPLE = '<svg viewBox="0 0 20 20"><circle cx="10" cy="6" r="4" fill="#eab98f"/><path d="M3 19q0-9 7-9t7 9z" fill="#d8474f"/></svg>';
-const BUILD: readonly BuildingType[] = ['house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower', 'townCenter', 'road', 'harbor'], KEYS = ['Q', 'E', 'R', 'T', 'G', 'X', 'C', 'V', 'B', 'F', 'Z', 'U'];
+const BUILD: readonly BuildingType[] = ['house', 'farm', 'mill', 'lumberCamp', 'miningCamp', 'barracks', 'wall', 'gate', 'tower', 'townCenter', 'road', 'harbor'], KEYS = ['Q', 'E', 'R', 'T', 'G', 'X', 'C', 'V', 'B', 'F', 'Z', 'U', 'J', 'K', 'L'];
 /** Goods that one click brings on board. */
 const LOAD = 250;
 interface Action { key: string; name: string; hint: string; cost: Cost | null; level: number; icon: HTMLCanvasElement | null; active: () => boolean; run: () => void; unit?: UnitType }
@@ -64,7 +64,7 @@ export class Hud {
   /** One switch per unit for the whole town, so nothing has to be set building by building. */
   private drawAuto(): void {
     const w = this.loop.sim.world, me = this.c.me, a = w.players[me].auto, n = a.units.length; el('autobtn').textContent = n ? `Auto-train ${n}` : 'Auto-train'; el('autobtn').classList.toggle('act', n > 0); if (el('auto').hidden) return;
-    const own = [...units(w, me)], list = TOWNSPEOPLE.filter(t => canTrain(w, me, t)), sites = [...buildings(w, me)].filter(b => b.complete && b.type === 'barracks').length, sig = JSON.stringify([a, w.players[me].level, list.map(t => own.filter(u => u.type === t).length), sites]);
+    const own = [...units(w, me)], list = [...BUILDINGS.townCenter.trains, ...BUILDINGS.barracks.trains].filter(t => canTrain(w, me, t)), sites = [...buildings(w, me)].filter(b => b.complete && b.type === 'barracks').length, sig = JSON.stringify([a, w.players[me].level, list.map(t => own.filter(u => u.type === t).length), sites]);
     if (sig === this.autoSig) return; this.autoSig = sig; const box = el('auto'), focus = (document.activeElement as HTMLElement | null)?.dataset['k'];
     const sw = (k: string, label: string, note: string, on: boolean, t?: UnitType): string => `<button data-k="${k}" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}"${t ? ` data-t="${t}"` : ''}><span><b>${label}</b><small>${note}</small></span><i></i></button>`;
     box.innerHTML = `<div class="hd"><h2>Auto-train</h2><button data-k="close" aria-label="Close">Close</button></div>` + list.map(t => sw(t, UNITS[t].name, t === 'villager' ? `${own.filter(u => u.type === t).length} of ${a.villagers}` : `You have ${own.filter(u => u.type === t).length}`, a.units.includes(t), t)).join('') + `<div class="st"><span>Stop at ${a.villagers} villagers</span><button data-k="less" aria-label="Fewer villagers">−${stepOf(a.villagers)}</button><button data-k="more" aria-label="More villagers">+${stepOf(a.villagers)}</button></div>` + sw('save', 'Save for the next era', 'Soldiers wait until you can still afford it', a.saving) + `<p>${sites ? `Every Castra follows this, new ones too. Turn on several soldiers for an even mix.` : 'Soldiers need a Castra first.'}</p>${n ? '<button data-k="off" class="big">Turn all off</button>' : ''}`;

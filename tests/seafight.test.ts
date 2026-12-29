@@ -74,8 +74,8 @@ describe('boarding', () => {
   });
   it('leaves half of the marines on a captured warship', () => { const { w } = sea(), a = ship(w, 'trireme', 0, 0), b = ship(w, 'trireme', 1, 1); a.marines = 7; b.marines = 0; capture(w, a, b); expect([a.marines, b.marines, b.owner]).toEqual([4, 3, 0]); });
   it('is what a captain chooses against far fewer men, unless told otherwise', () => {
-    const { w } = sea(), u = ship(w, 'trireme', 0, 0), t = ship(w, 'transport', 1, 1), e = ship(w, 'trireme', 1, 3); expect(boards(u, t)).toBe(true); expect(boards(u, e)).toBe(false); crew(w, t, 5, 'militia'); expect(boards(u, t)).toBe(true); crew(w, t, 1, 'militia'); expect(boards(u, t)).toBe(false);
-    u.work = 5; expect(boards(u, t)).toBe(true); u.work = 0; u.tactic = 'board'; expect(boards(u, e)).toBe(true); u.marines = 0; expect(boards(u, e)).toBe(false); u.marines = 10; u.tactic = 'ram'; t.aboard = []; expect(boards(u, t)).toBe(false);
+    const { w } = sea(), u = ship(w, 'trireme', 0, 0), t = ship(w, 'transport', 1, 1), e = ship(w, 'trireme', 1, 3); expect(boards(w, u, t)).toBe(true); expect(boards(w, u, e)).toBe(false); crew(w, t, 5, 'militia'); expect(boards(w, u, t)).toBe(true); crew(w, t, 1, 'militia'); expect(boards(w, u, t)).toBe(false);
+    u.work = 5; expect(boards(w, u, t)).toBe(true); u.work = 0; u.tactic = 'board'; expect(boards(w, u, e)).toBe(true); u.marines = 0; expect(boards(w, u, e)).toBe(false); u.marines = 10; u.tactic = 'ram'; t.aboard = []; expect(boards(w, u, t)).toBe(false);
   });
   it('is chosen with an order, which can be taken back', () => {
     const { s, w } = sea(), u = ship(w, 'trireme', 0, 0), t = ship(w, 'transport', 0, 3), e = ship(w, 'trireme', 1, 30), say = (tactic: 'ram' | 'board' | null): Command => ({ player: 0, type: 'tactic', units: [u.id, t.id, e.id], tactic }); s.tick([say('ram')]); expect([u.tactic, t.tactic, e.tactic]).toEqual(['ram', undefined, undefined]); s.tick([say('board')]); expect(u.tactic).toBe('board'); s.tick([say(null)]); expect('tactic' in u).toBe(false);

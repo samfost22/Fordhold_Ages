@@ -14,12 +14,13 @@ export type Stock = Record<ResourceKind, number>;
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
   /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian'
   /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart'
-  /* Ships of the living Europe. */ | 'transport' | 'trireme';
+  /* Ships of the living Europe. */ | 'transport' | 'trireme' | 'quinquereme';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe. */ | 'harbor';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
   | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads'
-  | 'latinAllies' | 'grottaOscura' | 'heavyJavelins';
+  | 'latinAllies' | 'grottaOscura' | 'heavyJavelins'
+  /* Punic Wars, so far only in the living Europe. */ | 'era4' | 'swords' | 'denarius' | 'rowers' | 'corvus';
 /** A lasting reward for winning a province. */
 export type BoonId = 'stores' | 'builders' | 'levy';
 export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop' | /** Only in the living Europe. */ 'grain';

@@ -1,3 +1,4 @@
+import { EUROPE_ERA } from '../sim/data';
 import { Sim } from '../sim/sim';
 import { readSnapshot } from '../sim/snapshot';
 
@@ -38,7 +39,7 @@ export function readCopy(text: string): Kept | { refused: string } {
     const { config, world } = held, { seed, ai, difficulty } = config; if (config.europe !== true || !world.europe || config.scenario || config.battle || !Number.isSafeInteger(seed) || seed < 0 || !Array.isArray(ai) || ai[0] || ai.length !== world.europe.peoples.length + 1 || ![undefined, 0, 1, 2].includes(difficulty) || !Number.isSafeInteger(world.tick)) return no;
     if (world.players[0].out) return { refused: 'Rome has already fallen in this world. Nothing was changed.' };
     // A few steps on a copy that is thrown away. Whatever is wrong with it shows here and not in the middle of play.
-    const era = world.players[0].level, minutes = Math.floor(world.tick / 1200), trial = new Sim(config, held); for (let i = 0; i < 40; i++) trial.tick(); if (!Number.isSafeInteger(trial.hash()) || trial.world.tick !== world.tick || ![1, 2, 3].includes(era)) return no;
+    const era = world.players[0].level, minutes = Math.floor(world.tick / 1200), trial = new Sim(config, held); for (let i = 0; i < 40; i++) trial.tick(); if (!Number.isSafeInteger(trial.hash()) || trial.world.tick !== world.tick || !(Number.isInteger(era) && era >= 1 && era <= EUROPE_ERA)) return no;
     return { text, era, minutes };
   } catch { return no; }
 }

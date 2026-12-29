@@ -1,7 +1,7 @@
-import { SEAFIGHT, UNITS, WINTER } from '../data';
+import { CORVUS, SEAFIGHT, UNITS, WINTER } from '../data';
 import { HEADINGS, len, randInt } from '../math';
 import { ONE, type Order, type Unit, type UnitType, type World } from '../types';
-import { gripped, isSoldier, maxUnitHp, unitReload, unitSpeed } from '../upgrades';
+import { boardingPercent, gripped, isSoldier, maxUnitHp, unitReload, unitSpeed, winterWear } from '../upgrades';
 import { afloat, getUnit, inTruce, isSea, offshore, stormy, tileOf, units, warship } from '../world';
 import { sum } from '../towns';
 import { acquire, damage } from './combat';
@@ -22,8 +22,8 @@ export function aheadOf(t: Unit, x: number, y: number): boolean {
   const [hx, hy] = HEADINGS[t.heading]!, dx = x - t.x, dy = y - t.y, along = hx * dx + hy * dy; return along > 0 && 2 * along * along > (dx * dx + dy * dy) * (hx * hx + hy * hy);
 }
 /** Whether this ship would rather board than ram. Without an order its captain boards whoever has far fewer men, and keeps at it as long as he is not outnumbered. */
-export function boards(u: Unit, t: Unit): boolean {
-  const own = defenders(u), theirs = defenders(t); if (!own || u.tactic === 'ram') return false; return u.tactic === 'board' || own >= theirs * (u.work > 0 ? 1 : SEAFIGHT.odds);
+export function boards(w: World, u: Unit, t: Unit): boolean {
+  const percent = boardingPercent(w, u), own = Math.floor((defenders(u) * percent) / 100), theirs = defenders(t); if (!own || u.tactic === 'ram') return false; return u.tactic === 'board' || own >= theirs * (u.work > 0 ? 1 : percent > 100 ? CORVUS.odds : SEAFIGHT.odds);
 }
 /** Sails straight for a point if the water between is open, or else finds a way round. True once it is there. */
 function sail(w: World, u: Unit, x: number, y: number): boolean {
@@ -41,7 +41,7 @@ function flank(w: World, u: Unit, t: Unit): [number, number] | null {
 /** One tick of a warship that goes for another ship. */
 export function engage(w: World, u: Unit, o: Of<'attack'>): void {
   const t = getUnit(w, o.target); if (!t || !afloat(t) || t.owner === u.owner || !warship(u) || inTruce(w) || (--u.think <= 0 && !(u.think = 10, watched(w, u, o.resume, t)))) { u.think = 0; u.work = 0; return setOrder(u, o.resume); }
-  const d = len(t.x - u.x, t.y - u.y); if (boards(u, t)) { if (d <= SEAFIGHT.grip) return grapple(w, u, t); u.work = 0; u.state = 'chasing'; sail(w, u, t.x, t.y); return; }
+  const d = len(t.x - u.x, t.y - u.y); if (boards(w, u, t)) { if (d <= SEAFIGHT.grip) return grapple(w, u, t); u.work = 0; u.state = 'chasing'; sail(w, u, t.x, t.y); return; }
   u.work = 0; u.state = 'chasing'; const ahead = aheadOf(t, u.x, u.y), ready = u.cooldown <= 0 && !gripped(w, u) && (!ahead || u.volley <= 0);
   if (ready && d <= SEAFIGHT.ram) return ram(w, u, t, ahead);
   const beside = ready && (!ahead || d < 2 * SEAFIGHT.aside * ONE) ? null : flank(w, u, t); if (!beside) sail(w, u, t.x, t.y); else if (sail(w, u, ...beside)) turn(u, t.x - u.x, t.y - u.y);
@@ -72,7 +72,7 @@ function grapple(w: World, u: Unit, t: Unit): void {
   if (!gripped(w, t) || t.held!.by === u.id) t.held = { by: u.id, until: w.tick + 1 }; else t.held!.until = w.tick + 1;
   u.state = 'attacking'; u.path = []; u.goal = null; u.heading = t.heading; if (++u.work % SEAFIGHT.every) return;
   // Those on the other ship strike back at the one that came first, unless they are boarding it themselves.
-  const own = defenders(u), theirs = defenders(t), kills = (n: number): number => Math.floor((n * SEAFIGHT.kills + randInt(w, 100)) / 100), a = kills(own), b = t.held!.by === u.id && !(t.order?.kind === 'attack' && t.order.target === u.id && t.work > 0) ? kills(theirs) : 0;
+  const own = defenders(u), theirs = defenders(t), kills = (n: number, percent = 100): number => Math.floor((n * SEAFIGHT.kills * percent + randInt(w, 100) * 100) / 10000), a = kills(own, boardingPercent(w, u)), b = t.held!.by === u.id && !(t.order?.kind === 'attack' && t.order.target === u.id && t.work > 0) ? kills(theirs) : 0;
   fall(w, t, a, u); fall(w, u, b, t); if (!defenders(u) && defenders(t)) return capture(w, t, u); if (defenders(u) && !defenders(t) && u.work >= SEAFIGHT.seize) capture(w, u, t);
 }
 /** So many men on a ship fall: marines first, then soldiers on board. */
@@ -99,5 +99,5 @@ export function escort(w: World, u: Unit, o: Of<'escort'>): void {
 }
 /** Winter at sea wears down whoever is away from the coast, the same for every side, but never sinks a ship. Called once a second. */
 export function wear(w: World): void {
-  if (!stormy(w)) return; const far = offshore(w); for (const s of units(w)) if (afloat(s) && far[tileOf(s.y) * w.size + tileOf(s.x)]) s.hp = Math.max(Math.min(s.hp, Math.ceil((maxUnitHp(w, s) * WINTER.least) / 100)), s.hp - WINTER.wear);
+  if (!stormy(w)) return; const far = offshore(w); for (const s of units(w)) if (afloat(s) && far[tileOf(s.y) * w.size + tileOf(s.x)]) s.hp = Math.max(Math.min(s.hp, Math.ceil((maxUnitHp(w, s) * WINTER.least) / 100)), s.hp - winterWear(w, s));
 }

@@ -1,6 +1,6 @@
 import type { LoggedCommand, SimConfig } from './sim';
 import { MAX_SIDES, RESOURCES, type Entity, type NodeType, type Player, type World } from './types';
-import { UNITS } from './data';
+import { EUROPE_ERA, UNITS } from './data';
 import { roomOn } from './systems/ships';
 import { peoplesOf } from './europe';
 import { chartTowns, noKeep } from './towns';
@@ -35,6 +35,7 @@ export function readSnapshot(raw: unknown): { config: SimConfig; log: LoggedComm
     all.sort((a, b) => a.id - b.id);
     const w: World = { ...rest, terrain, roads, paved, occupancy: new Int32Array(n), fields: new Int32Array(n), entities: new Map(all.map(e => [e.id, e])), actors: new Map(), sites: new Map(), players, events: [] };
     for (const e of all) { if (e.kind !== 'unit') occupy(w, e, e.id); if (e.kind !== 'node') w.actors.set(e.id, e); if (e.kind === 'building') w.sites.set(e.id, e); }
+    if (w.europe && s.config.maxEra === undefined) w.maxEra = EUROPE_ERA; // Worlds saved before there was a fourth era may still reach it.
     w.stumps ??= []; if (!w.stumps.every(t => Number.isInteger(t) && t >= 0 && t < n)) return null; // Saved before felled trees left stumps.
     w.felled ??= w.stumps.map(() => w.tick); if (w.felled.length !== w.stumps.length || !w.felled.every(t => Number.isInteger(t) && t >= 0 && t <= w.tick)) return null; // Saved before woods grew back.
     if (w.europe) { if (!w.europe.rivals) peoplesOf(w, s.config.difficulty ?? 1); else if (![...w.sites.values()].some(b => b.town)) chartTowns(w); } // Saved before the peoples had rivals, or before towns had stores.

@@ -3,6 +3,7 @@ import { len, randInt } from '../math';
 import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { ONE, type Building, type Order, type PathGoal, type PlayerId, type Unit, type World } from '../types';
+import { effort } from '../routes';
 import { bears, blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
 import { buildingDamage, fromBehind, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
 import { filesOf } from './blocks';
@@ -110,11 +111,11 @@ function stepsFrom(w: World, u: Unit, steps: number): Set<number> {
   }
   return seen;
 }
-/** The first enemy building on the shortest way through their walls. The way up to it is open, so it can always be reached. */
+/** The first enemy building on the shortest way through their walls. The way up to it is open, so it can always be reached. Someone cut off by water must not make him search all of Europe. */
 function obstacle(w: World, u: Unit, goal: PathGoal): Building | null {
-  const grid = pathGrid(w, u.owner), foe = (t: number): Building | null => { const e = w.entities.get(w.occupancy[t]!); return e?.kind === 'building' && hostile(w, u.owner, e.owner) && canAttack(e) ? e : null; };
+  const grid = pathGrid(w, u.owner), foe = (t: number): Building | null => { const e = w.entities.get(w.occupancy[t]!); return e?.kind === 'building' && hostile(w, u.owner, e.owner) && canAttack(e) && prey(w, u.owner, e) ? e : null; };
   let at = tileOf(u.y) * w.size + tileOf(u.x);
-  for (const t of findPath({ ...grid, blocked: t => grid.blocked(t) && !foe(t) }, at, goal).path) { const hit = foe(t) ?? foe(at - (at % w.size) + (t % w.size)) ?? foe(t - (t % w.size) + (at % w.size)); if (hit) return hit; at = t; } // Corners count, because nobody cuts them.
+  for (const t of findPath({ ...grid, blocked: t => grid.blocked(t) && !foe(t) }, at, goal, undefined, effort(w, at, goal)).path) { const hit = foe(t) ?? foe(at - (at % w.size) + (t % w.size)) ?? foe(t - (t % w.size) + (at % w.size)); if (hit) return hit; at = t; } // Corners count, because nobody cuts them.
   return null;
 }
 function launch(w: World, from: Unit | Building, t: Target, dmg: number): void {
@@ -144,7 +145,8 @@ export function damage(w: World, t: Target, amount: number, source: number): voi
   t.hp -= t.kind === 'unit' ? Math.max(1, amount - unitArmor(w, t)) : amount; w.events.push({ type: 'hit', id: t.id, owner: t.owner });
   const ai = w.players[t.owner].ai;
   if (ai && (t.kind === 'building' || t.type === 'villager')) ai.alarm = { x: centerX(t), y: centerY(t), tick: w.tick };
-  if (t.kind === 'unit' && isSoldier(t) && !t.order && w.entities.has(source)) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
+  // Nobody strikes back at a Forum that his people spares.
+  const hitter = w.entities.get(source); if (t.kind === 'unit' && isSoldier(t) && !t.order && hitter && (hitter.kind !== 'building' || prey(w, t.owner, hitter))) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
   if (t.hp > 0 || (w.europe && (t.type === 'cart' ? rob(w, t, culprit(w, t, source)) : t.kind === 'building' && t.type === 'townCenter' && t.complete && seize(w, t, culprit(w, t, source))))) return;
   w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
   removeEntity(w, t);

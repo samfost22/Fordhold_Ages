@@ -1,5 +1,6 @@
 import { UNITS } from '../data';
 import { len } from '../math';
+import { noteOrder } from '../near';
 import { tileOf } from '../world';
 import type { Order, Unit, World } from '../types';
 import { acquire, attack, idle } from './combat';
@@ -10,7 +11,7 @@ import { findWork } from './production';
 import { astray, haul } from './towns';
 import { soldier } from './soldiers';
 
-export function setOrder(u: Unit, o: Order | null): void { u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
+export function setOrder(u: Unit, o: Order | null): void { noteOrder(u, o); u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
 
 /** Unit state machine: the order says what the unit wants, `state` records what it did this tick. */
 export function stepUnit(w: World, u: Unit): void {

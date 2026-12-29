@@ -38,10 +38,10 @@ export class Renderer {
   private readonly small = new Map<Sprite, Map<number, HTMLCanvasElement>>(); private steady = 0; private scale = 0;
   /** Pictures of trees and mines by name, the last one of each kind and shape, and the time spent on new ones in this picture. */
   private readonly arts = new Map<string, Sprite>(); private readonly latest = new Map<string, Sprite>(); private spent = 0;
-  /** 1 + the kind of tree for each tile that has been in view, how woods of one kind hold together, and the stumps by tile, as far as they are read from the list. */
+  /** 1 + the kind of tree for each tile that has been in view, how woods of one kind hold together, and the stumps by tile, read from the list in tick `felled`. */
   private kinds!: Uint8Array; private grove!: (x: number, y: number) => number; private stumps!: Uint8Array; private felled = 0;
   constructor(readonly canvas: HTMLCanvasElement, private readonly loop: Loop, private readonly client: ClientState, private readonly cam: Camera) { this.g = canvas.getContext('2d')!; this.pen = new Pen(this.g); this.ground = this.land(); this.fog = new Fog(loop.sim.world.size); this.plant(); }
-  private plant(): void { const w = this.loop.sim.world; this.kinds = new Uint8Array(w.size ** 2); this.stumps = new Uint8Array(w.size ** 2); this.felled = 0; this.grove = valueNoise(w.seed + 19); this.sky.reset(); }
+  private plant(): void { const w = this.loop.sim.world; this.kinds = new Uint8Array(w.size ** 2); this.stumps = new Uint8Array(w.size ** 2); this.felled = -1; this.grove = valueNoise(w.seed + 19); this.sky.reset(); }
   resize(): void { this.dpr = Math.min(2, devicePixelRatio || 1); this.cam.width = innerWidth; this.cam.height = innerHeight; this.canvas.width = innerWidth * this.dpr; this.canvas.height = innerHeight * this.dpr; }
   consume(events: SimEvent[], now: number): void {
     for (const e of events) {
@@ -78,7 +78,7 @@ export class Renderer {
     for (const b of w.sites.values()) if (b.complete && b.size > 1 && b.type !== 'farm' && on(iso(centerX(b) / ONE, centerY(b) / ONE)) && this.visible(b)) { const white = season.winter ? cover(season, this.ground.cold(b.ty * w.size + b.tx)) : 0; g.globalAlpha = 1 - white * 0.45; this.blit(yardSprite(b.size, b.id % 3), iso(b.tx, b.ty), 1); } g.globalAlpha = 1;
     drawRoads(p, w.size, w.roads, w.players.map((_, i) => hasTech(w, i, 'pavedRoads')), this.sight(), tiles);
     if (c.mode === 'play' && (c.selection.some(i => { const e = w.entities.get(i); return e?.kind === 'unit' && e.owner === c.me && bears(e); }) || c.placing === 'road' || (c.placing && SUPPLY.from.includes(c.placing)))) drawSupply(p, w.size, w.players[c.me].supply, tiles);
-    const drawn: [number, Entity][] = [], sel = new Set(c.selection), vis = this.sight(), peaks: number[] = []; for (; this.felled < w.stumps.length; this.felled++) this.stumps[w.stumps[this.felled]!] = 1;
+    const drawn: [number, Entity][] = [], sel = new Set(c.selection), vis = this.sight(), peaks: number[] = []; if (this.felled !== w.tick) { this.felled = w.tick; for (const t of w.stumps) this.stumps[t] = 1; }
     for (const t of tiles) {
       const id = w.occupancy[t]!, e = id ? w.entities.get(id) : undefined; if (e?.kind === 'node' && this.visible(e)) drawn.push([e.tx + e.ty + 1, e]);
       if (this.stumps[t] && !id && !w.fields[t] && !w.roads[t] && (!vis || vis[t])) { const h = scatter(t); this.blit(stumpSprite(h % 3, snowStage(season, this.ground.cold(t), (h % 89) / 89)), this.stand(t), 1); }

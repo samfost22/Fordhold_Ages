@@ -1,6 +1,7 @@
 import { BUILDINGS, CARRY, FARM, NODES } from '../data';
 import { ONE, Vis, type Building, type ResourceKind, type ResourceNode, type Unit, type World } from '../types';
-import { abroad, buildings, distanceTo, getBuilding, getNode, removeEntity, tileOf, units } from '../world';
+import { abroad, buildings, distanceTo, getBuilding, getNode, removeEntity, tileOf } from '../world';
+import { workersAt } from '../near';
 import { gatherTicks } from '../upgrades';
 import { storeOf, townOf } from '../towns';
 import { close } from '../routes';
@@ -23,9 +24,7 @@ export function nearestNode(w: World, u: Unit, r: ResourceKind, maxTiles = 14): 
 export function farmFor(w: World, u: Unit, id: number): Building | null {
   const f = getBuilding(w, id);
   if (!f || f.type !== 'farm' || f.owner !== u.owner || !f.complete) return null;
-  let others = 0;
-  for (const v of units(w, u.owner)) if (v.id !== u.id && ((v.order?.kind === 'gather' && v.order.target === id) || (v.order?.kind === 'return' && v.order.resume === id))) others++;
-  return others < FARM.workers ? f : null;
+  return workersAt(w, u, id) < FARM.workers ? f : null;
 }
 /** Closest place to gather `r`, counting open farms as food. */
 export function nearestSource(w: World, u: Unit, r: ResourceKind, maxTiles = 14): ResourceNode | Building | null {
@@ -59,7 +58,7 @@ export function gather(w: World, u: Unit, o: { target: number; resource: Resourc
   face(u, n.tx * ONE + ONE / 2, n.ty * ONE + ONE / 2);
   const before = u.carry?.resource === o.resource ? u.carry.amount : 0;
   harvest(w, u, o, NODES[n.type].ticksPerUnit);
-  if ((u.carry?.amount ?? 0) > before && --n.amount <= 0) { removeEntity(w, n); if (n.type === 'tree') w.stumps.push(n.ty * w.size + n.tx); }
+  if ((u.carry?.amount ?? 0) > before && --n.amount <= 0) { removeEntity(w, n); if (n.type === 'tree') { w.stumps.push(n.ty * w.size + n.tx); w.felled.push(w.tick); } }
 }
 /** One tick of work. Leaves for the drop-off when the load is full. */
 function harvest(w: World, u: Unit, o: { target: number; resource: ResourceKind }, ticksPerUnit: number): void {

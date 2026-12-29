@@ -41,11 +41,11 @@ describe('woods', () => {
     const kinds = (cold: number): Set<string> => { const s = new Set<string>(); for (let g = 0; g < 20; g++) for (let l = 0; l < 20; l++) s.add(treeAt(cold, g / 20, l / 20)); return s; }, north = kinds(1), south = kinds(0);
     expect(north.has('spruce') && north.has('birch')).toBe(true); expect(north.has('olive') || north.has('cypress') || north.has('pine')).toBe(false); expect(south.has('olive') && south.has('pine')).toBe(true); expect(south.has('spruce') || south.has('birch')).toBe(false); expect(new Set([...kinds(0), ...kinds(0.3), ...kinds(0.6), ...kinds(1)]).size).toBe(TREES.length); expect(SHAPES).toBeGreaterThan(1);
   });
-  it('leave a stump where a tree was felled, which a save keeps and no rule reads', () => {
+  it('leave a stump where a tree was felled, which a save keeps and no rule of a match reads', () => {
     const sim = new Sim({ seed: 11, ai: [false, false] }), w = sim.world, u = [...units(w, 0)].find(u => u.type === 'villager')!, near = (type: string): ResourceNode => [...nodes(w)].filter(n => n.type === type).sort((a, b) => Math.hypot(a.tx * 1024 - u.x, a.ty * 1024 - u.y) - Math.hypot(b.tx * 1024 - u.x, b.ty * 1024 - u.y) || a.id - b.id)[0]!, tree = near('tree'), t = tree.ty * w.size + tree.tx;
     expect(NODES.tree.amount).toBeGreaterThan(1); tree.amount = 1; sim.tick([{ type: 'gather', player: 0, units: [u.id], target: tree.id }]); for (let i = 0; i < 1500 && w.entities.has(tree.id); i++) sim.tick([]); expect(w.entities.has(tree.id)).toBe(false); expect(w.stumps).toEqual([t]);
     const bush = near('berries'); bush.amount = 1; sim.tick([{ type: 'gather', player: 0, units: [u.id], target: bush.id }]); for (let i = 0; i < 1500 && w.entities.has(bush.id); i++) sim.tick([]); expect(w.entities.has(bush.id)).toBe(false); expect(w.stumps).toEqual([t]);
     const save = takeSnapshot(w, sim.config, []), hash = sim.hash(); expect(readSnapshot(save)!.world.stumps).toEqual([t]); w.stumps = []; expect(sim.hash()).toBe(hash);
-    const old = JSON.parse(JSON.stringify(save)) as { world: { stumps?: unknown } }; delete old.world.stumps; expect(readSnapshot(old)!.world.stumps).toEqual([]); for (const bad of [[-1], [1.5], [w.size * w.size], ['x']]) { old.world.stumps = bad; expect(readSnapshot(old)).toBeNull(); }
+    const old = JSON.parse(JSON.stringify(save)) as { world: { stumps?: unknown; felled?: unknown } }; delete old.world.stumps; delete old.world.felled; expect(readSnapshot(old)!.world.stumps).toEqual([]); for (const bad of [[-1], [1.5], [w.size * w.size], ['x']]) { old.world.stumps = bad; expect(readSnapshot(old)).toBeNull(); }
   });
 });

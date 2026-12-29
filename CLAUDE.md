@@ -62,7 +62,10 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - `sim/rivals.ts` chooses whom each people goes for: the nearest, at most `PEOPLE.foes` at one side. Ask `prey` (which buildings), `spares` (villagers) and `minding` (guards) in `world.ts` before anyone strikes unasked. Peoples never raze each other's Forum, and a raid between them ends (`ai.recall`). Rome gets no such mercy.
 - Computer sides build, gather and answer alarms on their own land only (`abroad`). Without it neighbors fight from the first minute and Rome loses its villagers.
 - `sim/warbands.ts` leads the Gauls from beyond the Alps, side `World.europe.warband.side`. They have no Forum, no `vis` and never fall. They are the only soldiers nobody pays for, so their number must follow the wealth of Rome (`bandSize`), and `gathering` must warn ahead.
-- It is saved in `client/vault.ts` (IndexedDB) with the save before it. `Sim.restart` begins the order log again at each save, and a replay starts from there.
+- **A people that is worn down is left in peace** (`worth` in `sim/rivals.ts`) until it has half an army again. Without that it rebuilds and burns until its land holds no more wood, and stands idle for good. Rome gets no such mercy.
+- Every search for a way in Europe needs a limit (`effort` in `sim/routes.ts`). Someone cut off by water would otherwise look at the whole continent.
+- Who works where comes from `workersAt` in `near.ts`, so every new order must go through `setOrder`.
+- **Saves:** `client/worldCopy.ts` says which saves are kept (`Shelf`: the last, one 5 to 10 minutes earlier, the world set aside) and checks copies from files. `client/vault.ts` puts them into IndexedDB. The save on closing the page (`keepAtOnce`) must write from memory without reading first, because the page is gone before a read answers. `Sim.restart` begins the order log again at each save, and a replay starts from there.
 - Seasons and weather are looks, for every match but the famous battles: see below.
 - Drawing looks only at tiles in view (`tilesIn`), and the ground is painted in pieces (`render/terrain.ts`). Never loop over all tiles or trees for a picture.
 
@@ -71,7 +74,7 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - `client.look` (`all`, `calm`, `summer`) is what a person chose. Battles and the builder always show `SUMMER`.
 - The year moves in `STEPS`. `Ground.turn` starts a step, paints the new pieces one at a time and shows them all at once, so that no edges appear.
 - `render/nature.ts` paints trees, mines, stumps, logs and trodden earth. Each picture is made once for each kind, shape and stage. Keep stages few: a stage more for snow or leaves multiplies all trees. Which tree stands where follows from climate and tile (`treeAt`).
-- `World.stumps` lists where trees were felled. Only the picture reads it, so it is saved but not hashed.
+- `World.stumps` lists where trees were felled and `World.felled` when, always the same length. In the living Europe `systems/woods.ts` lets the wood grow back there after `WOODS.regrow`, so both are hashed for it. A tree never comes back where it would close a way or stand beside people and buildings. Without this rule central Italy had no tree left after an hour and a half.
 - Look at pictures of all four seasons, north and south, after any change here.
 
 ## Eras and saves

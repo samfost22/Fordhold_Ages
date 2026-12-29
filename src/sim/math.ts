@@ -84,7 +84,7 @@ export function hashWorld(w: World): number {
     } else { add(e.tx); add(e.ty); add(e.amount); }
   }
   for (const p of w.projectiles) { add(p.x); add(p.y); add(p.target); add(p.source); add(p.damage); add(p.age); add(p.life); text(p.look); }
-  if (w.europe) { const { peoples, rivals, warband: { side, gap, next, band } } = w.europe; text(peoples.join()); for (const r of rivals) add(r ?? -1); for (const n of [side, gap, next, ...(band ? [band.x, band.y, band.size, band.leave, band.until] : [])]) add(n); }
+  if (w.europe) { const { peoples, rivals, warband: { side, gap, next, band } } = w.europe; text(peoples.join()); for (const r of rivals) add(r ?? -1); for (const n of [side, gap, next, ...(band ? [band.x, band.y, band.size, band.leave, band.until] : [])]) add(n); w.stumps.forEach((t, i) => { add(t); add(w.felled[i]!); }); }
   if (w.battle) {
     text(w.battle.id); add(w.battle.breaks[0]); add(w.battle.breaks[1]); add(w.battle.start[0]); add(w.battle.start[1]);
     for (const m of w.battle.minds) { add(m.step); add(m.due ?? -1); }

@@ -182,7 +182,7 @@ export interface World {
   /** Only the buildings, for the same reason. */
   sites: Map<number, Building>;
   projectiles: Projectile[];
-  /** Tiles where a tree was felled. For the picture only: no rule reads it. */ stumps: number[];
+  /** Tiles where a tree was felled, the oldest first, and the tick in which that was. In the living Europe the wood grows back there (`systems/woods.ts`). */ stumps: number[]; felled: number[];
   players: Player[];
   winner: PlayerId | null;
   /** Set in famous battles: two armies in blocks, no towns, no hunger and nothing hidden. */

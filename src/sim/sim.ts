@@ -17,6 +17,7 @@ import { produce, stranded } from './systems/production';
 import { feed, updateSupply } from './systems/supply';
 import { updateVision } from './systems/vision';
 import { chooseRivals } from './rivals';
+import { regrow } from './systems/woods';
 import { leadWarband } from './warbands';
 import { AI_LEVELS, KEEPING, LAST_ERA } from './data';
 import { refill } from './systems/towns';
@@ -40,7 +41,7 @@ export class Sim {
     if (resume) { this.world = resume.world; this.log.push(...resume.log); if (inLegs(this.world)) rough(this.world); return; }
     const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA, ...(config.campaign && { campaign: config.campaign }) };
     if (config.battle) { this.world = worldFromBattle(config.battle, o); return; }
-    this.world = config.europe ? createEurope(o) : config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world);
+    this.world = config.europe ? createEurope(o) : config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world); if (inLegs(this.world)) rough(this.world);
   }
 
   tick(commands: readonly Command[] = []): void {
@@ -51,7 +52,7 @@ export class Sim {
     for (const command of commands) { this.log.push({ tick: w.tick, command }); applyCommand(w, command); }
     if (w.battle) return this.fight();
     for (const [p, { ai, out }] of w.players.entries()) if (ai && !out) { const every = AI_LEVELS[ai.difficulty].thinkEvery; if (w.tick % every === (p * 7) % every) for (const c of think(w, p)) applyCommand(w, c); }
-    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); if (w.tick % KEEPING.every === 50) refill(w); }
+    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); if (w.tick % KEEPING.every === 50) refill(w); regrow(w); }
     sortUnits(w);
     for (const e of [...w.actors.values()]) {
       if (!w.entities.has(e.id)) continue;

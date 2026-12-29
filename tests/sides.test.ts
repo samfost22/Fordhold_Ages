@@ -14,7 +14,7 @@ describe('sides', () => {
   it('Rome and the peoples of Italy share some soldiers and keep the rest to themselves', () => {
     const w = field(3).world, can = (p: 0 | 1): UnitType[] => BUILDINGS.barracks.trains.filter(t => canTrain(w, p, t));
     expect(can(0)).toEqual(['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'ram']); expect(can(1)).toEqual(['militia', 'slinger', 'rider', 'hillman', 'javelineer', 'ram']);
-    for (const p of [0, 1] as const) for (const t of Object.keys(SIDES[SIDE_OF[p]].army) as UnitType[]) expect(can(p)).toContain(t);
+    for (const p of [0, 1] as const) for (const t of Object.keys(SIDES[SIDE_OF[p]].army) as UnitType[]) if (!UNITS[t].battle) expect(can(p)).toContain(t);
   });
   it('orders to train the other side\u2019s soldiers are ignored, by hand and by auto-train', () => {
     for (const [p, wrong, right] of [[0, 'hillman', 'princeps'], [1, 'princeps', 'hillman']] as const) {

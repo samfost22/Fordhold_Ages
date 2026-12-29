@@ -1,4 +1,4 @@
-import { MAX_VETERANS, SIDE_OF, TECHS, TOWNSPEOPLE, UNITS } from '../sim/data';
+import { LAST_ERA, MAX_VETERANS, SIDE_OF, TECHS, TOWNSPEOPLE, UNITS } from '../sim/data';
 import { defended, HOME, ITALY, type ProvinceDef } from '../sim/provinces';
 import type { SimConfig } from '../sim/sim';
 import type { BoonId, Difficulty, TechId, UnitType, World } from '../sim/types';
@@ -43,7 +43,7 @@ export function afterWin(p: Progress, id: string, w: World, chosen: readonly Uni
 export function readProgress(data: unknown, map: Map_ = ITALY): Progress | null {
   const r = data as Partial<Record<keyof Progress, unknown>> | null; if (typeof r !== 'object' || r === null || r.version !== 1) return null;
   const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []), p: Progress = { ...fresh(), won: map.map(d => d.id).filter(id => list(r.won).includes(id)) }, lessons = lessonsOf(p, map);
-  for (const t of Object.keys(TECHS) as TechId[]) if (list(r.known).includes(t) && !eraOf(t) && (!TECHS[t].lesson || lessons.includes(t)) && (TECHS[t].needs === null || p.known.includes(TECHS[t].needs))) p.known.push(t);
+  for (const t of Object.keys(TECHS) as TechId[]) if (list(r.known).includes(t) && !eraOf(t) && TECHS[t].level <= LAST_ERA && (!TECHS[t].lesson || lessons.includes(t)) && (TECHS[t].needs === null || p.known.includes(TECHS[t].needs))) p.known.push(t);
   p.veterans = p.won.length ? byWorth(list(r.veterans).filter(canFollow)).slice(0, MAX_VETERANS) : [];
   return p;
 }

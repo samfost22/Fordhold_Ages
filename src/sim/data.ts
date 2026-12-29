@@ -11,6 +11,8 @@ export interface UnitDef { name: string; hp: number; attack: number; vsBuilding:
   /** Hits this far away in melee, in units. */ pike?: number;
   /** Each blow also does this percent of its damage to every other enemy beside the target. */ sweep?: number;
   /** Animals in one figure, for those that are not counted in men. */ beasts?: number;
+  /** Sails, and never comes ashore. */ sea?: true; /** Room on board, see `ABOARD`. */ hold?: number; /** Men who fight when ships lie side by side. */ marines?: number;
+  /** Places it takes on board, if more than one. */ places?: number;
   /** Damage in percent against particular units. */ versus?: Partial<Record<UnitType, number>>;
   blurb: string }
 export interface BuildingDef { name: string; size: number; hp: number; cost: Cost; buildTicks: number; pop: number; sight: number; accepts: readonly ResourceKind[]; trains: readonly UnitType[]; attack: number; range: number; level: number; blurb: string }
@@ -22,28 +24,31 @@ export const UNITS: Record<UnitType, UnitDef> = {
   villager: { name: 'Villager', hp: 35, attack: 3, vsBuilding: 1, range: 0, reload: 26, speed: 112, sight: 6, cost: { food: 50 }, trainTicks: 210, level: 1, armor: 0, blurb: 'Gathers, builds and repairs.' },
   militia: { name: 'Spear Militia', hp: 54, attack: 4, vsBuilding: 5, range: 0, reload: 22, speed: 108, sight: 7, cost: { food: 55, wood: 25 }, trainTicks: 250, level: 1, armor: 0, versus: { rider: 140 }, blurb: 'Citizens with spears. Costs no gold, so you can always raise more.' },
   slinger: { name: 'Slinger', hp: 36, attack: 7, vsBuilding: 2, range: 5 * 1024, reload: 30, speed: 110, sight: 8, cost: { food: 35, gold: 25 }, trainTicks: 270, level: 1, armor: 0, blurb: 'Fragile, but strikes from 5 tiles away.' },
-  rider: { name: 'Light Rider', hp: 105, attack: 10, vsBuilding: 5, range: 0, reload: 24, speed: 176, sight: 9, cost: { food: 70, gold: 45 }, trainTicks: 340, level: 2, armor: 1, versus: { slinger: 160, archer: 160, veles: 160, elephant: 50 }, blurb: 'Fast. Best for raids and for catching slingers.' },
+  rider: { name: 'Light Rider', hp: 105, attack: 10, vsBuilding: 5, range: 0, reload: 24, speed: 176, sight: 9, cost: { food: 70, gold: 45 }, trainTicks: 340, level: 2, armor: 1, versus: { slinger: 160, archer: 160, veles: 160, elephant: 50 }, places: 2, blurb: 'Fast. Best for raids and for catching slingers.' },
   hastatus: { name: 'Hastati', hp: 70, attack: 7, vsBuilding: 6, range: 0, reload: 22, speed: 106, sight: 7, cost: { food: 55, gold: 35 }, trainTicks: 270, level: 3, armor: 1, side: 'rome', heavy: true, volley: 13, blurb: 'The first line. Throws javelins just before contact, then draws swords. Opens a fight.' },
   princeps: { name: 'Principes', hp: 100, attack: 8, vsBuilding: 7, range: 0, reload: 22, speed: 100, sight: 7, cost: { food: 65, gold: 50 }, trainTicks: 320, level: 3, armor: 3, side: 'rome', heavy: true, blurb: 'The second line. The best armor in melee, so it wins long fights.' },
   triarius: { name: 'Triarii', hp: 100, attack: 9, vsBuilding: 5, range: 0, reload: 26, speed: 88, sight: 7, cost: { food: 80, gold: 60 }, trainTicks: 380, level: 3, armor: 2, side: 'rome', heavy: true, brace: 2, versus: { rider: 220, numidian: 220, chariot: 220 }, blurb: 'The last line. Long spears beat riders, and the armor counts double while holding ground.' },
   hillman: { name: 'Hill Fighter', hp: 80, attack: 8, vsBuilding: 6, range: 0, reload: 22, speed: 112, sight: 7, cost: { food: 60, gold: 35 }, trainTicks: 290, level: 2, armor: 1, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Quick and tough. Hits 25% harder with 1 more armor among trees.' },
   javelineer: { name: 'Javelin Thrower', hp: 46, attack: 9, vsBuilding: 3, range: 4608, reload: 36, speed: 114, sight: 8, cost: { food: 45, gold: 25 }, trainTicks: 270, level: 2, armor: 0, side: 'italic', forest: { damage: 25, armor: 1 }, blurb: 'Strikes from 4 tiles away. Hits 25% harder with 1 more armor among trees.' },
-  ram: { name: 'Ram', hp: 200, attack: 0, vsBuilding: 45, range: 0, reload: 46, speed: 66, sight: 6, cost: { wood: 150, gold: 60 }, trainTicks: 480, level: 3, armor: 4, blurb: 'Smashes walls, towers and halls. Cannot hit units.' },
-  veles: { ...FIELD, name: 'Light Infantry', hp: 48, attack: 8, range: 4608, reload: 36, speed: 122, sight: 8, armor: 0, versus: { elephant: 500 }, blurb: 'The youngest and poorest citizens. Javelins from 4 tiles away, and the best answer to elephants.' },
+  ram: { name: 'Ram', hp: 200, attack: 0, vsBuilding: 45, range: 0, reload: 46, speed: 66, sight: 6, cost: { wood: 150, gold: 60 }, trainTicks: 480, level: 3, armor: 4, places: 4, blurb: 'Smashes walls, towers and halls. Cannot hit units.' },
+  veles: { ...FIELD, name: 'Light Infantry', peoples: ['rome'], cost: { food: 40, gold: 20 }, trainTicks: 250, vsBuilding: 3, level: 4, hp: 48, attack: 8, range: 4608, reload: 36, speed: 122, sight: 8, armor: 0, versus: { elephant: 500 }, blurb: 'The youngest and poorest citizens. Javelins from 4 tiles away, and the best answer to elephants.' },
   gaul: { ...FIELD, name: 'Gallic Swordsman', peoples: ['gallic'], cost: { food: 60, gold: 30 }, trainTicks: 280, vsBuilding: 6, hp: 78, attack: 9, reload: 26, speed: 114, armor: 0, blurb: 'Hits hard with a long sword, but wears no armor.' },
-  chariot: { ...FIELD, name: 'Gallic Chariot', peoples: ['gallic'], cost: { food: 110, gold: 75 }, trainTicks: 460, vsBuilding: 5, level: 2, hp: 150, attack: 15, reload: 34, speed: 170, sight: 9, armor: 1, versus: { rider: 180 }, blurb: 'Horses that never saw one run from it. Weak against long spears.' },
+  chariot: { ...FIELD, name: 'Gallic Chariot', peoples: ['gallic'], cost: { food: 110, gold: 75 }, trainTicks: 460, vsBuilding: 5, level: 2, hp: 150, attack: 15, reload: 34, speed: 170, sight: 9, armor: 1, versus: { rider: 180 }, places: 3, blurb: 'Horses that never saw one run from it. Weak against long spears.' },
   pikeman: { ...FIELD, name: 'Greek Pikeman', peoples: ['greek', 'macedonian'], cost: { food: 70, gold: 45 }, trainTicks: 320, vsBuilding: 5, level: 2, hp: 88, attack: 9, reload: 24, speed: 82, armor: 2, brace: 2, pike: 2400, versus: { rider: 200, numidian: 200 }, blurb: 'The pike strikes before a sword can. Slow, and lost once someone gets behind it.' },
   archer: { ...FIELD, name: 'Archer', peoples: ['greek', 'macedonian'], cost: { food: 40, gold: 30 }, trainTicks: 280, vsBuilding: 2, hp: 38, attack: 6, range: 6 * 1024, reload: 34, speed: 108, sight: 9, armor: 0, blurb: 'Shoots 6 tiles far. Keep others in front.' },
-  elephant: { ...FIELD, name: 'War Elephant', peoples: ['macedonian'], cost: { food: 260, gold: 180 }, trainTicks: 900, vsBuilding: 22, level: 3, hp: 380, attack: 26, reload: 44, speed: 118, sight: 9, armor: 4, sweep: 60, beasts: 5, versus: { rider: 200, numidian: 150 }, blurb: 'Strikes everyone around its target. Horses fear it, javelins bring it down.' },
+  elephant: { ...FIELD, name: 'War Elephant', peoples: ['macedonian'], cost: { food: 260, gold: 180 }, trainTicks: 900, vsBuilding: 22, level: 3, hp: 380, attack: 26, reload: 44, speed: 118, sight: 9, armor: 4, sweep: 60, beasts: 5, versus: { rider: 200, numidian: 150 }, places: 6, blurb: 'Strikes everyone around its target. Horses fear it, javelins bring it down.' },
   libyan: { ...FIELD, name: 'Libyan Spearman', hp: 98, attack: 8, reload: 22, speed: 100, armor: 3, heavy: true, versus: { rider: 150 }, blurb: 'The core of the army, many of them in armor taken from Romans.' },
   spaniard: { ...FIELD, name: 'Spanish Swordsman', peoples: ['iberian'], cost: { food: 60, gold: 40 }, trainTicks: 290, vsBuilding: 6, hp: 82, attack: 9, reload: 22, speed: 110, armor: 1, blurb: 'Quick with a short, curved sword.' },
-  numidian: { ...FIELD, name: 'Numidian Rider', hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, blurb: 'The fastest on the field. Throws javelins and is gone.' },
+  numidian: { ...FIELD, name: 'Numidian Rider', hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, places: 2, blurb: 'The fastest on the field. Throws javelins and is gone.' },
   cart: { ...FIELD, name: 'Ox Cart', hp: 60, attack: 0, reload: 30, speed: 84, sight: 5, armor: 0, blurb: 'Carries goods to another town. Whoever strikes it down drives away with the load.' },
+  transport: { ...FIELD, name: 'Transport', sea: true, hold: 1500, cost: { wood: 120, gold: 30 }, trainTicks: 500, level: 2, hp: 260, attack: 0, reload: 30, speed: 205, sight: 8, armor: 0, blurb: 'Carries 30 people or 1500 goods across the sea. Unarmed.' },
+  trireme: { ...FIELD, name: 'Trireme', sea: true, marines: 10, cost: { food: 60, wood: 160, gold: 60 }, trainTicks: 700, level: 3, hp: 240, attack: 46, reload: 110, speed: 290, sight: 10, armor: 0, blurb: 'Fast and light. Rams ships from the side, or boards them and takes them. Cannot fight on land.' },
+  quinquereme: { ...FIELD, name: 'Quinquereme', sea: true, marines: 25, cost: { food: 140, wood: 360, gold: 140 }, trainTicks: 1100, level: 4, hp: 420, attack: 64, reload: 130, speed: 225, sight: 10, armor: 0, blurb: 'Big and slow, with 25 marines on deck. Hard to sink and dangerous alongside. Three Triremes get the better of it.' },
 };
 /** `roads` and `woods` are habits of the computer: it lays a road toward its enemy, or gathers and strikes from the forest. */
 export interface SideDef { name: string; roads: boolean; woods: boolean; army: Partial<Record<UnitType, number>> }
 export const SIDES: Record<SideId, SideDef> = {
-  rome: { name: 'Rome', roads: true, woods: false, army: { militia: 4, slinger: 3, rider: 3, hastatus: 4, princeps: 3, triarius: 2 } },
+  rome: { name: 'Rome', roads: true, woods: false, army: { militia: 4, slinger: 3, rider: 3, hastatus: 4, princeps: 3, triarius: 2, veles: 2 } },
   italic: { name: 'The peoples of Italy', roads: false, woods: true, army: { militia: 3, slinger: 2, rider: 2, hillman: 5, javelineer: 4 } },
   gallic: { name: 'Gauls', roads: false, woods: false, army: { militia: 2, gaul: 7, chariot: 2, rider: 1 } },
   greek: { name: 'Greeks', roads: false, woods: false, army: { militia: 3, slinger: 1, rider: 2, pikeman: 5, archer: 3 } },
@@ -61,23 +66,27 @@ export const FOREST = 3;
 const ALL: readonly ResourceKind[] = ['food', 'wood', 'gold', 'stone'];
 export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   townCenter: { name: 'Forum', size: 4, hp: 1200, cost: { wood: 400, stone: 200 }, buildTicks: 1600, pop: 10, sight: 10, accepts: ALL, trains: ['villager'], attack: 6, range: 6 * 1024, level: 1, blurb: 'Lose it and the game is over.' },
-  house: { name: 'Domus', size: 2, hp: 250, cost: { wood: 40 }, buildTicks: 240, pop: 6, sight: 4, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Room for more people: 6, then 10 in the Kingdom and 15 in the Early Republic.' },
+  house: { name: 'Domus', size: 2, hp: 250, cost: { wood: 40 }, buildTicks: 240, pop: 6, sight: 4, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Room for more people: 6, then 10 in the Kingdom, 15 in the Early Republic and 20 in the Punic Wars.' },
   mill: { name: 'Granary', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food. Feeds soldiers within 12 tiles, so build one near the front.' },
   lumberCamp: { name: 'Lumber Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['wood'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for wood.' },
   miningCamp: { name: 'Mining Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['gold', 'stone'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for gold and stone.' },
-  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'hillman', 'javelineer', 'gaul', 'chariot', 'spaniard', 'pikeman', 'archer', 'elephant', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
+  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'veles', 'hillman', 'javelineer', 'gaul', 'chariot', 'spaniard', 'pikeman', 'archer', 'elephant', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
   farm: { name: 'Field', size: 3, hp: 120, cost: { wood: 60 }, buildTicks: 160, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Endless food for 2 villagers. Plant it beside a Granary or the Forum.' },
   wall: { name: 'Fence', size: 1, hp: 180, cost: { wood: 2 }, buildTicks: 36, pop: 0, sight: 2, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drag to draw a line. Tufa walls turn it to stone.' },
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },
   road: { name: 'Road', size: 1, hp: 40, cost: { wood: 1, stone: 1 }, buildTicks: 30, pop: 0, sight: 1, accepts: [], trains: [], attack: 0, range: 0, level: 2, blurb: 'Drag to draw a line. Everyone moves 40% faster on it, the enemy too. Carries food to soldiers along it.' },
   tower: { name: 'Watchtower', size: 2, hp: 500, cost: { wood: 60, stone: 90 }, buildTicks: 420, pop: 0, sight: 9, accepts: [], trains: [], attack: 8, range: 7 * 1024, level: 2, blurb: 'Throws javelins at enemies within 7 tiles.' },
+  harbor: { name: 'Harbor', size: 3, hp: 450, cost: { wood: 150, stone: 50 }, buildTicks: 500, pop: 0, sight: 9, accepts: ALL, trains: ['transport', 'trireme', 'quinquereme'], attack: 0, range: 0, level: 2, blurb: 'Builds ships and mends those that lie close by. Takes in goods of every kind. Has to stand on the shore of the open sea.' },
 };
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
 export const ERAS = ['Village', 'Kingdom', 'Early Republic', 'Punic Wars', 'Late Republic', 'Empire', 'Late Empire'] as const;
 export const LAST_ERA: Era = 3;
+/** The living Europe goes one era further than towns, scenarios and the campaign. */
+export const EUROPE_ERA: Era = 4;
 export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number;
   /** When Rome had it, for the timeline. Sources are in docs/history.md. */ date: string;
   /** Learned from a defeated people. Offered only to players who beat them. */ lesson?: true;
+  /** Only this side can research it. */ side?: SideId;
   blurb: string }
 export const TECHS: Record<TechId, TechDef> = {
   era2: { name: 'Kingdom', at: 'townCenter', level: 1, needs: null, cost: { food: 300, wood: 150 }, ticks: 800, date: 'about 625 BC', blurb: 'Unlocks Light Riders and Watchtowers. Every era toughens buildings, strengthens soldiers and speeds up villagers.' },
@@ -100,6 +109,11 @@ export const TECHS: Record<TechId, TechDef> = {
   latinAllies: { name: 'Latin allies', at: 'barracks', level: 2, needs: null, cost: { food: 150, gold: 60 }, ticks: 600, date: '338 BC', lesson: true, blurb: 'Allied towns send horsemen. Light Riders cost 25% less and train 25% faster.' },
   grottaOscura: { name: 'Grotta Oscura tufa', at: 'townCenter', level: 2, needs: 'stoneWalls', cost: { wood: 100, stone: 150 }, ticks: 700, date: '396 BC', lesson: true, blurb: 'Harder stone from the quarries of Veii. Walls, gates and Watchtowers gain 50% health.' },
   heavyJavelins: { name: 'Heavy javelins', at: 'barracks', level: 3, needs: null, cost: { food: 150, gold: 120 }, ticks: 700, date: 'about 300 BC, disputed', lesson: true, blurb: 'The Hastati volley hits 8 harder.' },
+  era4: { name: 'Punic Wars', at: 'townCenter', level: 3, needs: 'era3', cost: { food: 1600, gold: 900, stone: 300 }, ticks: 2400, date: '264 BC', blurb: 'Unlocks Quinqueremes. Rome also gets Light Infantry, the Spanish sword, silver coins and the boarding bridge. Every Domus has room for 5 more people.' },
+  swords: { name: 'Spanish swords', at: 'barracks', level: 4, needs: 'weapons2', cost: { food: 300, gold: 300 }, ticks: 900, date: '3rd century BC, disputed', side: 'rome', blurb: 'For cutting and thrusting. Everyone who fights hand to hand deals another 2 damage.' },
+  denarius: { name: 'Silver denarius', at: 'townCenter', level: 4, needs: 'pay', cost: { food: 200, gold: 400 }, ticks: 900, date: '211 BC', side: 'rome', blurb: 'Good silver coins for the army. Soldiers cost 20% less gold.' },
+  rowers: { name: 'Rowers trained on land', at: 'harbor', level: 4, needs: null, cost: { food: 250, wood: 150 }, ticks: 700, date: 'about 260 BC', side: 'rome', blurb: 'Crews practice on benches ashore before the ships are built. Warships sail 15% faster.' },
+  corvus: { name: 'Boarding bridge', at: 'harbor', level: 4, needs: null, cost: { wood: 300, gold: 200 }, ticks: 800, date: '260 BC', side: 'rome', blurb: 'A bridge with an iron spike drops onto the other deck. Your men strike down 60% more when they board. The weight makes warships still slower in winter and wears them down faster.' },
 };
 export interface BoonDef { name: string; blurb: string }
 export const BOONS: Record<BoonId, BoonDef> = {
@@ -134,6 +148,7 @@ export const NODES: Record<NodeType, { name: string; resource: ResourceKind; amo
   tree: { name: 'Tree', resource: 'wood', amount: 120, ticksPerUnit: 21 },
   goldVein: { name: 'Gold vein', resource: 'gold', amount: 1000, ticksPerUnit: 23 },
   stoneOutcrop: { name: 'Stone outcrop', resource: 'stone', amount: 600, ticksPerUnit: 23 },
+  grain: { name: 'Grain field', resource: 'food', amount: 900, ticksPerUnit: 14 },
 };
 export const CARRY = 10;
 /** Goods on one cart, and carts one order can send. */
@@ -146,10 +161,31 @@ export const FOUNDING = { level: 2, apart: 24, left: 30 };
  * looked at every so many ticks. After a robbery carts stay at home for `wary` ticks. A call for help brings `help` soldiers or more.
  */
 export const KEEPING = { guard: 16, alarm: 14, goods: 200, soldiers: 5, share: 5, every: 100, wary: 2400, help: 5 };
+/**
+ * At sea. Someone on board takes the room of `each` goods. People step aboard and ashore within `reach` units of the ship, one every `pace` ticks, and give up after looking for it `wait` times, a second apart.
+ * Goods are loaded, and ships mended by `mend` health a second, within `dock` units of a harbor. A harbor needs `shore` tiles of open sea beside it. Ships keep `room` units apart.
+ * `body`: water with fewer tiles than this is a lake. `click`: how far from land one may click and still mean the shore.
+ */
+export const ABOARD = { each: 50, reach: 2600, pace: 3, wait: 10, dock: 4 * 1024, mend: 8, shore: 2, room: 1600, body: 2000, click: 12 };
+/**
+ * Crossing the sea without being led by hand. Seconds that people or goods wait while no ship at all is at work (`patience`), that a ship waits at the beach for the next one to come aboard (`linger`),
+ * and that it lies off a new town that is not finished (`found`). Standing orders send ships for `least` goods or more. At most `berths` ships at a time lie along the shore for one group. Boarding and landing count like `fuss` thousandths of a tile on foot. Idle transports with less than `worn` percent of their health go to a harbor.
+ */
+export const CROSSING = { patience: 120, linger: 40, found: 600, least: 200, berths: 32, fuss: 24000, worn: 60 };
+/**
+ * Fighting at sea. Ships ram within `ram` units and hold on to each other within `grip`. A blow that does not hit the bow does `flank` percent, and chance changes it by up to `luck` percent.
+ * Before it rams, a ship turns `aside` tiles away, for up to `patience` ticks once its crew is ready again. While boarding, every `every` ticks each man has a chance of `kills` percent to strike one down, and nobody takes a ship in less than `seize` ticks.
+ * A captain boards by himself with `odds` times as many men. Warships on watch let a ship go that is more than `guard` tiles away from what they watch, or twice that far while it is within `close` tiles of them. Escorts keep within `beside` tiles. `straight`: how far one looks for open water ahead.
+ */
+export const SEAFIGHT = { ram: 1300, grip: 1750, flank: 300, luck: 20, aside: 3, patience: 100, every: 20, kills: 5, seize: 60, odds: 2, guard: 16, close: 8, beside: 3, straight: 20 };
+/** Winter at sea: speed of ships in percent, health lost a second further than `coast` tiles from land, and the percent of health at which that stops. `warn` ticks ahead people are told. */
+export const WINTER = { pace: 75, wear: 2, coast: 4, least: 40, warn: 60 * 20 };
+/** The boarding bridge: men struck down while boarding, in percent, what it does to warships in winter, see `WINTER`, and the `odds` that are enough for a captain who trusts it, see `SEAFIGHT`. */
+export const CORVUS = { kills: 160, pace: 60, wear: 3, odds: 1.5 };
 /** Places in a training queue, and people one order can add to it. */
 export const MAX_QUEUE = 40, MAX_BATCH = 20;
 /** Room in a Domus from each era on. There is no other limit on how many people a town may have. */
-export const DOMUS_ROOM: readonly number[] = [6, 10, 15];
+export const DOMUS_ROOM: readonly number[] = [6, 10, 15, 20];
 export interface AiLevel { name: string; villagers: number; firstWave: number; waveGap: number; waveSize: number; waveGrowth: number; army: number; thinkEvery: number }
 /** Difficulty changes how well the AI plays, never what it is given. */
 export const AI_LEVELS: readonly [AiLevel, AiLevel, AiLevel] = [

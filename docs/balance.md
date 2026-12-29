@@ -149,6 +149,30 @@ Up to four other programs were running beside them, so the slowest steps are on 
 
 **Speed with a big army:** 1,900 people, 1,000 of them Roman soldiers who set out at once, with nothing else running. The step with the order took 32 to 44 ms, the slowest one on the march 25 ms, a save 15 to 18 ms and 1 MB. The aim was 50 ms for a step and nothing over 100 ms.
 
+## The fourth era
+8 worlds of 20 minutes with the new era and the same 8 without it, half at Even and half at Ruthless. The computer leads all sides, and its Rome also goes on raids, which costs it dearly.
+
+| | With the Punic Wars | Without |
+|---|---|---|
+| Rome still stands after 20 minutes | 2 of 8 | 0 of 8 |
+| Peoples reach the new era | minute 12 to 18 | |
+
+So rivals that get there first are not what brings Rome down. The era gives them 8% more health and 1 more damage, and the Quinquereme, which they do not build yet. In one longer world, played before the Spanish sword was made weaker, a Rome that reached the era took four neighbors within an hour. In another, with the final numbers, Rome fell early and all ten peoples were still there after an hour, in the new era and with armies.
+
+**Quinqueremes and Triremes.** One Quinquereme costs as much as 2.3 Triremes.
+
+| Fight | First side wins | Fights |
+|---|---|---|
+| 1 Quinquereme against 1 | 50% | 400 |
+| 1 Quinquereme against 2 Triremes | 100% | 200 |
+| 1 Quinquereme against 3 Triremes | 4% | 80 |
+| 3 Quinqueremes against 6 Triremes | 45% | 40 |
+| 3 Quinqueremes against 7 Triremes | 8% | 40 |
+| 1 Quinquereme with a boarding bridge against 1 without | 100% | 200 |
+| 1 Trireme with a boarding bridge against 1 without | 89% | 200 |
+
+**The boarding bridge decides fights between equals**, as it did at Mylae. That is on purpose. It costs 500 goods, only Rome has it, and it makes winter worse. Whether that is enough once Carthage has a fleet has to be measured then.
+
 ## What these worlds changed
 - **Neighbors stay on their own land.** Latins and Romans live only 23 tiles apart. They cut the same woods, and Rome lost its villagers from minute 2 on. Now nobody attacks Rome in the first 5 minutes, and a test checks it for three worlds at Even.
 - **Raids between peoples end after a while, and Forums and villagers are spared.** Before that, 3 to 6 peoples were gone after 20 minutes.

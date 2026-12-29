@@ -1,14 +1,14 @@
 import { BUILDINGS, LAST_ERA, NODES, SIDE_OF, TOWNSPEOPLE, unitFor, UNITS } from './data';
 import { emptyWorld, type WorldOptions } from './mapgen';
 import { findPath } from './pathfind';
-import { TOWN_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
+import { TOWN_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type TownNode, type PlayerId, type ResourceKind, type UnitType, type World } from './types';
 import { startInEra } from './upgrades';
 import { addBuilding, addNode, addUnit, blockedAt, buildings, isEdge, nodes, pathGrid, setRoad, tileOf, units } from './world';
 
 export interface ScenarioRules { name: string; difficulty: Difficulty; prepSeconds: number; era: Era; maxEra: Era; stock: Record<ResourceKind, number> }
 /** Plain JSON. Terrain is run-length text, resources are base-36 gaps between tile indices. */
 export interface Scenario extends ScenarioRules {
-  version: 3; terrain: string; nodes: Record<NodeType, string>;
+  version: 3; terrain: string; nodes: Record<TownNode, string>;
   /** Finished roads laid by each side, packed like the resources. */
   roads: [string, string];
   buildings: [BuildingType, PlayerId, number, number][]; units: [UnitType, PlayerId, number, number][];
@@ -16,13 +16,13 @@ export interface Scenario extends ScenarioRules {
 /** Only one building fits on a tile, so the map itself is the limit. People could be stacked up without end, so the builder stops at this many. */
 const TOWN = Object.fromEntries(TOWNSPEOPLE.map(t => [t, UNITS[t]])) as Partial<typeof UNITS> as typeof UNITS;
 export const MAX_BUILDINGS = N * N, MAX_UNITS = 200;
-const CODE = 'GWF', NODE_TYPES = Object.keys(NODES) as NodeType[];
+const CODE = 'GWF', NODE_TYPES = Object.keys(NODES).filter(t => t !== 'grain') as TownNode[];
 export const DEFAULT_RULES: ScenarioRules = { name: 'My scenario', difficulty: 1, prepSeconds: 180, era: 1, maxEra: LAST_ERA, stock: { food: 200, wood: 200, gold: 40, stone: 0 } };
 
 export function exportScenario(w: World, rules: ScenarioRules): Scenario {
   let terrain = '';
   for (let i = 0; i < N * N; ) { let n = 1; while (i + n < N * N && w.terrain[i + n] === w.terrain[i]) n++; terrain += n.toString(36) + CODE[w.terrain[i]!]; i += n; }
-  const packed = {} as Record<NodeType, string>, pack = (tiles: number[]): string => { let last = 0; return tiles.sort((a, b) => a - b).map(i => { const d = (i - last).toString(36); last = i; return d; }).join('.'); };
+  const packed = {} as Record<TownNode, string>, pack = (tiles: number[]): string => { let last = 0; return tiles.sort((a, b) => a - b).map(i => { const d = (i - last).toString(36); last = i; return d; }).join('.'); };
   for (const t of NODE_TYPES) packed[t] = pack([...nodes(w)].filter(n => n.type === t).map(n => n.ty * N + n.tx));
   const roads = (p: PlayerId): string => pack([...w.roads.keys()].filter(i => w.roads[i] === p + 1));
   return { version: 3, ...rules, stock: { ...rules.stock }, terrain, nodes: packed, roads: [roads(0), roads(1)], buildings: [...buildings(w)].filter(b => b.type !== 'road').map(b => [b.type, b.owner, b.tx, b.ty]), units: [...units(w)].map(u => [u.type, u.owner, tileOf(u.x), tileOf(u.y)]) };
@@ -84,8 +84,8 @@ export function readScenario(raw: unknown): Parsed {
   const int = (v: unknown, lo: number, hi: number, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : or);
   const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
   const list = <T extends string>(v: unknown[], known: Record<T, unknown>, max: number): [T, PlayerId, number, number][] => v.filter((e): e is [T, PlayerId, number, number] => Array.isArray(e) && typeof e[0] === 'string' && Object.hasOwn(known, e[0]) && (e[1] === 0 || e[1] === 1) && Number.isInteger(e[2]) && Number.isInteger(e[3]) && (e[2] as number) >= 0 && (e[3] as number) >= 0 && (e[2] as number) < N && (e[3] as number) < N).slice(0, max).map(e => [e[0], e[1], e[2], e[3]]);
-  const gaps = (v: unknown): string => (typeof v === 'string' ? cleanGaps(v.slice(0, 20000)) : ''), { road: _site, ...placeable } = BUILDINGS, laid = Array.isArray(r['roads']) ? (r['roads'] as unknown[]) : [];
-  const stock = obj(r['stock']), n = obj(r['nodes']), packed = {} as Record<NodeType, string>;
+  const gaps = (v: unknown): string => (typeof v === 'string' ? cleanGaps(v.slice(0, 20000)) : ''), { road: _site, harbor: _sea, ...placeable } = BUILDINGS, laid = Array.isArray(r['roads']) ? (r['roads'] as unknown[]) : [];
+  const stock = obj(r['stock']), n = obj(r['nodes']), packed = {} as Record<TownNode, string>;
   for (const t of NODE_TYPES) packed[t] = gaps(n[t]);
   // Version 1 had three eras that version 2 counted from 2. Anything past the last playable era becomes that era.
   const era = Math.min(LAST_ERA, version === 1 ? int(r['era'], 1, 3, 1) + 1 : int(r['era'], 1, 7, 1)) as Era;

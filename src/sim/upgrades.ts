@@ -1,6 +1,6 @@
-import { BATTLE, BUILDINGS, DOMUS_ROOM, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
+import { BATTLE, BUILDINGS, CORVUS, DOMUS_ROOM, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS, WINTER } from './data';
 import { HEADINGS } from './math';
-import { bears, inCover } from './world';
+import { afloat, bears, inCover, stormy, warship } from './world';
 import { ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
@@ -13,8 +13,8 @@ export const eraOf = (t: TechId): number => (/^era\d$/.test(t) ? Number(t[3]) : 
 const hasBoon = (w: World, p: PlayerId, b: BoonId): boolean => w.players[p].boons.includes(b);
 export function queueCost(w: World, p: PlayerId, t: UnitType | TechId): Cost {
   if (isTech(t)) return TECHS[t].cost;
-  const percent = [t !== 'villager' && hasBoon(w, p, 'levy') ? 85 : 100, t === 'rider' && hasTech(w, p, 'latinAllies') ? 75 : 100], cost = UNITS[t].cost;
-  return percent.every(n => n === 100) ? cost : Object.fromEntries(Object.entries(cost).map(([r, n]) => [r, Math.floor((n * percent[0]! * percent[1]!) / 10000)]));
+  const percent = [t !== 'villager' && hasBoon(w, p, 'levy') ? 85 : 100, t === 'rider' && hasTech(w, p, 'latinAllies') ? 75 : 100], silver = t !== 'ram' && !UNITS[t].sea && hasTech(w, p, 'denarius') ? 80 : 100, cost = UNITS[t].cost;
+  return silver === 100 && percent.every(n => n === 100) ? cost : Object.fromEntries(Object.entries(cost).map(([r, n]) => [r, Math.floor((n * percent[0]! * percent[1]! * (r === 'gold' ? silver : 100)) / 1000000)]));
 }
 export function queueTicks(w: World, p: PlayerId, t: UnitType | TechId): number {
   if (isTech(t)) return TECHS[t].ticks;
@@ -23,7 +23,7 @@ export function queueTicks(w: World, p: PlayerId, t: UnitType | TechId): number 
 /** Work it takes to finish a building. */
 export const buildTicks = (w: World, p: PlayerId, t: BuildingType): number => (hasBoon(w, p, 'builders') ? Math.floor((BUILDINGS[t].buildTicks * 100) / 125) : BUILDINGS[t].buildTicks);
 /** Units a side has at all, whatever its era. */
-export const knows = (w: World, p: PlayerId, t: UnitType): boolean => (UNITS[t].battle ? UNITS[t].peoples?.includes(w.players[p].side) === true : UNITS[t].side === undefined || UNITS[t].side === w.players[p].side);
+export const knows = (w: World, p: PlayerId, t: UnitType): boolean => (UNITS[t].sea ? w.europe !== null : UNITS[t].battle ? w.europe !== null && UNITS[t].peoples?.includes(w.players[p].side) === true : UNITS[t].side === undefined || UNITS[t].side === w.players[p].side);
 export const canTrain = (w: World, p: PlayerId, t: UnitType): boolean => knows(w, p, t) && w.players[p].level >= UNITS[t].level;
 
 export function maxHp(w: World, b: { type: BuildingType; owner: PlayerId }): number {
@@ -43,7 +43,7 @@ export function badgesOf(w: World, type: BuildingType, p: PlayerId): number {
     case 'mill': return count(w, p, 'ploughs1', 'ploughs2');
     case 'lumberCamp': return count(w, p, 'saws1', 'saws2');
     case 'miningCamp': return count(w, p, 'shafts1', 'shafts2');
-    case 'barracks': return Math.min(3, count(w, p, 'weapons1', 'weapons2', 'armor1', 'armor2'));
+    case 'barracks': return Math.min(3, count(w, p, 'weapons1', 'weapons2', 'armor1', 'armor2', 'swords'));
     case 'tower': return count(w, p, 'strongTowers');
     default: return 0;
   }
@@ -64,7 +64,7 @@ export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): num
 const fed = (u: Unit, n: number): number => (u.hungry ? Math.max(1, Math.floor((n * HUNGRY_PERCENT) / 100)) : n);
 export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {
   const d = UNITS[u.type], base = vsBuilding ? d.vsBuilding : d.attack; if (base === 0) return 0;
-  const full = base + (isSoldier(u) ? eraStep(w, u.owner) + 2 * count(w, u.owner, 'weapons1', 'weapons2') : 0);
+  const full = base + (isSoldier(u) ? eraStep(w, u.owner) + 2 * count(w, u.owner, 'weapons1', 'weapons2', ...(d.range ? [] : ['swords' as const])) : 0);
   return fed(u, d.forest && inCover(w, u) ? Math.floor((full * (100 + d.forest.damage)) / 100) : full);
 }
 /** What one blow does to this target before its armor. */
@@ -86,7 +86,16 @@ export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u
 export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): number => (b.type === 'house' ? DOMUS_ROOM[Math.min(w.players[b.owner]!.level, DOMUS_ROOM.length) - 1]! + (hasTech(w, b.owner, 'aqueduct') ? 5 : 0) : BUILDINGS[b.type].pop);
 /** Travel on a road compared with open ground, in percent. It depends on who laid the road, not on who walks it. */
 export const roadPercent = (w: World, builder: PlayerId): number => (hasTech(w, builder, 'pavedRoads') ? 160 : 140);
+/** Lashed to an enemy ship, so it cannot get away. */
+export const gripped = (w: World, u: Unit): boolean => u.held !== undefined && u.held.until >= w.tick;
+/** Boarding bridges make a warship heavy, which tells in a rough sea. */
+const bridged = (w: World, u: Unit): boolean => warship(u) && hasTech(w, u.owner, 'corvus');
+/** Percent of the usual number of men that a crew strikes down while it boards another ship. */
+export const boardingPercent = (w: World, u: Unit): number => (bridged(w, u) ? CORVUS.kills : 100);
+/** Health a ship loses each second in winter, far from the coast. */
+export const winterWear = (w: World, u: Unit): number => (bridged(w, u) ? CORVUS.wear : WINTER.wear);
 export function unitSpeed(w: World, u: Unit): number {
+  if (afloat(u)) return gripped(w, u) ? 0 : Math.floor((UNITS[u.type].speed * (warship(u) && hasTech(w, u.owner, 'rowers') ? 115 : 100) * (stormy(w) ? (bridged(w, u) ? CORVUS.pace : WINTER.pace) : 100)) / 10000);
   const road = w.roads[Math.floor(u.y / ONE) * w.size + Math.floor(u.x / ONE)]!, speed = UNITS[u.type].speed;
   const pace = fed(u, road ? Math.floor((speed * roadPercent(w, (road - 1) as PlayerId)) / 100) : speed);
   return u.shield ? Math.floor((pace * SHIELD_WALL.speed) / 100) : pace;
@@ -104,7 +113,7 @@ export const buildingDamage = (w: World, b: Building): number => BUILDINGS[b.typ
 export const projectileLook = (from: UnitType | BuildingType): Projectile['look'] => (from === 'slinger' ? 'stone' : from === 'archer' ? 'arrow' : 'javelin');
 
 /** Next research offered at a building type: not owned or remembered, predecessor owned, inside the match's era limit, and lessons only to those who won them. */
-export const techsAt = (w: World, p: PlayerId, type: BuildingType): TechId[] => (Object.keys(TECHS) as TechId[]).filter(t => TECHS[t].at === type && !hasTech(w, p, t) && !w.players[p].known.includes(t) && (!TECHS[t].lesson || w.players[p].lessons.includes(t)) && TECHS[t].level <= w.maxEra && eraOf(t) <= w.maxEra && (TECHS[t].needs === null || hasTech(w, p, TECHS[t].needs)));
+export const techsAt = (w: World, p: PlayerId, type: BuildingType): TechId[] => (Object.keys(TECHS) as TechId[]).filter(t => TECHS[t].at === type && !hasTech(w, p, t) && !w.players[p].known.includes(t) && (!TECHS[t].lesson || w.players[p].lessons.includes(t)) && (TECHS[t].side === undefined || TECHS[t].side === w.players[p].side) && TECHS[t].level <= w.maxEra && eraOf(t) <= w.maxEra && (TECHS[t].needs === null || hasTech(w, p, TECHS[t].needs)));
 
 /** Puts a player in an era at the start of a match. Call before placing anything of theirs. */
 export function startInEra(w: World, p: PlayerId, era: number): void { w.players[p].level = era; for (let e = 2; e <= era; e++) w.players[p].techs.push(`era${e}` as TechId); recall(w, p); }
@@ -116,7 +125,7 @@ function recall(w: World, p: PlayerId): void {
 }
 
 export function completeTech(w: World, p: PlayerId, t: TechId): void {
-  const mine = [...w.actors.values()].filter(e => e.owner === p), me = w.players[p];
+  const mine = [...w.actors.values()].filter(e => e.owner === p).flatMap(e => (e.kind === 'unit' && e.aboard ? [e, ...e.aboard] : [e])), me = w.players[p];
   const cap = (e: Unit | Building): number => (e.kind === 'unit' ? maxUnitHp(w, e) : maxHp(w, e)), before = mine.map(cap);
   me.techs.push(t); if (eraOf(t)) { me.level = eraOf(t); recall(w, p); }
   mine.forEach((e, i) => { if (e.kind === 'unit' || e.complete) e.hp += cap(e) - before[i]!; });

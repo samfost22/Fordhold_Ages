@@ -4,11 +4,13 @@ import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { ONE, type Building, type Order, type PathGoal, type PlayerId, type Unit, type World } from '../types';
 import { effort } from '../routes';
-import { bears, blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
+import { afloat, bears, blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units, warship } from '../world';
 import { buildingDamage, fromBehind, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
 import { filesOf } from './blocks';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
+import { engage, lookout } from './seafight';
+import { sink } from './ships';
 import { rob, seize } from './towns';
 
 type Target = Unit | Building;
@@ -29,13 +31,14 @@ export function acquire(w: World, u: Unit, tiles: number, includeBuildings: bool
 }
 const isWall = (b: Building): boolean => b.type === 'wall' || b.type === 'gate';
 export function idle(w: World, u: Unit): void {
-  u.state = 'idle';
+  u.state = 'idle'; if (warship(u)) { lookout(w, u, { kind: 'move', x: tileOf(u.x), y: tileOf(u.y), aggressive: false }); return; }
   if (!bears(u) || --u.think > 0) return;
   u.think = 10;
   const t = acquire(w, u, UNITS[u.type].sight, u.type === 'ram', true);
   if (t) setOrder(u, { kind: 'attack', target: t.id, resume: { kind: 'move', x: tileOf(u.x), y: tileOf(u.y), aggressive: false } });
 }
-export function attack(w: World, u: Unit, o: { target: number; resume: Order | null }): void {
+export function attack(w: World, u: Unit, o: Extract<Order, { kind: 'attack' }>): void {
+  if (afloat(u)) return engage(w, u, o);
   const t = w.entities.get(o.target), d = UNITS[u.type], range = unitRange(w, u);
   if (!t || t.kind === 'node' || t.owner === u.owner || inTruce(w) || (u.type === 'ram' && t.kind === 'unit')) { u.think = 0; return setOrder(u, o.resume); }
   if (--u.think <= 0) {
@@ -47,11 +50,12 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     const post = t.kind === 'unit' && o.resume?.kind === 'attack' ? w.entities.get(o.resume.target) : undefined;
     if (post?.kind === 'building' && distanceTo(u.x, u.y, post) > LEASH) return setOrder(u, o.resume);
     // A guard that chased too far goes home.
-    if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
+    if ((o.resume?.kind === 'cross' || (o.resume?.kind === 'move' && !o.resume.aggressive)) && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
   if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : MELEE))) {
     return hit(w, u, t);
   }
+  if (t.kind === 'unit' && afloat(t) !== afloat(u)) { setOrder(u, o.resume); u.think = 60; return; } // Nobody runs after a ship.
   if (t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE && throwJavelin(w, u, t)) return;
   u.state = 'chasing';
   const goal = t.kind === 'unit' ? { x: tileOf(t.x), y: tileOf(t.y), size: 0 } : { x: t.tx, y: t.ty, size: t.size };
@@ -87,7 +91,7 @@ function blow(w: World, usual: number): number {
   return Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1)) + randInt(w, 100)) / 100));
 }
 /** An elephant does not pick one man out of a crowd. */
-function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && !spares(w, u.owner, e) && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
+function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && !spares(w, u.owner, e) && afloat(e) === afloat(t) && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
 /** The nearest enemy close by who can be shot at or reached in a few steps. Someone behind a wall does not count, or soldiers would keep switching between the two. */
 function beside(w: World, u: Unit, range: number): Unit | null {
   let best: Unit | null = null, bd = ENGAGE * ONE + 1, near: Set<number> | null = null;
@@ -146,9 +150,9 @@ export function damage(w: World, t: Target, amount: number, source: number): voi
   const ai = w.players[t.owner].ai;
   if (ai && (t.kind === 'building' || t.type === 'villager')) ai.alarm = { x: centerX(t), y: centerY(t), tick: w.tick };
   // Nobody strikes back at a Forum that his people spares.
-  const hitter = w.entities.get(source); if (t.kind === 'unit' && isSoldier(t) && !t.order && hitter && (hitter.kind !== 'building' || prey(w, t.owner, hitter))) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
+  const hitter = w.entities.get(source); if (t.kind === 'unit' && (isSoldier(t) || (warship(t) && hitter?.kind === 'unit' && afloat(hitter))) && !t.order && hitter && (hitter.kind !== 'building' || prey(w, t.owner, hitter))) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
   if (t.hp > 0 || (w.europe && (t.type === 'cart' ? rob(w, t, culprit(w, t, source)) : t.kind === 'building' && t.type === 'townCenter' && t.complete && seize(w, t, culprit(w, t, source))))) return;
-  w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
+  if (t.kind === 'unit' && afloat(t)) sink(w, t); else w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
   removeEntity(w, t);
   // Whoever threw the javelin may be dead by the time it hits. With two sides it is still clear whose it was.
   const from = w.entities.get(source), by = from && from.kind !== 'node' ? from.owner : w.players.length === 2 ? 1 - t.owner : null;

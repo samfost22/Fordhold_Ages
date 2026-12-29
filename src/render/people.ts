@@ -1,5 +1,6 @@
 import type { ResourceKind, UnitType } from '../sim/types';
 import type { Pen } from './pen';
+import { isShip, type ShipType } from './ships';
 import { RESOURCE_COLOR, type Team } from './sprites';
 
 const BRONZE = '#c9923f', BRONZE_LIGHT = '#ecc675', IRON = '#d6dce2', WOOD = '#7b5a3c', SKIN = '#e3ae86', LEATHER = '#6d4f36';
@@ -10,7 +11,7 @@ interface Look { helmet: Helmet; weapon: Weapon; shield: 'none' | 'small' | 'lar
 const GREY = '#8b8792', GREY_DARK = '#67636f', GREY_LIGHT = '#a7a3ad', HAIR = '#d9a441';
 /** Riders and beasts: shadow on the ground, ring when chosen. Everyone else is one man wide. */
 export const GIRTH: Partial<Record<UnitType, number>> = { ram: 17, rider: 17, numidian: 15, chariot: 26, elephant: 27, cart: 30 };
-const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram' | 'elephant' | 'cart'>, (era: number) => Look> = {
+const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram' | 'elephant' | 'cart' | ShipType>, (era: number) => Look> = {
   militia: era => ({ helmet: era ? 'pot' : 'cap', weapon: 'spear', shield: 'small' }),
   slinger: () => ({ helmet: 'bare', weapon: 'sling', shield: 'none' }),
   rider: () => ({ helmet: 'pot', weapon: 'lance', shield: 'small', horse: 'saddle' }),
@@ -31,6 +32,7 @@ const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram' | 'elephant' | 'cart'>,
 
 /** Units are drawn live, facing right, feet at the origin. `walk` is a phase, `swing` runs 0..1, `era` counts from 0. */
 export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: number, carry: ResourceKind | null, era = 0, wall = false): void {
+  if (isShip(type)) return; // Painted in `ships.ts`.
   if (type === 'ram') return ram(p, t, swing);
   if (type === 'elephant') return elephant(p, t, walk, swing); if (type === 'cart') return cart(p, t, walk, carry);
   const g = p.g, L = walk ? Math.sin(walk) * 4 : 0, bob = walk ? Math.abs(Math.cos(walk)) * 1.3 : 0, k = Math.sin(swing * Math.PI), look = type === 'villager' ? null : LOOKS[type](era), car = type === 'chariot', mounted = look?.horse !== undefined || car;

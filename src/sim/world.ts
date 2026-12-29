@@ -1,4 +1,5 @@
-import { BUILDINGS, FOREST, FOUNDING, NODES, UNITS } from './data';
+import { winterAt } from './calendar';
+import { ABOARD, BUILDINGS, FOREST, FOUNDING, NODES, UNITS, WINTER } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
 import { newTown } from './towns';
@@ -11,6 +12,29 @@ export const inMap = (w: World, x: number, y: number): boolean => x >= 0 && y >=
 export const isEdge = (w: World, tile: number): boolean => { const x = tile % w.size; return x === 0 || x === w.size - 1 || tile < w.size || tile >= w.size * (w.size - 1); };
 /** Ground that nobody ever crosses. */
 export const closed = (w: World, tile: number): boolean => w.terrain[tile] === Terrain.Water || w.terrain[tile] === Terrain.Rock;
+const seas = new WeakMap<World, Uint8Array>();
+/** 1 for every tile that ships can sail on: water at least 2 tiles wide, as part of a sea and not of a lake. Rivers are narrower. Follows from the terrain, which never changes during a match. */
+export function seaOf(w: World): Uint8Array {
+  const known = seas.get(w); if (known) return known;
+  const N = w.size, sea = new Uint8Array(N * N), wet = (t: number): boolean => w.terrain[t] === Terrain.Water && !isEdge(w, t);
+  for (let t = 0; t < N * (N - 1); t++) if (wet(t) && wet(t + 1) && wet(t + N) && wet(t + N + 1)) sea[t] = sea[t + 1] = sea[t + N] = sea[t + N + 1] = 1;
+  const seen = new Uint8Array(N * N); for (let t = 0; t < N * N; t++) if (sea[t] && !seen[t]) { const all = [t]; seen[t] = 1; for (const q of all) for (const to of [q + 1, q - 1, q + N, q - N]) if (sea[to] && !seen[to]) { seen[to] = 1; all.push(to); } if (all.length < ABOARD.body) for (const q of all) sea[q] = 0; }
+  seas.set(w, sea); return sea;
+}
+export const isSea = (w: World, tile: number): boolean => seaOf(w)[tile] === 1;
+const open = new WeakMap<World, Uint8Array>();
+/** 1 for every tile of water with no land close by, where winter wears ships down. */
+export function offshore(w: World): Uint8Array {
+  const known = open.get(w); if (known) return known; const N = w.size, R = WINTER.coast, row = new Uint8Array(N * N), out = new Uint8Array(N * N);
+  // First along the rows, then along the columns: `gap` counts the tiles since the last land.
+  const sweep = (from: (t: number) => boolean, to: Uint8Array, step: number, line: number): void => { for (let a = 0; a < N; a++) { let gap = R; const seen = new Uint8Array(N); for (let i = 0; i < N; i++) { gap = from(a * line + i * step) ? 0 : gap + 1; if (gap <= R) seen[i] = 1; } gap = R; for (let i = N - 1; i >= 0; i--) { gap = from(a * line + i * step) ? 0 : gap + 1; if (gap <= R) seen[i] = 1; to[a * line + i * step] = seen[i]!; } } };
+  sweep(t => w.terrain[t] !== Terrain.Water, row, 1, N); sweep(t => row[t] === 1, out, N, 1); for (let t = 0; t < N * N; t++) out[t] = out[t] ? 0 : 1; open.set(w, out); return out;
+}
+/** Winter, which counts only for ships. */
+export const stormy = (w: World): boolean => w.europe !== null && winterAt(w.tick);
+export const afloat = (u: { type: UnitType }): boolean => UNITS[u.type].sea === true;
+/** Ships that fight. They are no soldiers: `bears` says no. */
+export const warship = (u: { type: UnitType }): boolean => UNITS[u.type].marines !== undefined;
 /** Pass `mover` to let that player's units through their own finished gates. */
 export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
   if (closed(w, tile) || (!w.battle && isEdge(w, tile))) return true;
@@ -19,7 +43,11 @@ export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
   const e = w.entities.get(id); return !(e?.kind === 'building' && e.type === 'gate' && e.owner === mover && e.complete);
 }
 export const blockedAt = (w: World, x: number, y: number, mover?: PlayerId): boolean => !inMap(w, x, y) || isBlocked(w, y * w.size + x, mover);
-export function pathGrid(w: World, mover?: PlayerId): PathGrid {
+/** Where someone cannot go: ships keep to the sea and everyone else to the land. */
+export const barred = (w: World, u: Unit, tile: number): boolean => (afloat(u) ? !isSea(w, tile) : isBlocked(w, tile, u.owner));
+export const barredAt = (w: World, u: Unit, x: number, y: number): boolean => !inMap(w, x, y) || barred(w, u, y * w.size + x);
+export function pathGrid(w: World, mover?: PlayerId, sea = false): PathGrid {
+  if (sea) { const s = seaOf(w); return { size: w.size, blocked: t => s[t] !== 1 }; }
   const grid: PathGrid = { size: w.size, blocked: t => isBlocked(w, t, mover) }, steps = [1000, ...w.players.map((_, p) => (w.paved[p] ? Math.floor(100000 / roadPercent(w, p)) : 1000))];
   const least = Math.min(...steps);
   return least < 1000 ? { ...grid, least, cost: t => steps[w.roads[t]!]! } : grid;
@@ -55,10 +83,10 @@ export function* foes(w: World, me: PlayerId): Generator<Unit> { for (const u of
 export function* foeBuildings(w: World, me: PlayerId): Generator<Building> { for (const b of buildings(w)) if (hostile(w, me, b.owner)) yield b; }
 /** What soldiers may attack without being told to. In the living Europe a people goes only for the buildings of its rival, and leaves the Forum of another people standing. Rome takes on whatever is there. */
 export const prey = (w: World, me: PlayerId, b: Building): boolean => !w.europe || me === 0 || (b.owner === w.europe.rivals[me] && (b.owner === 0 || b.type !== 'townCenter'));
-/** Everyone who fights. Villagers and carts do not. */
-export const bears = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'cart';
+/** Everyone who fights on land. Villagers, carts and ships do not. */
+export const bears = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'cart' && !afloat(u);
 /** Raiders of one people let the villagers of another work on. Rome neither gives nor gets that mercy. */
-export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && !bears(u);
+export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && !bears(u) && !warship(u);
 /** Guards of a computer side leave everyone alone who stays on their own land, unless they are struck themselves. Only raiders, who march, go there. */
 export const minding = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && w.players[me]!.ai !== null && nearestForum(w, tileOf(u.x), tileOf(u.y)) === u.owner;
 /** Whose Forum lies closest to a tile. Beaten sides do not count. */
@@ -80,7 +108,7 @@ export function abroad(w: World, me: PlayerId, share = 100): (x: number, y: numb
 export function defeat(w: World, p: PlayerId): void {
   if (w.winner !== null || w.players[p]!.out) return; w.players[p]!.out = true; w.events.push({ type: 'fallen', owner: p });
   // The soldiers of a beaten people go home. Their villagers stay for whoever takes the town.
-  if (w.europe && w.players[p]!.ai) for (const u of [...units(w, p)]) if (bears(u)) removeEntity(w, u);
+  if (w.europe && w.players[p]!.ai) for (const u of [...units(w, p)]) if (bears(u) || afloat(u)) removeEntity(w, u);
   const left = [...w.players.keys()].filter(i => !w.players[i]!.out); if (left.length === 1 && !w.europe) w.winner = left[0]!;
 }
 /** A finished road on this tile, or none. */
@@ -98,7 +126,7 @@ export function occupy(w: World, e: Building | ResourceNode, value: number): voi
   for (let j = 0; j < e.size; j++) for (let i = 0; i < e.size; i++) grid[(e.ty + j) * w.size + e.tx + i] = value;
 }
 export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y: number): Unit {
-  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, heading: owner === 0 ? 7 : 3, shield: false, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, hungry: false, carry: null };
+  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, heading: owner === 0 ? 7 : 3, shield: false, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, hungry: false, carry: null, ...(UNITS[type].marines && { marines: UNITS[type].marines }) };
   w.entities.set(u.id, u); w.actors.set(u.id, u); return u;
 }
 export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {
@@ -148,8 +176,8 @@ export const inCover = (w: World, u: Unit): boolean => UNITS[u.type].forest !== 
 export function population(w: World, p: PlayerId): { used: number; queued: number; cap: number } {
   let used = 0, queued = 0, cap = 0;
   for (const e of w.actors.values()) {
-    if (e.kind === 'unit' && e.owner === p) { if (e.type !== 'cart') used++; }
-    else if (e.kind === 'building' && e.owner === p) { queued += e.queue.filter(q => !isTech(q.type)).length; if (e.complete) cap += roomIn(w, e); }
+    if (e.kind === 'unit' && e.owner === p) { if (afloat(e)) used += e.aboard?.length ?? 0; else if (e.type !== 'cart') used++; }
+    else if (e.kind === 'building' && e.owner === p) { queued += e.queue.filter(q => !isTech(q.type) && !UNITS[q.type].sea).length; if (e.complete) cap += roomIn(w, e); }
   }
   return { used, queued, cap };
 }
@@ -157,9 +185,14 @@ export function population(w: World, p: PlayerId): { used: number; queued: numbe
 export function layRoad(w: World, b: Building): void { removeEntity(w, b); setRoad(w, b.ty * w.size + b.tx, b.owner); }
 /** Living Europe: a new Forum here would stand too close to another one, whoever owns that. */
 export const crowded = (w: World, tx: number, ty: number): boolean => { for (const b of w.sites.values()) if (b.type === 'townCenter' && (b.tx - tx) * (b.tx - tx) + (b.ty - ty) * (b.ty - ty) < FOUNDING.apart * FOUNDING.apart) return true; return false; };
+/** A harbor at (tx, ty) would touch the open sea with enough of its sides. */
+export function onShore(w: World, tx: number, ty: number): boolean {
+  const s = BUILDINGS.harbor.size; let n = 0; for (let i = 0; i < s; i++) for (const [x, y] of [[tx + i, ty - 1], [tx + i, ty + s], [tx - 1, ty + i], [tx + s, ty + i]] as const) if (inMap(w, x, y) && isSea(w, y * w.size + x)) n++;
+  return n >= ABOARD.shore;
+}
 /** Water, fords and banks stay clear so nobody can wall off a crossing. Roads may use fords and run under your own gates. */
 export function canPlace(w: World, type: BuildingType, tx: number, ty: number, p: PlayerId, margin = 0): boolean {
-  const s = BUILDINGS[type].size; if (type === 'townCenter' && w.europe && crowded(w, tx, ty)) return false;
+  const s = BUILDINGS[type].size; if (type === 'harbor' && (!w.europe || !onShore(w, tx, ty))) return false; if (type === 'townCenter' && w.europe && crowded(w, tx, ty)) return false;
   if (type === 'gate' && inMap(w, tx, ty)) { const on = w.entities.get(w.occupancy[ty * w.size + tx]!); if (on?.kind === 'building' && on.type === 'wall' && on.owner === p) return true; }
   if (type === 'road') {
     const t = ty * w.size + tx; if (tx < 1 || ty < 1 || tx >= w.size - 1 || ty >= w.size - 1) return false;

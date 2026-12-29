@@ -97,9 +97,17 @@ const bushSprite = (shape: number, stage: number, bare: boolean, snow: Snow): Sp
   const rnd = seeded(shape + 60), tones: Tones3 = bare ? ['#5f4c32', '#85703f', '#a99354'] : ['#2c5a33', '#437c3c', '#74a84f'], lobes = [[9, -8, 11], [-9, -8, 11.5], [0, -14, 11.5], [2, -4, 9]].map(([x, y, r]) => [x! + (rnd() - 0.5) * 5, y! + (rnd() - 0.5) * 3, r!] as const); p.dot(6, 1, 21, '#141c2a4a', 8); crown(p, rnd, lobes, tones, snow);
   for (let i = 0; i < [5, 10, 15, 20][stage]!; i++) { const [x, y, r] = lobes[i % 4]!, a = rnd() * 6.3, d = Math.sqrt(rnd()) * r * 0.85, u = x + Math.cos(a) * d, v = y + Math.sin(a) * d * 0.8; p.dot(u + 0.4, v + 0.6, 2.7, '#7d1634'); p.dot(u, v, 2.3, '#dc3558'); p.dot(u - 0.8, v - 0.8, 0.8, '#ffd0da'); }
 });
+/** Ripe grain, cut down row by row. In winter only stubble shows. */
+const grainSprite = (shape: number, stage: number, bare: boolean, snow: Snow): Sprite => sprite(`grain${shape}/${stage}/${bare}/${snow}`, 84, 64, 42, 44, p => {
+  const rnd = seeded(shape + 90), rows = 9, left = [0.25, 0.5, 0.78, 1][stage]!; p.poly([[-31, 0], [0, -16], [31, 0], [0, 16]], bare ? '#8a744c' : '#a08448'); if (snow) p.poly([[-31, 0], [0, -16], [31, 0], [0, 16]], snow > 1 ? '#ffffffb0' : '#ffffff58');
+  for (let r = 0; r < rows; r++) { const v = r / (rows - 1); for (let i = 0; i < 13; i++) {
+    const u = (i + 0.5 + (rnd() - 0.5) * 0.5) / 13, x = (u - v) * 28 + (rnd() - 0.5) * 2, y = (u + v - 1) * 14, cut = bare || (r * 13 + i) / (rows * 13) > left, h = cut ? 3 : 12 + rnd() * 4, lean = (rnd() - 0.35) * 4;
+    p.line([[x, y], [x + lean, y - h]], cut ? '#b39a5e' : i % 3 ? '#c99b35' : '#a67c26', cut ? 1.4 : 1.7); if (!cut) { p.line([[x + lean, y - h], [x + lean * 1.5, y - h - 5]], i % 4 ? '#f0cf62' : '#e0b445', 2.8); p.dot(x + lean * 1.5, y - h - 5.4, 0.9, '#fff0ae'); }
+  } }
+});
 /** Trees come from `treeSprite`, because they need to know the place and the season. Here one stands for all, as on a button. `left` is the part that is still there. */
 export function nodeSprite(type: NodeType, shape = 0, left = 1, snow: Snow = 0, bare = false): Sprite {
-  const stage = left > 0.75 ? 3 : left > 0.45 ? 2 : left > 0.18 ? 1 : 0; return type === 'tree' ? treeSprite('oak', shape % SHAPES, 1, snow) : type === 'berries' ? bushSprite(shape % 3, stage, bare, snow) : mineSprite(type === 'goldVein', shape % 4, stage, snow);
+  const stage = left > 0.75 ? 3 : left > 0.45 ? 2 : left > 0.18 ? 1 : 0; return type === 'tree' ? treeSprite('oak', shape % SHAPES, 1, snow) : type === 'berries' ? bushSprite(shape % 3, stage, bare, snow) : type === 'grain' ? grainSprite(shape % 3, stage, bare, snow) : mineSprite(type === 'goldVein', shape % 4, stage, snow);
 }
 
 /** Trodden earth around a building of `size` tiles, wider in front of it, where people come and go. */

@@ -2,8 +2,8 @@ import type { Loop } from '../client/loop';
 import { BUILDINGS, FOUNDING } from '../sim/data';
 import { wayOf } from '../sim/routes';
 import { placeName } from '../sim/towns';
-import { ONE, Terrain, type Building, type PlayerId, type Unit } from '../sim/types';
-import { bears, buildings, getBuilding, tileOf, units } from '../sim/world';
+import { ONE, Terrain, type Building, type PlayerId, type Unit, type World } from '../sim/types';
+import { afloat, bears, buildings, getBuilding, tileOf, units, warship } from '../sim/world';
 import { Camera, HX, HY, iso, type Pt } from './camera';
 import type { Minimap } from './minimap';
 import { Pen, type Ctx } from './pen';
@@ -19,8 +19,14 @@ export interface Marks {
   /** The way people would take, and whether there is danger. */ way: readonly number[] | null; danger: boolean;
   /** Settling: the upper corner of the Forum under the pointer, and whether it may stand there. */ site: { x: number; y: number; ok: boolean } | null; settling: boolean;
 }
-/** Soldiers of one side who stand close together on the screen, or carts. */
-export interface Band { owner: PlayerId; units: Unit[]; x: number; y: number; carts: boolean; to: number | null }
+/** Soldiers of one side who stand close together on the screen, or carts, or ships. `to` is the tile they are bound for, as far as the viewer may know. */
+export interface Band { owner: PlayerId; units: Unit[]; x: number; y: number; carts: boolean; ships: boolean; to: number | null }
+/** Where a ship of one's own is going, or where someone who crosses waits for one. For drawing the way there. */
+const heading = (w: World, u: Unit): number | null => { const o = u.order; return !o ? null : o.kind === 'cross' ? o.land : !afloat(u) ? null : o.kind === 'land' ? o.at : o.kind === 'ferry' ? o.sea : o.kind === 'freight' ? (o.at < 0 ? null : o.at) : o.kind === 'move' || o.kind === 'fetch' ? o.y * w.size + o.x : o.kind === 'patrol' ? (o.back ? o.ay * w.size + o.ax : o.y * w.size + o.x) : null; };
+/** What to call such a group. */
+export function bandName(b: Band): string {
+  const n = b.units.length, some = (k: number, what: string): string => `${k} ${what}${k > 1 ? 's' : ''}`, on = b.units.reduce((k, u) => k + (u.aboard?.length ?? 0), 0); const war = b.units.filter(warship).length; return b.ships ? `${war ? `${some(war, 'warship')}${n > war ? ` and ${some(n - war, 'transport')}` : ''}` : some(n, 'ship')}${on ? ` with ${on} people` : ''}` : some(n, b.carts ? 'cart' : 'soldier');
+}
 /** Screen pixels between two mountains, and within which soldiers count as one band. */
 const PEAKS = 17, NEAR = 30;
 /** The land is painted this much larger than the window, so that dragging it does not mean painting it anew each time. */
@@ -72,8 +78,8 @@ export class EmpireMap {
   muster(m: Marks): void {
     const w = this.loop.sim.world, r = NEAR / this.cam.zoom; this.bands = [];
     for (const u of units(w)) {
-      const cart = u.type === 'cart'; if ((!cart && (!bears(u) || m.guards.has(u.id))) || !this.view.visible(u)) continue; const [x, y] = iso(u.x / ONE, u.y / ONE), to = u.owner !== m.me || !u.order ? null : u.order.kind === 'haul' ? u.order.to : u.order.kind === 'move' ? u.order.to ?? null : null;
-      const b = this.bands.find(b => b.owner === u.owner && b.carts === cart && b.to === to && Math.abs(b.x - x) < r && Math.abs(b.y - y) < r); if (b) b.units.push(u); else this.bands.push({ owner: u.owner, units: [u], x, y, carts: cart, to });
+      const cart = u.type === 'cart', ship = afloat(u); if ((!cart && !ship && (!bears(u) || m.guards.has(u.id))) || !this.view.visible(u)) continue; const [x, y] = iso(u.x / ONE, u.y / ONE), town = u.owner !== m.me || !u.order ? null : u.order.kind === 'haul' ? u.order.to : u.order.kind === 'move' && !ship ? u.order.to ?? null : null, goal = town === null ? null : getBuilding(w, town), to = goal ? (goal.ty + 2) * w.size + goal.tx + 2 : u.owner === m.me ? heading(w, u) : null;
+      const b = this.bands.find(b => b.owner === u.owner && b.carts === cart && b.ships === ship && b.to === to && Math.abs(b.x - x) < r && Math.abs(b.y - y) < r); if (b) b.units.push(u); else this.bands.push({ owner: u.owner, units: [u], x, y, carts: cart, ships: ship, to });
     }
     for (const b of this.bands) { let x = 0, y = 0; for (const u of b.units) { const q = iso(u.x / ONE, u.y / ONE); x += q[0]; y += q[1]; } b.x = x / b.units.length; b.y = y / b.units.length; }
   }
@@ -98,7 +104,7 @@ export class EmpireMap {
     if (far || (f.zoom !== cam.zoom && now - this.lately > 120)) { this.paint(); this.lately = now; }
     const o = this.from!, k = cam.zoom / o.zoom, W = this.canvas.width, H = this.canvas.height; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#161b2d'; g.fillRect(0, 0, W, H); g.drawImage(this.land, W / 2 + (o.x - cam.x) * cam.zoom * dpr - (this.land.width * k) / 2, H / 2 + (o.y - cam.y) * cam.zoom * dpr - (this.land.height * k) / 2, this.land.width * k, this.land.height * k); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (m.settling) for (const b of this.towns()) this.ring(b.tx + 2, b.ty + 2, FOUNDING.apart, '#ff9d8a90', 1.5, '#ff514826');
-    for (const b of this.bands) if (b.to !== null) { const t = getBuilding(w, b.to), u = b.units[0]!, way = t && wayOf(w, tileOf(u.y) * N + tileOf(u.x), (t.ty + 2) * N + t.tx + 2); if (way) this.dashes(way, b.carts ? '#ffd98a' : '#ffffff', 1.6, now); }
+    for (const b of this.bands) if (b.to !== null) { const u = b.units[0]!, way = wayOf(w, tileOf(u.y) * N + tileOf(u.x), b.to, b.ships); if (way) this.dashes(way, b.carts ? '#ffd98a' : b.ships ? '#bfe3ff' : '#ffffff', 1.6, now); }
     if (m.way) this.dashes(m.way, m.danger ? '#ff7a5c' : '#9be07a', 3.4, now);
     for (const b of this.bands) this.band(b, m);
     // Names keep out of each other's way. Your own towns choose first.
@@ -118,10 +124,14 @@ export class EmpireMap {
     const free = ([l, t]: Pt): boolean => l > 2 && t > 2 && l + wide < this.cam.width - 2 && t + high < this.cam.height - 2 && boxes.every(o => l + wide <= o[0] || o[0] + o[2] <= l || t + high <= o[1] || o[1] + o[3] <= t), places: Pt[] = [[x - wide / 2, y + 7], [x + 18, y - 26], [x - wide - 14, y - 26], [x - wide / 2, y - 30 - high], [x + 14, y + 4], [x - wide - 10, y + 4]], place = places.find(free) ?? (m.at === b.id || (own && m.alarm.has(b.id)) ? places[0]! : null); if (!place) return;
     const [l, t] = place; boxes.push([l, t, wide, high]); g.fillStyle = own ? '#161b2de0' : '#161b2db0'; g.beginPath(); g.roundRect(l, t, wide, high, 4); g.fill(); g.fillStyle = own ? '#ffffff' : '#d5dcee'; g.font = `700 ${own ? 15 : 13}px Barlow, sans-serif`; g.fillText(text, l + 6, t + 15); if (note) { g.fillStyle = m.alarm.has(b.id) ? '#ff9d8a' : '#b9c3de'; g.font = '500 13px Barlow, sans-serif'; g.fillText(note, l + 6, t + 30); }
   }
-  /** Soldiers as a shield with their number, carts as a wheel. */
+  /** Soldiers as a shield with their number, carts as a wheel, ships as a sail with the number of people on board. */
   private band(b: Band, m: Marks): void {
     const { g, pen: p } = this, [x, y] = this.at([b.x, b.y]), t = TEAMS[b.owner]!, n = b.units.length;
     if (b.carts) { p.dot(x, y, 6.5, '#161b2d'); p.dot(x, y, 5, b.owner === m.me ? '#d9a05b' : t.base); p.line([[x - 4, y], [x + 4, y]], '#4d3b30', 1.4); p.line([[x, y - 4], [x, y + 4]], '#4d3b30', 1.4); return; }
+    if (b.ships) {
+      const on = b.units.some(u => m.selection.has(u.id)), crew = b.units.reduce((k, u) => k + (u.aboard?.length ?? 0), 0), rim = on ? '#ffffff' : '#161b2d'; g.lineWidth = on ? 3 : 1.8; p.poly([[x - 8, y - 15], [x + 9, y - 13], [x + 7, y + 1], [x - 7, y + 1]], t.base, rim); p.line([[x, y - 17], [x, y + 4]], '#3b2a20', 1.6);
+      p.poly([[x - 14, y + 2], [x + 14, y + 2], [x + 9, y + 9], [x - 9, y + 9]], '#8a5a34', rim); const label = [n > 1 ? `${n}×` : '', crew ? String(crew) : ''].filter(Boolean).join(' '); if (label) { g.font = '700 12px Barlow, sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#161b2d'; g.lineWidth = 3; g.strokeText(label, x, y - 2); g.fillStyle = '#ffffff'; g.fillText(label, x, y - 2); } return;
+    }
     const r = Math.min(17, 10 + Math.sqrt(n) * 0.6), on = b.units.some(u => m.selection.has(u.id)); g.lineWidth = on ? 3 : 1.8; p.poly([[x - r, y - r], [x + r, y - r], [x + r, y + r * 0.35], [x, y + r * 1.25], [x - r, y + r * 0.35]], t.base, on ? '#ffffff' : '#161b2d');
     g.font = `700 ${n > 99 ? 12 : 13.5}px Barlow, sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#161b2d'; g.lineWidth = 3; g.strokeText(String(n), x, y + 3); g.fillStyle = '#ffffff'; g.fillText(String(n), x, y + 3);
   }

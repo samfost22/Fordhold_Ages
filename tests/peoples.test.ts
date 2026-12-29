@@ -18,11 +18,11 @@ const forum = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b =
 const side = (id: string): PlayerId => PEOPLES.findIndex(p => p.id === id) + 1;
 const far = (a: Building, b: Building): number => (a.tx - b.tx) ** 2 + (a.ty - b.ty) ** 2;
 const put = (w: World, t: UnitType, p: PlayerId, tx: number, ty: number): Unit => addUnit(w, t, p, tx * ONE + 512, ty * ONE + 512);
-const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle && t !== 'cart');
+const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle && t !== 'cart' && !UNITS[t].sea);
 
 describe('the peoples of Europe', { timeout: 60000 }, () => {
   it('train the soldiers of their own people and nobody else\'s', () => {
-    const w = europe(1).world, own: Partial<Record<SideId, UnitType[]>> = { gallic: ['gaul', 'chariot'], greek: ['pikeman', 'archer'], macedonian: ['pikeman', 'archer', 'elephant'], iberian: ['spaniard'] };
+    const w = europe(1).world, own: Partial<Record<SideId, UnitType[]>> = { rome: ['veles'], gallic: ['gaul', 'chariot'], greek: ['pikeman', 'archer'], macedonian: ['pikeman', 'archer', 'elephant'], iberian: ['spaniard'] };
     for (const [p, { side: s }] of w.players.entries()) expect(FIGHTERS.filter(t => knows(w, p, t)).sort(), sideName(w, p)).toEqual([...(own[s] ?? [])].sort());
     for (const p of w.players) p.level = 1; expect(canTrain(w, side('macedonians'), 'elephant')).toBe(false); w.players[side('macedonians')]!.level = 3; expect(canTrain(w, side('macedonians'), 'elephant')).toBe(true);
     const f = field().world; f.players[1]!.side = 'italic'; expect(FIGHTERS.some(t => knows(f, 0, t) || knows(f, 1, t))).toBe(false);

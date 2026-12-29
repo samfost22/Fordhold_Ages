@@ -58,7 +58,7 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - `render/empireMap.ts` draws all of Europe, `client/empire.ts` is the view around it, `client/movePanel.ts` the panel for people and goods. What they tell a person (needs, rates, safety of a way) is worked out in `client/realm.ts`, without page code. It may tell only what that person can see: pass `sees`.
 - Numbers in these panels change in place (`put` in `client/dom.ts`), so that a click never lands on a button that was just replaced. Orders that wait in `loop.queue` while the game is paused count as given.
 - `flow` events say what is gathered and eaten in each town. The rates come from them. They never reach the sim.
-- Names of towns are an index into `PLACES`, which `scripts/europe.py` writes.
+- Names of towns are an index into `PLACES`, or from `OVERSEAS_FROM` on into `OVERSEAS`, which `scripts/europe.py` writes. Saves hold these numbers: names may only be added at the end of `OVERSEAS`.
 - `sim/rivals.ts` chooses whom each people goes for: the nearest, at most `PEOPLE.foes` at one side. Ask `prey` (which buildings), `spares` (villagers) and `minding` (guards) in `world.ts` before anyone strikes unasked. Peoples never raze each other's Forum, and a raid between them ends (`ai.recall`). Rome gets no such mercy.
 - Computer sides build, gather and answer alarms on their own land only (`abroad`). Without it neighbors fight from the first minute and Rome loses its villagers.
 - `sim/warbands.ts` leads the Gauls from beyond the Alps, side `World.europe.warband.side`. They have no Forum, no `vis` and never fall. They are the only soldiers nobody pays for, so their number must follow the wealth of Rome (`bandSize`), and `gathering` must warn ahead.
@@ -69,8 +69,26 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - Seasons and weather are looks, for every match but the famous battles: see below.
 - Drawing looks only at tiles in view (`tilesIn`), and the ground is painted in pieces (`render/terrain.ts`). Never loop over all tiles or trees for a picture.
 
+## Ships
+- Only the living Europe has a sea. `seaOf` in `world.ts` is the one body of water at least 2 tiles wide that joins the coasts, never a river or lake. A ship is a unit with `UnitDef.sea`: ask `afloat`. Ask `barred` or `barredAt` whether a tile is shut for someone, never `isBlocked` alone, which knows only land.
+- Every way has a `sea` flag (`route`, `footway`, `wayOf`, `ashore`, `around`). Land and sea keep separate charts. `beach` finds where a ship and people meet.
+- People on board live in `Unit.aboard` and nowhere else, so nothing that walks over `units` sees them. Whoever counts or feeds people has to look there (`population`, `feedCrew`, `stranded`, `hashWorld`, `sim/snapshot.ts`). They come ashore under a **new id**, because entities stay in id order. The `landed` event carries the old one as `was`, so that saved groups can follow.
+- Goods go on board and ashore only at a harbor (`dockOf`), people on any flat beach. A sunk ship takes everything with it and says so (`sunk`).
+- On land one can only strike a ship in range, and the other way round. Nobody runs after a ship.
+- **Crossing by itself** (`sim/systems/crossings.ts`): every order to people goes through `cross` when `overseas` says that the sea lies between. They get the order `cross`, which carries in `then` what they do on the other side. Once a second `conduct` sends free Transports to those who wait (`ferry`), then to goods at a quay (`freight`). There is no list of crossings anywhere, only orders. Only for sides that a person leads.
+- **Nobody and nothing may wait for good**: they wait as long as any ship is at work, then `CROSSING.patience`. Whatever new case comes up, give it an end and a message, and a test in `tests/crossings.test.ts` or `tests/cargo.test.ts`.
+- People who cross set off over 5 ticks (`later`), because 1,000 searches for a way in one tick make the game stutter.
+- Ships of one group lie side by side (`alongShore`). When all of them met at one tile, 2,000 people crowded there and a tick took three times as long.
+- Goods for another land leave the store at once and lie in `Town.quay` until a ship takes them. `census` counts them as on their way, `clearQuay` gives them back when a town falls. Whatever takes in goods needs a Forum on the same land (`outpost`), or goods would jump over the sea.
+- `voyage` is the exact way over the sea, kept for one tick (`forgetVoyages`). `overWater` and `reach` are rough and cheap, for comparing many.
+- **Warships** (`warship`, `UnitDef.marines`) are led by `sim/systems/seafight.ts`: ram, board, watch, patrol, escort. They are `afloat` but no `bears`, so armies, `census` and standing orders do not count them. `capture` is the only place where a ship changes sides: people on board, goods and orders must follow.
+- A warship on watch stays within `SEAFIGHT.guard` of its post, and twice that while an enemy is `close`. When it broke off in the middle of a fight, it was struck from behind and the side that stood further west won 6 of 10 duels.
+- After any change to `SEAFIGHT` or a warship, play a few hundred duels with swapped sides, different ids and different places in the rhythm of `think`. The same ships must win half of them, and ramming and boarding must stay about equal, apart from the boarding bridge. A Quinquereme should be worth its price in Triremes in fights of 3 against 6.
+- **Winter counts at sea and nowhere else.** `sim/calendar.ts` is the clock of the year, for the sim and `render/season.ts`. In the sim only ships ask for it, through `stormy`. `wear` never takes the last `WINTER.least` percent.
+- Harbors and ships must never get into a scenario or the campaign (`TOWNSPEOPLE`, `placeable`, `knows`).
+
 ## Seasons and nature
-- `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask. A rule that depends on winter would need its own state in the sim, and the user's word first.
+- `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask it. The length of the year comes from `sim/calendar.ts`. Winter as a rule exists only at sea, see above. Any other needs the user's word first.
 - `client.look` (`all`, `calm`, `summer`) is what a person chose. Battles and the builder always show `SUMMER`.
 - The year moves in `STEPS`. `Ground.turn` starts a step, paints the new pieces one at a time and shows them all at once, so that no edges appear.
 - `render/nature.ts` paints trees, mines, stumps, logs and trodden earth. Each picture is made once for each kind, shape and stage. Keep stages few: a stage more for snow or leaves multiplies all trees. Which tree stands where follows from climate and tile (`treeAt`).
@@ -78,7 +96,8 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - Look at pictures of all four seasons, north and south, after any change here.
 
 ## Eras and saves
-- `ERAS` names seven eras, `LAST_ERA` marks the last one with units, art and balance. `UnitDef.level` says when a unit appears, `World.maxEra` caps the climb.
+- `ERAS` names seven eras. `LAST_ERA` is the last one in towns, scenarios and the campaign, `EUROPE_ERA` the last one in the living Europe. Raising `LAST_ERA` changes every campaign match, so it needs balancing of its own.
+- `TechDef.side` marks research that only one side can do. Older worlds get a new era in `readSnapshot`. `UnitDef.level` says when a unit appears, `World.maxEra` caps the climb.
 - Research that was carried over waits in `Player.known` until the town reaches its era. `Player.lessons` lists the research that provinces taught.
 - `sim/snapshot.ts` saves a match between ticks. New World fields that are typed arrays or Maps need handling there. Raise its version when old matches can no longer continue.
 - History: nothing appears before Rome had it. Every new item gets a source and a date in `docs/history.md`, or an honest note that it is an assumption.

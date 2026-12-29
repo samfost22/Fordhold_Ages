@@ -55,7 +55,7 @@ function hut(p: Pen, t: Team, x: number, y: number, r: number, h: number, roof: 
 }
 const fire = (p: Pen, x: number, y: number): void => { const [a, b] = iso(x, y); for (let i = 0; i < 7; i++) p.dot(a + Math.cos(i * 0.9) * 11, b + Math.sin(i * 0.9) * 6, 3.6, i % 2 ? '#a7a5a0' : '#85837f', 2.8); p.poly([[a - 6, b + 2], [a - 2, b - 16], [a + 2, b - 8], [a + 4, b - 13], [a + 7, b + 2]], '#ff8a3d'); p.poly([[a - 3, b + 2], [a, b - 8], [a + 3, b + 2]], '#ffe08a'); };
 const sack = (p: Pen, x: number, y: number): void => { const [a, b] = iso(x, y); p.dot(a, b - 5, 6, '#d9c08c', 7); p.dot(a - 2, b - 7, 3, '#efdcb0', 4); p.line([[a - 3, b - 12], [a + 3, b - 12]], '#8a6a3d', 2); };
-/** Everything here is painted for the three playable eras: 0 Village, 1 Kingdom, 2 Early Republic. */
+/** Everything here is painted for the playable eras: 0 Village, 1 Kingdom, 2 Early Republic, 3 Punic Wars, which adds a little to the look before it. */
 const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
   townCenter(p, t, e) {
     if (e === 0) {
@@ -69,8 +69,10 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     p.line([iso(0.6, 3.3, z), iso(2.7, 3.3, z)], t.base, 6); p.gable(0.52, 0.3, 2.26, 3.05, z + 1, e > 1 ? 34 : 28, t.roof, e > 1 ? t.wall[0] : WATTLE[0], 'y');
     const [a, b] = iso(1.65, 3.35, z + 12); p.dot(a, b, e > 1 ? 7 : 5, t.base); p.dot(a, b, e > 1 ? 3 : 2, t.light); if (e > 1) for (const [x, k] of [[0.52, 2], [1.65, 36], [2.78, 2]] as const) { const [c, d] = iso(x, 3.35, z + k); p.poly([[c - 4, d], [c, d - 9], [c + 4, d]], '#f0c14b'); }
     const r = e > 1 ? 24 : 18; p.box(2.95, 0.4, 0.8, 1.9, base, r, W); for (let i = 0; i < 3; i++) doorR(p, 3.75, 0.55 + i * 0.6, base, 0.36, r - 6); p.gable(2.84, 0.28, 1.04, 2.14, base + r, 14, t.roof, W[0], 'y');
-    if (e > 1) { for (let k = 0; k < 3; k++) p.box(1.05 - k * 0.02, 3.86 + k * 0.08, 1.2, 0.1, 0, 11 - k * 4, TUFA); p.box(3.05, 2.95, 0.42, 0.42, base, 9, LIMESTONE); p.post(3.26, 3.16, base + 9, 26, '#f4efe0', '#a8a498', 6); const [c, d] = iso(3.26, 3.16, base + 35); p.dot(c, d - 9, 3.4, '#c08a3e'); p.line([[c, d - 7], [c, d]], '#c08a3e', 5); p.line([[c, d - 5], [c + 7, d - 11]], '#c08a3e', 2.4); }
+    // From the Punic Wars on the column carries the rams of captured ships, as that of Duilius did.
+    if (e > 1) { for (let k = 0; k < 3; k++) p.box(1.05 - k * 0.02, 3.86 + k * 0.08, 1.2, 0.1, 0, 11 - k * 4, TUFA); p.box(3.05, 2.95, 0.42, 0.42, base, 9, LIMESTONE); p.post(3.26, 3.16, base + 9, e > 2 ? 34 : 26, '#f4efe0', '#a8a498', 6); const [c, d] = iso(3.26, 3.16, base + (e > 2 ? 43 : 35)); if (e > 2 && t.square) for (const k of [8, 17, 26]) for (const m of [-1, 1]) p.poly([[c + m * 3, d + k - 2], [c + m * 12, d + k - 5], [c + m * 3, d + k + 4]], '#b07a35', '#6b4517'); p.dot(c, d - 9, 3.4, '#c08a3e'); p.line([[c, d - 7], [c, d]], '#c08a3e', 5); p.line([[c, d - 5], [c + 7, d - 11]], '#c08a3e', 2.4); }
     else fire(p, 3.3, 3.2);
+    if (e > 2) { for (let i = 0; i < 3; i++) { const [c, d] = iso(3.86, 0.5 + i * 0.6, base + r - 3); p.poly([[c - 12, d + 2], [c + 12, d - 8], [c + 15, d + 1], [c - 6, d + 11]], i % 2 ? t.light : t.base, t.dark); } p.line([iso(0.7, 2.55, base + h * 0.62), iso(2.6, 2.55, base + h * 0.62)], t.base, 3); } // Shops with awnings along the side.
     flag(p, t, 0.35, 3.65, base, 66 + e * 8); flag(p, t, 3.7, 2.65, base, 58 + e * 8);
   },
   house(p, t, e) {
@@ -78,6 +80,7 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     if (e === 1) { p.box(0.2, 0.2, 1.6, 1.6, 0, 5, TUFA); p.box(0.32, 0.32, 1.36, 1.36, 5, 22, WATTLE); frame(p, 0.32, 0.32, 1.36, 1.36, 5, 22); doorL(p, 0.75, 1.68, 5, 0.4, 17); p.gable(0.16, 0.16, 1.68, 1.68, 26, 22, t.roof, WATTLE[0], 'x'); p.line([iso(0.6, 1.72, 24), iso(1.3, 1.72, 24)], t.base, 5); return; }
     p.box(0.12, 0.12, 1.76, 1.76, 0, 30, t.wall); band(p, 0.12, 0.12, 1.76, 1.76, 0, 10, t); doorL(p, 0.8, 1.88, 0, 0.42, 21); doorR(p, 1.88, 0.35, 15, 0.22, 8); doorR(p, 1.88, 1.2, 15, 0.22, 8);
     p.hip(0.02, 0.02, 1.96, 1.96, 29, 20, t.roof); p.poly([iso(0.78, 0.85, 45), iso(1.22, 0.85, 45), iso(1.22, 1.15, 45), iso(0.78, 1.15, 45)], '#4a3125', t.roof[2]);
+    if (e > 2) { p.box(0.14, 0.14, 0.86, 0.8, 30, 24, t.wall); doorL(p, 0.28, 0.94, 40, 0.16, 8); doorL(p, 0.62, 0.94, 40, 0.16, 8); doorR(p, 1, 0.4, 40, 0.2, 8); p.hip(0.04, 0.04, 1.06, 1, 53, 14, t.roof); doorL(p, 0.24, 1.88, 0, 0.36, 18); doorL(p, 1.38, 1.88, 0, 0.36, 18); for (const x of [0.2, 1.34]) p.poly([iso(x, 1.88, 22), iso(x + 0.44, 1.88, 22), iso(x + 0.44, 2.06, 16), iso(x, 2.06, 16)], t.base, t.dark); } // An upper floor, and two shops toward the street.
   },
   wall(p, _t, e) {
     if (e) { p.box(0, 0, 1, 1, 0, 28, TUFA); courses(p, 0, 0, 1, 1, 0, 28, 7); p.box(-0.04, -0.04, 1.08, 1.08, 28, 4, TUFA); return; }
@@ -93,7 +96,7 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
   tower(p, t, e) {
     const h = 58 + e * 6; if (e < 2) for (const [x, y] of [[0.45, 0.45], [1.55, 0.45], [0.45, 1.55], [1.55, 1.55]] as const) p.post(x, y, 0, h, '#b98d60', '#6d4f36', 6);
     if (e < 2) { for (const k of [0.1, 0.5]) { p.line([iso(0.45, 1.55, h * k), iso(1.55, 1.55, h * (k + 0.4))], '#7a583b', 3); p.line([iso(1.55, 1.55, h * k), iso(1.55, 0.45, h * (k + 0.4))], '#5e432e', 3); } p.box(0.3, 0.3, 1.4, 1.4, h, 14, TIMBER); }
-    else { p.box(0.25, 0.25, 1.5, 1.5, 0, 12, TUFA); p.box(0.38, 0.38, 1.24, 1.24, 12, h - 12, TUFA); courses(p, 0.38, 0.38, 1.24, 1.24, 12, h - 12); doorL(p, 0.82, 1.62, 12, 0.34, 18); doorL(p, 0.9, 1.62, 44, 0.16, 11); doorR(p, 1.62, 0.9, 40, 0.16, 11); p.box(0.28, 0.28, 1.44, 1.44, h, 14, TIMBER); }
+    else { p.box(0.25, 0.25, 1.5, 1.5, 0, 12, TUFA); p.box(0.38, 0.38, 1.24, 1.24, 12, h - 12, TUFA); courses(p, 0.38, 0.38, 1.24, 1.24, 12, h - 12); doorL(p, 0.82, 1.62, 12, 0.34, 18); doorL(p, 0.9, 1.62, 44, 0.16, 11); doorR(p, 1.62, 0.9, 40, 0.16, 11); p.box(0.28, 0.28, 1.44, 1.44, h, 14, e > 2 ? TUFA : TIMBER); if (e > 2) courses(p, 0.28, 0.28, 1.44, 1.44, h, 14, 7); }
     for (const [x, y] of [[0.36, 1.64], [1.64, 1.64], [1.64, 0.36]] as const) p.post(x, y, h + 14, 13, '#b98d60', '#6d4f36', 4); band(p, 0.28, 0.28, 1.44, 1.44, h + 3, 7, t);
     p.hip(0.14, 0.14, 1.72, 1.72, h + 26, 20, e ? t.roof : THATCH); flag(p, t, 1, 1, h + 38, 28);
   },
@@ -101,7 +104,7 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     for (const [x, y] of [[0.4, 0.4], [1.6, 0.4], [0.4, 1.6], [1, 1.6], [1.6, 1.6], [1.6, 1]] as const) p.box(x - 0.13, y - 0.13, 0.26, 0.26, 0, 11, e ? TUFA : TIMBER);
     const W = e > 1 ? t.wall : e ? WATTLE : TIMBER, h = 24 + e * 5; p.box(0.22, 0.22, 1.56, 1.56, 11, 4, TIMBER); p.box(0.3, 0.3, 1.4, 1.4, 15, h, W); if (e === 1) frame(p, 0.3, 0.3, 1.4, 1.4, 15, h);
     if (e > 1) { band(p, 0.3, 0.3, 1.4, 1.4, 15, 7, t); for (const q of [0.5, 0.95, 1.4]) { doorL(p, q, 1.7, 27, 0.1, 12); doorR(p, 1.7, q - 0.1, 27, 0.1, 12); } } else p.line([iso(0.3, 1.7, 15 + h - 4), iso(1.7, 1.7, 15 + h - 4), iso(1.7, 0.3, 15 + h - 4)], t.base, 4.5);
-    p.gable(0.12, 0.12, 1.76, 1.76, 15 + h, 22, e ? t.roof : THATCH, W[1], 'x'); const [a, b] = iso(1.05, 1.86); p.line([[a - 6, b - 1], [a + 3, b - 16]], '#7a583b', 2.5); p.line([[a, b + 2], [a + 9, b - 13]], '#7a583b', 2.5); sack(p, 0.3, 1.95); sack(p, 0.55, 2); 
+    p.gable(0.12, 0.12, 1.76, 1.76, 15 + h, 22, e ? t.roof : THATCH, W[1], 'x'); const [a, b] = iso(1.05, 1.86); p.line([[a - 6, b - 1], [a + 3, b - 16]], '#7a583b', 2.5); p.line([[a, b + 2], [a + 9, b - 13]], '#7a583b', 2.5); sack(p, 0.3, 1.95); sack(p, 0.55, 2); if (e > 2) for (const y of [0.45, 0.85, 1.25]) { const [c, d] = iso(1.98, y); p.poly([[c - 5, d], [c - 8, d - 9], [c - 4, d - 15], [c + 4, d - 15], [c + 8, d - 9], [c + 5, d]], '#b8603a', '#7a3a20'); p.dot(c, d - 15, 4, '#7a3a20', 1.8); } // Big jars for grain and oil.
   },
   lumberCamp(p, t, e) {
     p.tile(0.05, 0.05, 1.9, 1.9, '#a98d5f'); if (e > 1) { p.box(0.2, 0.22, 1.45, 0.25, 0, 27, TUFA); courses(p, 0.2, 0.22, 1.45, 0.25, 0, 27); }
@@ -128,7 +131,7 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     for (const [x, y] of [[0.1, 2.9], [2.9, 2.9], [2.9, 0.1]] as const) { const [a, b] = iso(x, y); p.line([[a, b], [a, b - 13]], e > 1 ? '#c2ad86' : '#6d4f36', e > 1 ? 4 : 3); p.dot(a, b - 14, 2.6, t.base); }
   },
   barracks(p, t, e) {
-    p.tile(0.05, 0.05, 2.9, 2.9, '#b79a6a'); const tent = (x: number, y: number): void => { p.gable(x, y, 0.8, 0.9, 0, 26, ['#efe3c8', '#b7a582', '#fff6df'], '#d8c7a2', 'y'); doorL(p, x + 0.32, y + 0.9, 0, 0.16, 14); };
+    p.tile(0.05, 0.05, 2.9, 2.9, e > 2 ? '#c8b792' : '#b79a6a'); const tent = (x: number, y: number): void => { p.gable(x, y, 0.8, 0.9, 0, 26, ['#efe3c8', '#b7a582', '#fff6df'], '#d8c7a2', 'y'); doorL(p, x + 0.32, y + 0.9, 0, 0.16, 14); };
     const shield = (x: number, y: number, z: number): void => { const [a, b] = iso(x, y, z); if (t.square) { p.dot(a, b, 4, t.dark, 7.5); p.dot(a, b, 3, t.base, 6); p.line([[a, b - 5], [a, b + 5]], t.light, 1.6); } else { p.dot(a, b, 6, t.dark); p.dot(a, b, 4.6, t.base); p.dot(a, b, 1.8, t.light); } };
     if (e === 0) { for (let i = 0; i < 9; i++) { stake(p, 0.1 + i * 0.33, 0.1); stake(p, 0.1, 0.1 + i * 0.33); } tent(0.4, 0.45); tent(1.4, 0.45); }
     else {
@@ -137,7 +140,20 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
       if (e > 1) { p.box(0.15, 1.2, 0.75, 1.5, 0, 24, t.wall); band(p, 0.15, 1.2, 0.75, 1.5, 0, 8, t); doorR(p, 0.9, 1.6, 0, 0.3, 17); p.gable(0.05, 1.12, 0.95, 1.7, 24, 14, t.roof, t.wall[0], 'y'); }
     }
     for (let i = e > 1 ? 1 : 0; i < 3; i++) { const [a, b] = iso(0.85 + i * 0.7, 2.05); p.line([[a, b], [a, b - 25]], '#6d4f36', 4); p.line([[a - 9, b - 17], [a + 9, b - 17]], '#6d4f36', 3); p.dot(a, b - 27, 4.4, '#d8c08a'); shield(0.85 + i * 0.7 + 0.07, 2.12, 13); }
-    for (let i = 0; i < 9; i++) { if (i < 3 || i > 5) stake(p, 0.2 + i * 0.33, 2.9, 11); stake(p, 2.9, 0.2 + i * 0.33, 11); } flag(p, t, 2.6, 2.55, 0, 58);
+    if (e > 2) { p.box(2.8, 0.15, 0.14, 2.8, 0, 13, TUFA); courses(p, 2.8, 0.15, 0.14, 2.8, 0, 13, 6); for (const x of [0.15, 1.95]) { p.box(x, 2.8, 0.95, 0.14, 0, 13, TUFA); courses(p, x, 2.8, 0.95, 0.14, 0, 13, 6); } } // A low wall instead of stakes.
+    else for (let i = 0; i < 9; i++) { if (i < 3 || i > 5) stake(p, 0.2 + i * 0.33, 2.9, 11); stake(p, 2.9, 0.2 + i * 0.33, 11); } flag(p, t, 2.6, 2.55, 0, 58);
+  },
+  harbor(p, t, e) { // Any side may face the sea, so the quay runs all around. The jetties are painted apart, where the water is.
+    p.box(0.04, 0.04, 2.92, 2.92, 0, 6, TUFA); courses(p, 0.04, 0.04, 2.92, 2.92, 0, 6, 6); p.poly([iso(0.2, 0.2, 6), iso(2.8, 0.2, 6), iso(2.8, 2.8, 6), iso(0.2, 2.8, 6)], '#c9b58c');
+    const W = e > 1 ? t.wall : WATTLE, h = 24 + e * 4; p.box(0.3, 0.3, 2.3, 0.95, 6, h, W); if (e > 1) band(p, 0.3, 0.3, 2.3, 0.95, 6, 8, t); else frame(p, 0.3, 0.3, 2.3, 0.95, 6, h);
+    // Open sheds, wide enough for a hull, as ships were laid up on land.
+    for (let i = 0; i < 3; i++) { const x = 0.46 + i * 0.72; p.poly([iso(x, 1.25, 6), iso(x + 0.52, 1.25, 6), iso(x + 0.52, 1.25, 24), iso(x + 0.26, 1.25, 30), iso(x, 1.25, 24)], DARK); const [a, b] = iso(x + 0.26, 1.25, 8); p.poly([[a - 7, b - 6], [a, b + 2], [a + 7, b - 2], [a, b - 11]], '#9a6b41'); p.line([[a, b + 2], [a, b - 13]], '#4b2f1c', 2.2); }
+    p.gable(0.18, 0.18, 2.54, 1.19, 6 + h, 20, e ? t.roof : THATCH, W[1], 'x');
+    // A crane with a load on its rope, jars, timber, and posts to tie ships to.
+    const [cx, cy] = iso(2.2, 2.1, 6); p.line([[cx - 9, cy + 2], [cx, cy - 46]], '#7a583b', 4); p.line([[cx + 9, cy + 2], [cx, cy - 46]], '#5e432e', 4); p.line([[cx, cy - 44], [cx + 22, cy - 56]], '#7a583b', 3.6); p.line([[cx + 21, cy - 55], [cx + 21, cy - 26]], '#3f2e22', 1.4); p.poly([[cx + 14, cy - 26], [cx + 28, cy - 26], [cx + 28, cy - 15], [cx + 14, cy - 15]], '#b98d60', '#5e432e');
+    for (const [x, y] of [[0.5, 2.1], [0.72, 2.2], [0.5, 2.36], [0.75, 2.44], [0.98, 2.32]] as const) { const [a, b] = iso(x, y, 6); p.poly([[a - 3.6, b], [a - 5.2, b - 8], [a - 1.8, b - 13], [a + 1.8, b - 13], [a + 5.2, b - 8], [a + 3.6, b]], '#b8603a'); p.line([[a - 2.6, b - 2], [a - 3.6, b - 8]], '#e09a70', 1.5); p.dot(a, b - 13, 2.2, '#7a3a20', 1.3); }
+    for (const [x, z] of [[1.3, 5], [1.42, 5], [1.36, 11]] as const) { const q = iso(x, 1.75, 6 + z), r = iso(x, 2.65, 6 + z); p.line([q, r], '#8d6642', 7); p.dot(r[0], r[1], 3.4, '#e8c998'); }
+    for (const [x, y] of [[0.14, 2.86], [1.5, 2.86], [2.86, 2.86], [2.86, 1.5], [2.86, 0.14]] as const) p.post(x, y, 6, 11, '#8a6741', '#4d3726', 5.5); flag(p, t, 0.32, 1.75, 6, 62);
   },
 };
 export const buildingSprite = (type: BuildingType, owner: PlayerId, era = 0, badges = 0, snow = 0, crop = 1): Sprite => { const s = BUILDINGS[type].size; return sprite(`${type}/${owner}/${era}/${badges}/${snow}/${type === 'farm' ? crop : ''}`, s * 64 + 80, s * 32 + 150, s * 32 + 16, 138, p => { p.snow = snow; p.crop = crop; if (s > 1 && type !== 'farm') p.poly([iso(0.2, s - 0.1), iso(s, s), iso(s + s * 0.22, s * 0.45), iso(s * 0.75 + 0.4, -0.2), iso(0.2, 0.2)], '#1b233a45'); PAINT[type](p, TEAMS[owner], era); for (let i = 0; i < badges; i++) { const [a, b] = iso(s - 0.1, s - 0.12 - i * 0.4); p.line([[a, b], [a, b - 26]], '#4d3b30', 2.2); p.dot(a, b - 28, 5.5, '#8a5f12'); p.dot(a, b - 28, 4.2, '#f0b92e'); p.dot(a - 1.2, b - 29.2, 1.4, '#ffe9b0'); }; }); };

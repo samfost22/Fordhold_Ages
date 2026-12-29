@@ -1,12 +1,12 @@
 import type { Sim } from '../sim/sim';
 import { ONE, type Entity, type Unit } from '../sim/types';
-import { units } from '../sim/world';
+import { afloat, units } from '../sim/world';
 import { HX, HY, iso, type Camera } from '../render/camera';
 import type { Renderer } from '../render/renderer';
 
 export function pick(sim: Sim, view: Renderer, cam: Camera, sx: number, sy: number): Entity | null {
   const w = sim.world, [a, b] = cam.toPlane(sx, sy); let best: Unit | null = null, bd = 19;
-  for (const u of units(w)) { if (!view.visible(u)) continue; const [x, y] = iso(...view.position(u)), d = Math.hypot((x - a) * 1.5, (y - 15 - b) * 0.8); if (d < bd) { bd = d; best = u; } }
+  for (const u of units(w)) { if (!view.visible(u)) continue; const [x, y] = iso(...view.position(u)), ship = afloat(u), d = ship ? Math.hypot((x - a) * 0.4, (y - 10 - b) * 0.5) : Math.hypot((x - a) * 1.5, (y - 15 - b) * 0.8); if (d < bd) { bd = d; best = u; } }
   if (best) return best;
   // Sprites rise above their footprint, so also probe the tiles further down the screen.
   for (const drop of [0, 16, 32, 48]) {

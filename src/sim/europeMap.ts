@@ -158,3 +158,14 @@ export const PLACES: readonly (readonly [name: string, x: number, y: number])[] 
   ['Singidunum', 337, 167], ['Naissus', 373, 176], ['Dyrrachium', 394, 222], ['Thessalonica', 419, 203], ['Philippi', 419, 188], ['Serdica', 390, 174], ['Philippopolis', 405, 171], ['Byzantium', 439, 151],
   ['Athenae', 454, 230], ['Corinthus', 451, 240], ['Tomis', 395, 123], ['Sarmizegetusa', 342, 147], ['Napoca', 328, 132],
 ];
+/** Names for towns across the sea and at the far end of Iberia, with their places. They came later, so towns number them from OVERSEAS_FROM on. Names may only be added at the end. */
+export const OVERSEAS_FROM = 1000;
+export const OVERSEAS = [
+  ['Messana', 406, 326], ['Tauromenium', 406, 335], ['Catana', 406, 342], ['Syracusae', 411, 344], ['Gela', 400, 358], ['Agrigentum', 391, 366], ['Henna', 397, 353], ['Lilybaeum', 372, 377],
+  ['Panormus', 382, 362], ['Caralis', 300, 401], ['Sulci', 294, 406], ['Tharros', 279, 399], ['Olbia', 273, 376], ['Turris Libisonis', 259, 388], ['Aleria', 249, 349], ['Mariana', 240, 340],
+  ['Palma', 223, 428], ['Pollentia', 224, 422], ['Gortyna', 490, 251], ['Cnossus', 489, 247], ['Cyrene', 493, 308], ['Berenice', 487, 336], ['Leptis Magna', 434, 397], ['Oea', 421, 407],
+  ['Sabratha', 414, 416], ['Tacape', 377, 431], ['Thapsus', 373, 409], ['Hadrumetum', 366, 412], ['Carthago', 351, 408], ['Utica', 345, 409], ['Theveste', 338, 437], ['Hippo Regius', 316, 429],
+  ['Cirta', 308, 440], ['Saldae', 285, 446], ['Icosium', 263, 456], ['Caesarea', 256, 462], ['Tingis', 188, 507], ['Rutupiae', 101, 266], ['Londinium', 91, 272], ['Camulodunum', 95, 261],
+  ['Venta Belgarum', 87, 285], ['Isca Dumnoniorum', 76, 302], ['Glevum', 76, 280], ['Isca Silurum', 74, 287], ['Ratae', 78, 263], ['Lindum', 78, 252], ['Deva', 65, 266], ['Eboracum', 71, 246],
+  ['Luguvalium', 54, 245], ['Gades', 176, 501],
+] as const;

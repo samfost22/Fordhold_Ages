@@ -2,8 +2,8 @@ import { FOUNDING, UNITS } from '../sim/data';
 import { sideName } from '../sim/europe';
 import { empty, placeName, sum, wealth } from '../sim/towns';
 import { RESOURCES, TICK_RATE, type Building, type ResourceKind, type SimEvent, type UnitType } from '../sim/types';
-import { canPlace, getBuilding } from '../sim/world';
-import { EmpireMap, type Band } from '../render/empireMap';
+import { afloat, canPlace, getBuilding, getUnit, inMap, isSea, warship } from '../sim/world';
+import { bandName, EmpireMap, type Band } from '../render/empireMap';
 import { icon } from '../render/icons';
 import type { Minimap } from '../render/minimap';
 import type { Renderer } from '../render/renderer';
@@ -43,7 +43,7 @@ export class Empire {
   reset(): void { this.close(); this.flows.reset(this.loop.sim.world.tick); this.struck.clear(); this.c.news = []; this.at = null; this.fresh = true; this.listSig = this.cardSig = this.newsSig = ''; }
   toggle(): void { if (this.open) this.close(); else this.show(); }
   show(): void {
-    if (this.open || !this.loop.sim.world.europe || this.c.mode !== 'play') return; const { c } = this; c.empire = true; c.placing = null; c.wallFrom = null; c.attackMove = false; c.box = null; this.move.close(); this.changed(); this.resize();
+    if (this.open || !this.loop.sim.world.europe || this.c.mode !== 'play') return; const { c } = this; c.empire = true; c.placing = null; c.wallFrom = null; c.attackMove = c.patrol = false; c.box = null; this.move.close(); this.changed(); this.resize();
     const f = getBuilding(this.loop.sim.world, c.selection[0] ?? -1); if (f?.town && f.owner === c.me && f.complete) this.at = f.id; if (this.fresh) { this.fresh = false; this.map.showAll(); } this.update();
   }
   close(): void { if (!this.open) return; this.c.empire = false; this.mode = null; this.drag = null; this.touches.clear(); this.move.close(); this.changed(); }
@@ -69,8 +69,8 @@ export class Empire {
   }
   private choose(id: number | null, look = false): void { if (this.mode === 'move') this.mode = null; this.at = id; if (id !== null) this.c.selection = [id]; const b = id === null ? null : getBuilding(this.loop.sim.world, id); if (this.move.from !== null && this.move.from !== id) this.move.close(); if (b && look) { const { cam } = this.map; if (cam.zoom < 0.06) cam.zoom = 0.08; cam.lookAt(b.tx + 2, b.ty + 2); } this.update(); }
   /** The groups in the field one after another. */
-  private nextArmy(): void { const all = this.map.bands.filter(b => b.owner === this.c.me && !b.carts).sort((a, b) => b.units.length - a.units.length || a.units[0]!.id - b.units[0]!.id), i = all.findIndex(b => b.units.some(u => this.c.selection.includes(u.id))), b = all[(i + 1) % all.length]; if (!b) return; this.pickBand(b); const { cam } = this.map; if (cam.zoom < 0.06) cam.zoom = 0.08; cam.x = b.x; cam.y = b.y; cam.clamp(); }
-  private pickBand(b: Band): void { this.c.selection = b.units.map(u => u.id); this.at = null; this.move.close(); say(this.c, `${b.units.length} soldier${b.units.length > 1 ? 's' : ''}. Right-click where they shall go`); this.update(); }
+  private nextArmy(): void { const all = this.map.bands.filter(b => b.owner === this.c.me && !b.carts && !b.ships).sort((a, b) => b.units.length - a.units.length || a.units[0]!.id - b.units[0]!.id), i = all.findIndex(b => b.units.some(u => this.c.selection.includes(u.id))), b = all[(i + 1) % all.length]; if (!b) return; this.pickBand(b); const { cam } = this.map; if (cam.zoom < 0.06) cam.zoom = 0.08; cam.x = b.x; cam.y = b.y; cam.clamp(); }
+  private pickBand(b: Band): void { this.c.selection = b.units.map(u => u.id); this.at = null; this.move.close(); say(this.c, `${bandName(b)[0]!.toUpperCase()}${bandName(b).slice(1)}. ${b.ships ? 'Right-click the sea to sail, or a shore to land' : 'Right-click where they shall go'}`); this.update(); }
   private settle(): void { const w = this.loop.sim.world; if (w.players[this.c.me]!.level < FOUNDING.level) return say(this.c, 'New towns need the Kingdom era'); this.move.close(); this.mode = this.mode === 'settle' ? null : 'settle'; this.update(); }
 
   private point(e: PointerEvent | MouseEvent): [number, number] { const r = this.map.canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
@@ -97,13 +97,19 @@ export class Empire {
       const own = hit.owner === c.me && hit.complete; if (own && this.move.aim(hit)) return this.update(); if (own && this.mode === 'move' && this.at !== null && this.at !== hit.id) { const from = this.at; this.mode = null; this.move.open(from, hit.id); this.ends(); return this.update(); }
       if (own) return this.choose(hit.id); return say(c, hit.owner === c.me ? `${placeName(hit.town!.place)} is being built` : `${placeName(hit.town!.place)}, a town of the ${sideName(w, hit.owner)}`);
     }
-    if (isBand(hit)) { if (hit.owner === c.me && !hit.carts) return this.pickBand(hit); return say(c, `${hit.units.length} ${hit.carts ? `cart${hit.units.length > 1 ? 's' : ''}` : `soldier${hit.units.length > 1 ? 's' : ''}`} of ${hit.owner === c.me ? 'yours' : `the ${sideName(w, hit.owner)}`}`); }
+    if (isBand(hit)) { if (hit.owner === c.me && !hit.carts) return this.pickBand(hit); return say(c, `${bandName(hit)} of ${hit.owner === c.me ? 'yours' : `the ${sideName(w, hit.owner)}`}`); }
     if (touch && this.army().length && performance.now() - this.tapped > 350) { this.tapped = performance.now(); return this.send(d.x, d.y); } if (this.mode === null) { this.choose(null); c.selection = []; }
   }
   private army(): number[] { const w = this.loop.sim.world; return this.c.selection.filter(i => { const u = w.entities.get(i); return u?.kind === 'unit' && u.owner === this.c.me; }); }
   /** Right-click: chosen soldiers go there, from a chosen town it opens the panel for the other one. */
   private send(x: number, y: number): void {
     const { c } = this, hit = this.map.pick(x, y), us = this.army(), [tx, ty] = this.map.cam.toTile(x, y); if (this.mode) { this.mode = null; return this.update(); }
+    const w = this.loop.sim.world, ships = us.map(i => getUnit(w, i)!).filter(afloat);
+    if (ships.some(warship) && hit && isBand(hit) && hit.ships && hit.owner !== c.me) { c.send({ type: 'attack', units: ships.filter(warship).map(s => s.id), target: hit.units[0]!.id }); return say(c, this.c.paused ? 'They set sail when you go on' : 'They set sail to fight'); }
+    if (ships.length && ships.length === us.length) {
+      const X = Math.floor(tx), Y = Math.floor(ty), sea = inMap(w, X, Y) && isSea(w, Y * w.size + X), full = ships.filter(s => s.aboard).map(s => s.id), rest = ships.filter(s => !s.aboard || sea).map(s => s.id);
+      if (full.length && !sea) c.send({ type: 'land', units: full, x: tx, y: ty, aggressive: true }); if (rest.length) c.send({ type: 'move', units: rest, x: tx, y: ty, aggressive: true }); return say(c, this.c.paused ? 'They set sail when you go on' : 'They set sail');
+    }
     if (us.length) { if (hit && !isBand(hit) && hit.owner !== c.me) c.send({ type: 'attack', units: us, target: hit.id }); else if (hit && !isBand(hit)) c.send({ type: 'move', units: us, x: hit.tx + 2, y: hit.ty + 7, aggressive: true }); else c.send({ type: 'move', units: us, x: tx, y: ty, aggressive: true }); return say(c, this.c.paused ? 'They set out when you go on' : 'They are on their way'); }
     if (this.at !== null && hit && !isBand(hit) && hit.owner === c.me && hit.id !== this.at && hit.complete) { this.move.close(); this.move.open(this.at, hit.id); this.ends(); this.update(); }
   }
@@ -118,7 +124,7 @@ export class Empire {
   }
   private hint(): void {
     const { mode } = this, waiting = this.loop.queue.length, hit = this.pointer && !mode ? this.map.pick(...this.pointer) : null, w = this.loop.sim.world;
-    const text = mode === 'settle' ? 'Click where the new town shall stand. Right-click to stop.' : mode === 'move' ? 'Now click the town they shall go to.' : hit && !isBand(hit) && hit.owner !== this.c.me ? `${placeName(hit.town!.place)}, a town of the ${sideName(w, hit.owner)}` : hit && isBand(hit) ? `${hit.units.length} ${hit.carts ? (hit.units.length > 1 ? 'carts' : 'cart') : hit.units.length > 1 ? 'soldiers' : 'soldier'} of ${hit.owner === this.c.me ? 'yours' : `the ${sideName(w, hit.owner)}`}` : waiting && this.c.paused ? `Paused. ${waiting} order${waiting > 1 ? 's' : ''} will be carried out when you go on.` : this.army().length ? 'Right-click where the soldiers shall go.' : this.c.paused ? 'Paused. You can give orders all the same.' : 'Click a town or soldiers. Drag to look around, turn the wheel to come closer.';
+    const text = mode === 'settle' ? 'Click where the new town shall stand. Right-click to stop.' : mode === 'move' ? 'Now click the town they shall go to.' : hit && !isBand(hit) && hit.owner !== this.c.me ? `${placeName(hit.town!.place)}, a town of the ${sideName(w, hit.owner)}` : hit && isBand(hit) ? `${bandName(hit)} of ${hit.owner === this.c.me ? 'yours' : `the ${sideName(w, hit.owner)}`}` : waiting && this.c.paused ? `Paused. ${waiting} order${waiting > 1 ? 's' : ''} will be carried out when you go on.` : this.army().length ? (this.army().every(i => afloat(getUnit(w, i)!)) ? 'Right-click the sea to sail, or a shore to land.' : 'Right-click where the soldiers shall go.') : this.c.paused ? 'Paused. You can give orders all the same.' : 'Click a town or soldiers. Drag to look around, turn the wheel to come closer.';
     const h = el('em-hint'); if (h.textContent !== text) h.textContent = text; h.classList.toggle('ask', mode !== null); this.map.canvas.style.cursor = mode ? 'crosshair' : hit ? 'pointer' : 'grab';
   }
   /** Ten times a second while it is open. Numbers change in place, and rows only when there are other ones. */

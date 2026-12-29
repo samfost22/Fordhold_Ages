@@ -3,7 +3,7 @@ import { clamp, HEADINGS, headingOf } from './math';
 import { findPath } from './pathfind';
 import { ashore, effort, footway, inLegs } from './routes';
 import type { Unit, World } from './types';
-import { blockedAt, pathGrid, tileOf } from './world';
+import { blockedAt, inMap, isSea, pathGrid, tileOf } from './world';
 
 /** Who stands where when a group arrives: shields and spears in front, then everyone else on foot, missiles, engines, villagers. */
 const row = (u: Unit): number => { const d = UNITS[u.type]; return u.type === 'villager' || u.type === 'cart' ? 4 : u.type === 'ram' ? 3 : d.range > 0 ? 2 : d.heavy ? 0 : 1; };
@@ -20,10 +20,16 @@ function meeting(w: World, us: readonly Unit[], x: number, y: number): number {
   const way = findPath(pathGrid(w, me), start, { x: at % N, y: Math.floor(at / N), size: 0 }, undefined, effort(w, start, { x: at % N, y: Math.floor(at / N), size: 0 })); return way.reached ? at : way.path.at(-1) ?? start;
 }
 /** Free tiles around `from`, closest first, that can be walked to without a detour. */
-export function around(w: World, from: number, count: number, owner: number): number[] {
-  const N = w.size, all = [from], seen = new Set(all), free = (x: number, y: number): boolean => !blockedAt(w, x, y, owner);
+export function around(w: World, from: number, count: number, owner: number, sea = false): number[] {
+  const N = w.size, all = [from], seen = new Set(all), free = (x: number, y: number): boolean => (sea ? inMap(w, x, y) && isSea(w, y * N + x) : !blockedAt(w, x, y, owner));
   for (let i = 0; i < all.length && all.length < count; i++) { const x = all[i]! % N, y = Math.floor(all[i]! / N); for (const [dx, dy] of HEADINGS) { const to = (y + dy) * N + x + dx; if (free(x + dx, y + dy) && !seen.has(to) && (!dx || !dy || (free(x + dx, y) && free(x, y + dy)))) { seen.add(to); all.push(to); } } }
   return all;
+}
+/** Places for a fleet: the open sea closest to (cx, cy), and room for two tiles between one ship and the next. */
+export function moorings(w: World, ships: readonly Unit[], cx: number, cy: number): Map<number, [number, number]> {
+  const N = w.size, u = ships[0]!, start = tileOf(u.y) * N + tileOf(u.x), at = ashore(w, start, clamp(Math.floor(cx), 0, N - 1), clamp(Math.floor(cy), 0, N - 1), N, true) ?? start, places: number[] = [];
+  for (const t of around(w, at, 12 * ships.length + 12, u.owner, true)) { if (places.length >= ships.length) break; if (places.every(p => Math.max(Math.abs((p % N) - (t % N)), Math.abs(Math.floor(p / N) - Math.floor(t / N))) >= 2)) places.push(t); }
+  return new Map(ships.map((s, i) => { const t = places[i] ?? at; return [s.id, [t % N, Math.floor(t / N)]]; }));
 }
 /** Gives everyone in a group a place of their own, in rows that face the way they came. */
 export function muster(w: World, us: readonly Unit[], cx: number, cy: number): Muster {

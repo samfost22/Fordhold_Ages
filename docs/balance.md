@@ -124,13 +124,30 @@ Cannae has 1,360 figures and 50 ms are available for a step of the rules. In thr
 
 | Rivals | Rome still stands after 20 minutes | First raid on Rome | First Gauls from beyond the Alps gather | How many |
 |---|---|---|---|---|
-| Gentle | 4 of 8 | minute 9 to 10 | minute 18 | 14 to 22 |
-| Even | 6 of 8 | minute 9 | minute 13 | 7 to 17 |
-| Ruthless | 1 of 8 | minute 5 to 7 | minute 8 | 13 to 17 |
+| Gentle | 6 of 8 | minute 9 to 10 | minute 18 | 8 to 22 |
+| Even | 6 of 8 | minute 8 to 9 | minute 13 | 7 to 17 |
+| Ruthless | 3 of 8 | minute 6 to 7 | minute 8 | 13 to 17 |
 
-- **No people was wiped out by another one.** Six fell, all Latins, and each time Roman soldiers stood in their town.
+- **No people was wiped out by another one.** Seven fell, six times the Latins and once the Etruscans, and each time to Roman soldiers.
 - **Rome has peace at first.** The first raids were timed in 24 more games with a Rome that nobody led. It lost nobody before the first raid came.
-- In two worlds of 60 minutes, played before the last two changes below, all ten peoples were still there at the end, with about 800 people in the world. The slowest step after the first 10 minutes took 35 ms.
+
+## Two hours
+Two worlds of 120 minutes, one at Even and one at Ruthless, led by the computer on all sides. Here Rome also goes on raids. It fell after 12 and 16 minutes, so these worlds show the peoples and not a grown Rome.
+
+| | Even | Ruthless |
+|---|---|---|
+| Peoples still there | 10 of 10 | 10 of 10 |
+| Each of them still builds or repairs, gathers and trains in the last 20 minutes | yes | yes |
+| People in the world at the end | 943 | 1,046 |
+| Average and slowest step | 2 to 5 ms, 43 ms | 2 to 6 ms, 60 ms |
+| Steps over 50 ms, of 144,000 | 0 | 3 |
+| Size of a save, from minute 20 to the end | 0.67 to 0.76 MB | 0.74 to 0.79 MB |
+| Trees, minute 20 and minute 120 | 20,143 and 17,393 | 20,774 and 18,044 |
+| The replay from the last save ends the same | yes | yes |
+
+Up to four other programs were running beside them, so the slowest steps are on the high side. Saves and memory do not grow with time.
+
+**Speed with a big army:** 1,900 people, 1,000 of them Roman soldiers who set out at once, with nothing else running. The step with the order took 32 to 44 ms, the slowest one on the march 25 ms, a save 15 to 18 ms and 1 MB. The aim was 50 ms for a step and nothing over 100 ms.
 
 ## What these worlds changed
 - **Neighbors stay on their own land.** Latins and Romans live only 23 tiles apart. They cut the same woods, and Rome lost its villagers from minute 2 on. Now nobody attacks Rome in the first 5 minutes, and a test checks it for three worlds at Even.
@@ -139,3 +156,7 @@ Cannae has 1,360 figures and 50 ms are available for a step of the rules. In thr
 - **Two peoples with the same target share the raids**, so each goes for Rome half as often.
 - **Forums spare the villagers of other peoples too.** The Illyrians once sent one builder after another past the Forum of the Macedonians, until nobody was left.
 - **Nobody builds where only a long way round leads.** That was why those builders walked there.
+- **Woods grow back after 32 minutes.** After an hour and a half, central Italy had no tree left within reach, and a people without wood stood idle for good. That would have happened to you as well. Now felling and growing even out at about 17,000 to 18,000 trees.
+- **A people that is worn down is left in peace** until it has half an army again. Before that, the Samnites were down to their Forum in all three long worlds, with up to 51 idle villagers.
+- **Peoples now really spare each other's Forum.** Soldiers used to strike back at a Forum that shot at them, and in one world the Macedonians took the town of the Illyrians that way.
+- **Fields count their workers faster.** Each farmer looked at everyone in the world in every step. A step in a grown world now takes about half as long, with the same result.

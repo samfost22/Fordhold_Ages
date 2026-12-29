@@ -6,6 +6,7 @@ import { inSupply } from '../sim/systems/supply';
 import { canAfford, forums, missing, placeName, storeAt, townAt } from '../sim/towns';
 import { bears, buildings, inCover, inTruce, population, tileOf, units } from '../sim/world';
 import { icon } from '../render/icons';
+import { seasonAt } from '../render/season';
 import type { Loop } from './loop';
 import { BattleHud } from './battleHud';
 import { GLYPH } from './glyphs';
@@ -70,7 +71,7 @@ export class Hud {
     for (const r of RESOURCES) el(`s-${r}`).textContent = String(stock[r]);
     const away = [...units(w, c.me)].filter(u => !inSupply(w, u)), starving = away.some(u => u.hungry) || (away.length > 0 && !w.europe && stock.food === 0); const food = town ? this.eaten(town.id) : null; el('s-eat').textContent = w.europe ? (food ? `${food > 0 ? '+' : '−'}${Math.abs(food)}/min` : '') : away.length ? `−${Math.round((away.length * 60 * TICK_RATE) / MEAL_TICKS)}/min` : ''; el('s-food').classList.toggle('low', starving);
     const po = el('s-pop'); po.textContent = `${pop.used}/${pop.cap}`; po.classList.toggle('low', pop.used >= pop.cap);
-    const s = Math.floor(w.tick / TICK_RATE); el('clock').textContent = `${ERAS[p.level - 1]}, `+`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    const s = Math.floor(w.tick / TICK_RATE); el('clock').textContent = `${ERAS[p.level - 1]}, ${c.look === 'summer' ? '' : `${seasonAt(w.tick).name.toLowerCase()}, `}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     const left = Math.ceil((w.truceUntil - w.tick) / TICK_RATE); const foe = w.europe ? null : w.players[c.me === 0 ? 1 : 0]!.ai, prep = inTruce(w), band = c.me === 0 ? w.europe?.warband.band : null, raid = band ? Math.ceil((band.leave - w.tick) / TICK_RATE) : foe && foe.waves === 0 ? Math.ceil((foe.nextWave - w.tick) / TICK_RATE) : 0;
     // Shown in real seconds, so it stays honest at 2x and 4x speed.
     const secs = Math.ceil((prep ? left : raid) / c.speed); el('truce').hidden = secs <= 0; el('what').textContent = prep ? 'Prep time, no fighting' : band ? 'Gauls set out over the Alps in' : 'No raid for at least'; el('ready').hidden = !prep; if (secs > 0) el('left').textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`; if (!prep) disarm();

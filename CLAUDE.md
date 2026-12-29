@@ -63,7 +63,16 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - Computer sides build, gather and answer alarms on their own land only (`abroad`). Without it neighbors fight from the first minute and Rome loses its villagers.
 - `sim/warbands.ts` leads the Gauls from beyond the Alps, side `World.europe.warband.side`. They have no Forum, no `vis` and never fall. They are the only soldiers nobody pays for, so their number must follow the wealth of Rome (`bandSize`), and `gathering` must warn ahead.
 - It is saved in `client/vault.ts` (IndexedDB) with the save before it. `Sim.restart` begins the order log again at each save, and a replay starts from there.
+- Seasons and weather are looks, for every match but the famous battles: see below.
 - Drawing looks only at tiles in view (`tilesIn`), and the ground is painted in pieces (`render/terrain.ts`). Never loop over all tiles or trees for a picture.
+
+## Seasons and nature
+- `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask. A rule that depends on winter would need its own state in the sim, and the user's word first.
+- `client.look` (`all`, `calm`, `summer`) is what a person chose. Battles and the builder always show `SUMMER`.
+- The year moves in `STEPS`. `Ground.turn` starts a step, paints the new pieces one at a time and shows them all at once, so that no edges appear.
+- `render/nature.ts` paints trees, mines, stumps, logs and trodden earth. Each picture is made once for each kind, shape and stage. Keep stages few: a stage more for snow or leaves multiplies all trees. Which tree stands where follows from climate and tile (`treeAt`).
+- `World.stumps` lists where trees were felled. Only the picture reads it, so it is saved but not hashed.
+- Look at pictures of all four seasons, north and south, after any change here.
 
 ## Eras and saves
 - `ERAS` names seven eras, `LAST_ERA` marks the last one with units, art and balance. `UnitDef.level` says when a unit appears, `World.maxEra` caps the climb.

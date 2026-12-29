@@ -3,7 +3,8 @@ import type { BuildingType, NodeType, PlayerId, TechId, UnitType } from '../sim/
 import { eraOf } from '../sim/upgrades';
 import { Pen } from './pen';
 import { drawUnit } from './people';
-import { buildingSprite, nodeSprite, TEAMS } from './sprites';
+import { nodeSprite } from './nature';
+import { buildingSprite, TEAMS } from './sprites';
 
 /** 40 x 36 picture of anything that can be trained, built, researched or placed. */
 export function icon(t: UnitType | BuildingType | TechId | NodeType | 'shieldWall', era = 0, owner: PlayerId = 0): HTMLCanvasElement {

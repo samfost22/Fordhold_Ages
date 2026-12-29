@@ -13,10 +13,12 @@ import { townNear } from './client/realm';
 import { keepWorld, worlds, type Kept } from './client/vault';
 import { hear, unlock } from './client/sound';
 import { createClient, report, say } from './client/state';
+import { read, write } from './client/storage';
 import { Camera } from './render/camera';
 import { debugText } from './render/debug';
 import { Minimap } from './render/minimap';
 import { Renderer } from './render/renderer';
+import type { Look } from './render/season';
 import { AI_LEVELS, ERAS, TECHS } from './sim/data';
 import { PEOPLES, sideName } from './sim/europe';
 import { scenarioProblems, type Scenario } from './sim/scenario';
@@ -26,6 +28,9 @@ import { forums, placeName } from './sim/towns';
 import { eraOf } from './sim/upgrades';
 import { ONE, type Difficulty, type Era, type SimEvent } from './sim/types';
 import { buildings, centerX, centerY, units } from './sim/world';
+
+/** Where the browser remembers whether someone wants seasons and weather. */
+const NATURE = 'fordhold.nature';
 
 /** Composition root: the only file that knows about every layer. */
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -125,6 +130,7 @@ function boot(saved: Saved): void {
   el('build').onclick = () => { unlock(); edit(loadDraft() ?? randomMap()); };
   el('go').onclick = toggle; el('fresh').onclick = again; el('leave').onclick = leave; el('ready').onclick = () => { if (confirmSkip()) client.send({ type: 'endTruce' }); };
   el('pause').onclick = toggle; el('map').onclick = () => empire.toggle(); el('toast').onclick = () => visit(client.place); el('look').onclick = () => { el('panel').hidden = true; say(client, 'Paused. You can give orders, and P goes on'); }; el('idle').onclick = () => input.nextIdle(); el('debug').onclick = () => { client.debug = !client.debug; };
+  const sky = el<HTMLSelectElement>('sky'), asked = read(NATURE); if (asked === 'calm' || asked === 'summer') client.look = asked; sky.value = client.look; sky.onchange = () => { client.look = sky.value as Look; write(NATURE, client.look); };
   el('speed').onclick = () => { client.speed = client.speed === 4 ? 1 : client.speed * 2; el('speed').textContent = `Speed ${client.speed}×`; };
   document.addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b && client.mode === 'play' && el('panel').hidden) b.blur(); });
   hot?.snapshot?.((): Saved => (client.mode === 'edit' ? { editing: true } : client.mode === 'play' && !ended ? { match: takeSnapshot(loop.sim.world, loop.sim.config, loop.sim.log), from } : {}));

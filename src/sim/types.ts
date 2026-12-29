@@ -182,6 +182,7 @@ export interface World {
   /** Only the buildings, for the same reason. */
   sites: Map<number, Building>;
   projectiles: Projectile[];
+  /** Tiles where a tree was felled. For the picture only: no rule reads it. */ stumps: number[];
   players: Player[];
   winner: PlayerId | null;
   /** Set in famous battles: two armies in blocks, no towns, no hunger and nothing hidden. */

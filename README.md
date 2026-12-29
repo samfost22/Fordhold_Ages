@@ -15,6 +15,7 @@ Controls are on the start screen under How to play.
 - **Living Europe:** one world without an end, 512 by 512 tiles with real coasts, rivers and mountains, from Spain to the Black Sea. Ten peoples live in it, several with soldiers of their own. They fight their neighbors, at most two go for you at a time, and Gauls come over the Alps, more of them the richer you are. Bring your campaign veterans, research and rewards along if you like. The world saves itself
 - **Towns with stores of their own:** in the living Europe villagers found further towns, and a Forum you beat down becomes yours with its goods and villagers. What is gathered in a town stays there. Ox carts bring goods to another one, faster on roads, and whoever strikes a cart down drives off with the load. You are out only when your last Forum falls
 - **A view of the whole empire (M):** all of Europe on one screen, your towns in a list with the neediest first. From there you move people and goods, found towns, call for help, and tell each town what it should always keep. Other towns then send what is missing by themselves, but never below their own target. All orders also work while the game is paused
+- **Seasons and weather:** a year lasts 16 minutes. Trees turn and shed their leaves, fields go from shoots to stubble, snow comes from the north and the mountains, and fronts of rain pass over the land. It changes the picture and nothing else. Under Nature in the menu you can turn off the weather or the seasons
 - **As many people as you can feed and house.** No rule sets a limit
 - **Famous battles:** Sentinum 295 BC, Heraclea 280 BC, Cannae 216 BC and Zama 202 BC. Play Rome or its enemy with the troop numbers of the ancient authors, 1 figure for every 100 men. No towns, only two armies in blocks. At the end your losses stand beside the real ones
 - **Three eras:** Village, Kingdom and Early Republic, each with its own buildings, soldiers and research. Four later eras exist by name only
@@ -43,7 +44,7 @@ Codes from the seven-age version still load. Footmen become Spear Militia, bowme
 - In a famous battle elephants never panic, there are no hills, and nobody is chased down after an army breaks. How well each kind of soldier fights is an assumption, the same for both sides. Some battles are therefore much harder from one side, and the battle page says which.
 
 ## Roadmap
-1. The living Europe: seasons and weather. Then ships and the Punic Wars
+1. Ships and the Punic Wars
 2. More famous battles, such as Trebia, Trasimene, Carrhae, Alesia and Pharsalus. A battle is an entry in `src/sim/battles.ts`. Sea battles would need ships first
 3. Claude as the enemy leader: names its civilization, sets the plan, adapts and sends messages, with the scripted AI carrying out orders
 4. Heroes, and upgrade points per unit type

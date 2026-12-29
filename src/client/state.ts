@@ -1,4 +1,5 @@
 import type { Command } from '../sim/commands';
+import type { Look } from '../render/season';
 import { getUnit } from '../sim/world';
 import type { BuildingType, Entity, NodeType, PlayerId, Terrain, Unit, UnitType, World } from '../sim/types';
 
@@ -16,13 +17,14 @@ export interface ClientState {
   blocks: number[]; aim: { x0: number; y0: number; x1: number; y1: number } | null;
   debug: boolean; paused: boolean; speed: number; message: string; messageUntil: number;
   /** The view of the whole empire is open. */ empire: boolean;
+  /** Seasons and weather. They change the picture and nothing else. */ look: Look;
   /** Tile the message on screen is about, and what was reported lately, newest last. */ place: [number, number] | null; news: { text: string; place: [number, number] | null; tick: number; bad: boolean }[];
   send(c: Intent): void;
 }
 export function createClient(queue: Command[]): ClientState {
   const c: ClientState = {
     mode: 'menu', stamp: null, stroke: new Map(), me: 0, selection: [], placing: null, batch: 1, wallFrom: null, attackMove: false, pointer: { x: 0, y: 0, inside: false }, box: null, blocks: [], aim: null,
-    debug: false, paused: false, speed: 1, message: '', messageUntil: 0, empire: false, place: null, news: [],
+    debug: false, paused: false, speed: 1, message: '', messageUntil: 0, empire: false, look: 'all', place: null, news: [],
     send: cmd => { queue.push({ ...cmd, player: c.me } as Command); },
   };
   return c;

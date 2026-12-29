@@ -8,6 +8,7 @@ import { Camera, HX, HY, iso, type Pt } from './camera';
 import type { Minimap } from './minimap';
 import { Pen, type Ctx } from './pen';
 import type { Renderer } from './renderer';
+import { cover } from './season';
 import { peakSprite, TEAMS } from './sprites';
 
 /** What the view around the map wants to see on it. */
@@ -59,7 +60,7 @@ export class EmpireMap {
     g.setTransform(1, 0, 0, 1, 0, 0); const cell = Math.max(1, Math.round((PEAKS * dpr) / (HX * z * 1.4))), taken = new Map<number, { t: number; h: number }>(), k = Math.max(z * 1.1, 0.125 * dpr);
     for (const q of this.peaks) { const x = q.t % N, y = Math.floor(q.t / N), c = Math.floor(y / cell) * N + Math.floor(x / cell), o = taken.get(c); if (!o || q.h < o.h) taken.set(c, q); }
     for (const { t, h } of [...taken.values()].sort((a, b) => (a.t % N) + Math.floor(a.t / N) - (b.t % N) - Math.floor(b.t / N) || a.t - b.t)) {
-      const [x, y] = at((t % N) + 0.5, Math.floor(t / N) + 0.5); if (x < -40 || y < -40 || x > W + 40 || y > H + 60) continue; const deep = this.view.ground.height(t), south = ((t % N) + Math.floor(t / N)) / (2 * N), s = peakSprite(deep > 0.9 ? 2 : deep > 0.6 ? 1 : 0, h % 4, south < 0.6); g.drawImage(s.canvas, x - s.ox * k, y - s.oy * k, s.width * k, s.height * k);
+      const [x, y] = at((t % N) + 0.5, Math.floor(t / N) + 0.5); if (x < -40 || y < -40 || x > W + 40 || y > H + 60) continue; const deep = this.view.ground.height(t), south = ((t % N) + Math.floor(t / N)) / (2 * N), white = this.view.season.winter && cover(this.view.season, this.view.ground.cold(t)) > 0.4, s = peakSprite(deep > 0.9 ? 2 : deep > 0.6 ? 1 : 0, h % 4, white ? 2 : south < 0.6 ? 1 : 0); g.drawImage(s.canvas, x - s.ox * k, y - s.oy * k, s.width * k, s.height * k);
     }
     const on = new Set(this.roads), known = (t: number): boolean => on.has(t) && (!vis || vis[t] !== 0); g.beginPath();
     for (const t of this.roads) { if (!known(t)) continue; const x = t % N, y = Math.floor(t / N), a = at(x + 0.5, y + 0.5); for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]] as const) if (known(t + dy * N + dx) && !(dx && dy && (known(t + dx) || known(t + dy * N)))) { g.moveTo(...a); g.lineTo(...at(x + dx + 0.5, y + dy + 0.5)); } }
@@ -91,7 +92,7 @@ export class EmpireMap {
   }
   /** A ring on the ground, `r` tiles around a place. */
   private ring(x: number, y: number, r: number, color: string, width: number, fill?: string): void { const { g } = this, [a, b] = this.at(iso(x, y)), k = r * this.cam.zoom * Math.SQRT2; g.beginPath(); g.ellipse(a, b, k * HX, k * HY, 0, 0, 7); if (fill) { g.fillStyle = fill; g.fill(); } g.strokeStyle = color; g.lineWidth = width; g.stroke(); }
-  draw(now: number, m: Marks): void {
+  draw(now: number, m: Marks): void { this.view.turn(); this.view.ground.follow();
     const { g, pen: p, cam, dpr } = this, w = this.loop.sim.world, N = w.size; if (!this.canvas.width) return; this.survey(now); const f = this.from, spare = (ROOM - 1) / 2 / cam.zoom, far = !f || Math.abs(f.x - cam.x) > cam.width * spare || Math.abs(f.y - cam.y) > cam.height * spare;
     // While one moves around, the picture of the land moves along. A new one comes when its edge gets near, and shortly after each change of zoom.
     if (far || (f.zoom !== cam.zoom && now - this.lately > 120)) { this.paint(); this.lately = now; }

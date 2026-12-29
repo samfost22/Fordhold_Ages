@@ -59,7 +59,7 @@ export function gather(w: World, u: Unit, o: { target: number; resource: Resourc
   face(u, n.tx * ONE + ONE / 2, n.ty * ONE + ONE / 2);
   const before = u.carry?.resource === o.resource ? u.carry.amount : 0;
   harvest(w, u, o, NODES[n.type].ticksPerUnit);
-  if ((u.carry?.amount ?? 0) > before && --n.amount <= 0) removeEntity(w, n);
+  if ((u.carry?.amount ?? 0) > before && --n.amount <= 0) { removeEntity(w, n); if (n.type === 'tree') w.stumps.push(n.ty * w.size + n.tx); }
 }
 /** One tick of work. Leaves for the drop-off when the load is full. */
 function harvest(w: World, u: Unit, o: { target: number; resource: ResourceKind }, ticksPerUnit: number): void {

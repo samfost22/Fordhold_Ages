@@ -49,7 +49,12 @@ export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: n
   if (!look) {
     p.poly([[-4.8, -21], [-4.4, -26.6], [0, -28], [4, -26], [3, -24.4], [-2, -24]], '#4a3122');
     if (era) { p.dot(0.2, -26, 4.4, '#d9b96a', 3.6); p.dot(0.2, -24.8, 7.6, '#c9a552', 1.7); }
-    if (carry) { p.dot(-7, -14, 5, RESOURCE_COLOR[carry]); p.dot(-8, -15.5, 1.8, '#ffffff70'); }
+    if (carry === 'wood') for (const [x, y] of [[0, 0], [1.6, -3.4], [-1.8, -3]] as const) { p.line([[-15 + x, -16.5 + y], [10 + x, -20.5 + y]], '#5f452f', 4.2); p.line([[-15 + x, -17.5 + y], [9 + x, -21.4 + y]], '#9a7650', 1.6); p.dot(-15 + x, -16.5 + y, 2, '#e8c998'); }
+    else if (carry) { // A basket on the back, heaped with what they found.
+      p.poly([[-14, -17], [-4.4, -17], [-5.4, -7.5], [-12.6, -7.5]], '#8a6238'); p.line([[-13.6, -14], [-4.8, -14]], '#b98d5a', 1.3); p.line([[-13, -10.8], [-5.2, -10.8]], '#b98d5a', 1.3); p.line([[-14.4, -17], [-4, -17]], '#c9a06a', 2);
+      if (carry === 'food') for (const [x, y] of [[-12, -18.4], [-9.4, -19.6], [-6.6, -18.4], [-10.8, -20.6], [-7.8, -20.8]] as const) { p.dot(x, y, 1.9, '#d8375f'); p.dot(x - 0.6, y - 0.6, 0.6, '#ffd0da'); }
+      else { const [dark, light] = carry === 'gold' ? ['#a5700f', '#ffd35a'] : ['#7f8592', '#d5d9e0']; for (const [x, y, r] of [[-11.4, -18.2, 3], [-6.6, -18, 2.8], [-9, -20.6, 3.1]] as const) { p.poly([[x - r, y + 1.6], [x - r * 0.5, y - r], [x + r * 0.7, y - r * 0.8], [x + r, y + 1.6]], dark); p.poly([[x - r, y + 1.6], [x - r * 0.5, y - r], [x + r * 0.2, y - r * 0.4], [x, y + 1.6]], light); } }
+    }
     const a = -0.9 + k * 1.7, x = 4 + Math.cos(a) * 11, y = -14 + Math.sin(a) * 11; p.line([[3, -14], [x, y]], WOOD, 2.2); p.line([[x - 3, y - 3], [x + 4, y + 2]], era ? IRON : BRONZE, 3); g.restore(); return;
   }
   helmet(p, t, look.helmet);

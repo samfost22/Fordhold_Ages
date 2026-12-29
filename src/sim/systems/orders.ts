@@ -9,6 +9,7 @@ import { gather, returnCargo } from './gathering';
 import { sight, travel } from './movement';
 import { findWork } from './production';
 import { astray, haul } from './towns';
+import { board, fetch, land } from './ships';
 import { soldier } from './soldiers';
 
 export function setOrder(u: Unit, o: Order | null): void { noteOrder(u, o); u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
@@ -26,6 +27,9 @@ export function stepUnit(w: World, u: Unit): void {
     case 'build': return construct(w, u, o);
     case 'attack': return attack(w, u, o);
     case 'haul': return haul(w, u, o);
+    case 'board': return board(w, u, o);
+    case 'fetch': return fetch(w, u, o);
+    case 'land': return land(w, u, o);
     case 'rank': return;
     case 'move':
       if (o.to !== undefined && astray(w, u, o.to)) return;

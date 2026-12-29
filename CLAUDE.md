@@ -69,6 +69,14 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - Seasons and weather are looks, for every match but the famous battles: see below.
 - Drawing looks only at tiles in view (`tilesIn`), and the ground is painted in pieces (`render/terrain.ts`). Never loop over all tiles or trees for a picture.
 
+## Ships
+- Only the living Europe has a sea. `seaOf` in `world.ts` is the one body of water at least 2 tiles wide that joins the coasts, never a river or lake. A ship is a unit with `UnitDef.sea`: ask `afloat`. Ask `barred` or `barredAt` whether a tile is shut for someone, never `isBlocked` alone, which knows only land.
+- Every way has a `sea` flag (`route`, `footway`, `wayOf`, `ashore`, `around`). Land and sea keep separate charts. `beach` finds where a ship and people meet.
+- People on board live in `Unit.aboard` and nowhere else, so nothing that walks over `units` sees them. Whoever counts or feeds people has to look there (`population`, `feedCrew`, `stranded`, `hashWorld`, `sim/snapshot.ts`). They come ashore under a **new id**, because entities stay in id order. The `landed` event carries the old one as `was`, so that saved groups can follow.
+- Goods go on board and ashore only at a harbor (`dockOf`), people on any flat beach. A sunk ship takes everything with it and says so (`sunk`).
+- On land one can only strike a ship in range, and the other way round. Nobody runs after a ship.
+- Harbors and ships must never get into a scenario or the campaign (`TOWNSPEOPLE`, `placeable`, `knows`).
+
 ## Seasons and nature
 - `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask. A rule that depends on winter would need its own state in the sim, and the user's word first.
 - `client.look` (`all`, `calm`, `summer`) is what a person chose. Battles and the builder always show `SUMMER`.

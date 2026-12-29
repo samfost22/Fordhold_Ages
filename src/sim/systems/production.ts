@@ -1,8 +1,8 @@
 import { BUILDINGS, NODES, TECHS } from '../data';
 import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks } from '../upgrades';
 import { ONE, RESOURCES, type Building, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
-import { addUnit, blockedAt, buildings, getNode, population, tileOf, units } from '../world';
-import { around } from '../ranks';
+import { addUnit, afloat, blockedAt, inMap, isSea, buildings, getNode, population, tileOf, units } from '../world';
+import { around, moorings } from '../ranks';
 import { canAfford, forums, pay, storeOf, townOf } from '../towns';
 import { farmFor, nearestSource } from './gathering';
 import { setOrder } from './orders';
@@ -14,12 +14,13 @@ export function produce(w: World, b: Building): void {
   if (q.progress < ticks) q.progress++;
   if (q.progress < ticks) return;
   if (isTech(q.type)) { b.queue.shift(); return completeTech(w, b.owner, q.type); }
-  const pop = population(w, b.owner); if (pop.used >= pop.cap) return;
-  const at = exit(w, b); if (!at) return;
+  const sails = afloat({ type: q.type }), pop = population(w, b.owner); if (!sails && pop.used >= pop.cap) return; // A ship needs no Domus.
+  const at = exit(w, b, b.rally, sails); if (!at) return;
   b.queue.shift();
   const u = addUnit(w, q.type, b.owner, at[0] * ONE + ONE / 2, at[1] * ONE + ONE / 2);
   w.players[b.owner].stats.trained++; w.events.push({ type: 'trained', owner: b.owner });
   if (!b.rally) { if (u.type === 'villager' && !w.players[b.owner].ai) findWork(w, u); return; }
+  if (sails) { const [x, y] = moorings(w, [u], b.rally.x, b.rally.y).get(u.id)!; return setOrder(u, { kind: 'move', x, y, aggressive: false }); }
   const n = b.rally.target === null ? null : getNode(w, b.rally.target);
   const field = u.type === 'villager' && b.rally.target !== null && w.entities.get(b.rally.target)?.kind === 'building' ? farmFor(w, u, b.rally.target) ?? nearestSource(w, u, 'food') : null;
   if (field) return setOrder(u, { kind: 'gather', target: field.id, resource: 'food' });
@@ -32,11 +33,11 @@ function standing(w: World, u: Unit, x: number, y: number): { x: number; y: numb
 }
 /**
  * True for a side that lost all its people and can never train anyone again. Without this rule such a match has no end.
- * A cart on its way counts as somebody, because what it carries can pay for new villagers.
+ * A cart on its way counts as somebody, because what it carries can pay for new villagers. An empty transport does not.
  * A side that never lost anybody is exempt, so a scenario can still hold an empty town that has to be razed.
  */
 export function stranded(w: World, p: PlayerId): boolean {
-  if (p === w.europe?.warband.side || !w.players[p].stats.lost || !units(w, p).next().done) return false;
+  if (p === w.europe?.warband.side || !w.players[p].stats.lost) return false; for (const u of units(w, p)) if (u.type !== 'transport' || u.aboard || u.load) return false;
   return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(storeOf(w, b), queueCost(w, p, t)))));
 }
 /** Carries out the town's standing orders. Builds whichever chosen soldier there are fewest of, so a mix stays even. */
@@ -61,15 +62,15 @@ export function findWork(w: World, u: Unit): void {
   share.sort((a, b) => hands[a[0]] * b[1] - hands[b[0]] * a[1] || b[1] - a[1]);
   for (const [r] of share) { const n = nearestSource(w, u, r, 16); if (n) return setOrder(u, { kind: 'gather', target: n.id, resource: r }); }
 }
-/** Free perimeter tile closest to the rally point, or to `toward`. */
-export function exit(w: World, b: Building, toward = b.rally): [number, number] | null {
+/** Free perimeter tile closest to the rally point, or to `toward`. For ships it lies in the open sea. */
+export function exit(w: World, b: Building, toward = b.rally, sea = false): [number, number] | null {
   const gx = toward?.x ?? b.tx + 2, gy = toward?.y ?? b.ty + b.size + 2;
   for (let m = 1; m <= 3; m++) {
     let best: [number, number] | null = null, bd = Infinity;
     for (let y = b.ty - m; y < b.ty + b.size + m; y++) for (let x = b.tx - m; x < b.tx + b.size + m; x++) {
       const edge = x === b.tx - m || y === b.ty - m || x === b.tx + b.size + m - 1 || y === b.ty + b.size + m - 1;
       const d = (x - gx) * (x - gx) + (y - gy) * (y - gy);
-      if (edge && d < bd && !blockedAt(w, x, y)) { bd = d; best = [x, y]; }
+      if (edge && d < bd && (sea ? inMap(w, x, y) && isSea(w, y * w.size + x) : !blockedAt(w, x, y))) { bd = d; best = [x, y]; }
     }
     if (best) return best;
   }

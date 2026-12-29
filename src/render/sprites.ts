@@ -139,6 +139,18 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     for (let i = e > 1 ? 1 : 0; i < 3; i++) { const [a, b] = iso(0.85 + i * 0.7, 2.05); p.line([[a, b], [a, b - 25]], '#6d4f36', 4); p.line([[a - 9, b - 17], [a + 9, b - 17]], '#6d4f36', 3); p.dot(a, b - 27, 4.4, '#d8c08a'); shield(0.85 + i * 0.7 + 0.07, 2.12, 13); }
     for (let i = 0; i < 9; i++) { if (i < 3 || i > 5) stake(p, 0.2 + i * 0.33, 2.9, 11); stake(p, 2.9, 0.2 + i * 0.33, 11); } flag(p, t, 2.6, 2.55, 0, 58);
   },
+  harbor(p, t, e) { // Any side may face the sea, so the quay runs all around. The jetties are painted apart, where the water is.
+    p.box(0.04, 0.04, 2.92, 2.92, 0, 6, TUFA); courses(p, 0.04, 0.04, 2.92, 2.92, 0, 6, 6); p.poly([iso(0.2, 0.2, 6), iso(2.8, 0.2, 6), iso(2.8, 2.8, 6), iso(0.2, 2.8, 6)], '#c9b58c');
+    const W = e > 1 ? t.wall : WATTLE, h = 24 + e * 4; p.box(0.3, 0.3, 2.3, 0.95, 6, h, W); if (e > 1) band(p, 0.3, 0.3, 2.3, 0.95, 6, 8, t); else frame(p, 0.3, 0.3, 2.3, 0.95, 6, h);
+    // Open sheds, wide enough for a hull, as ships were laid up on land.
+    for (let i = 0; i < 3; i++) { const x = 0.46 + i * 0.72; p.poly([iso(x, 1.25, 6), iso(x + 0.52, 1.25, 6), iso(x + 0.52, 1.25, 24), iso(x + 0.26, 1.25, 30), iso(x, 1.25, 24)], DARK); const [a, b] = iso(x + 0.26, 1.25, 8); p.poly([[a - 7, b - 6], [a, b + 2], [a + 7, b - 2], [a, b - 11]], '#9a6b41'); p.line([[a, b + 2], [a, b - 13]], '#4b2f1c', 2.2); }
+    p.gable(0.18, 0.18, 2.54, 1.19, 6 + h, 20, e ? t.roof : THATCH, W[1], 'x');
+    // A crane with a load on its rope, jars, timber, and posts to tie ships to.
+    const [cx, cy] = iso(2.2, 2.1, 6); p.line([[cx - 9, cy + 2], [cx, cy - 46]], '#7a583b', 4); p.line([[cx + 9, cy + 2], [cx, cy - 46]], '#5e432e', 4); p.line([[cx, cy - 44], [cx + 22, cy - 56]], '#7a583b', 3.6); p.line([[cx + 21, cy - 55], [cx + 21, cy - 26]], '#3f2e22', 1.4); p.poly([[cx + 14, cy - 26], [cx + 28, cy - 26], [cx + 28, cy - 15], [cx + 14, cy - 15]], '#b98d60', '#5e432e');
+    for (const [x, y] of [[0.5, 2.1], [0.72, 2.2], [0.5, 2.36], [0.75, 2.44], [0.98, 2.32]] as const) { const [a, b] = iso(x, y, 6); p.poly([[a - 3.6, b], [a - 5.2, b - 8], [a - 1.8, b - 13], [a + 1.8, b - 13], [a + 5.2, b - 8], [a + 3.6, b]], '#b8603a'); p.line([[a - 2.6, b - 2], [a - 3.6, b - 8]], '#e09a70', 1.5); p.dot(a, b - 13, 2.2, '#7a3a20', 1.3); }
+    for (const [x, z] of [[1.3, 5], [1.42, 5], [1.36, 11]] as const) { const q = iso(x, 1.75, 6 + z), r = iso(x, 2.65, 6 + z); p.line([q, r], '#8d6642', 7); p.dot(r[0], r[1], 3.4, '#e8c998'); }
+    for (const [x, y] of [[0.14, 2.86], [1.5, 2.86], [2.86, 2.86], [2.86, 1.5], [2.86, 0.14]] as const) p.post(x, y, 6, 11, '#8a6741', '#4d3726', 5.5); flag(p, t, 0.32, 1.75, 6, 62);
+  },
 };
 export const buildingSprite = (type: BuildingType, owner: PlayerId, era = 0, badges = 0, snow = 0, crop = 1): Sprite => { const s = BUILDINGS[type].size; return sprite(`${type}/${owner}/${era}/${badges}/${snow}/${type === 'farm' ? crop : ''}`, s * 64 + 80, s * 32 + 150, s * 32 + 16, 138, p => { p.snow = snow; p.crop = crop; if (s > 1 && type !== 'farm') p.poly([iso(0.2, s - 0.1), iso(s, s), iso(s + s * 0.22, s * 0.45), iso(s * 0.75 + 0.4, -0.2), iso(0.2, 0.2)], '#1b233a45'); PAINT[type](p, TEAMS[owner], era); for (let i = 0; i < badges; i++) { const [a, b] = iso(s - 0.1, s - 0.12 - i * 0.4); p.line([[a, b], [a, b - 26]], '#4d3b30', 2.2); p.dot(a, b - 28, 5.5, '#8a5f12'); p.dot(a, b - 28, 4.2, '#f0b92e'); p.dot(a - 1.2, b - 29.2, 1.4, '#ffe9b0'); }; }); };
 

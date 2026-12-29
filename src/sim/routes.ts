@@ -1,7 +1,7 @@
 import { Heap } from './heap';
 import { findPath, goalDistance, type PathGrid } from './pathfind';
-import { type PathGoal, type PlayerId, type World } from './types';
-import { closed, isBlocked, isEdge, pathGrid } from './world';
+import { Terrain, type PathGoal, type PlayerId, type World } from './types';
+import { closed, isBlocked, isEdge, isSea, pathGrid, seaOf } from './world';
 
 /**
  * Ways for many people at once. Whoever is second to ask for the same goal in a tick starts a shared search, which spreads
@@ -57,17 +57,17 @@ interface Tick { tick: number; asked: Map<string, Shared>; fields: Field[]; used
 const ticks = new WeakMap<World, Tick>();
 
 /** The way for one person, up to the closest tile that can be reached. Empty if there is none closer than `start`. */
-export function route(w: World, owner: PlayerId, start: number, goal: PathGoal): number[] {
-  const leg = waypoint(w, start, goal, owner), { path, reached } = shared(w, owner, start, leg ?? goal);
+export function route(w: World, owner: PlayerId, start: number, goal: PathGoal, sea = false): number[] {
+  const leg = waypoint(w, start, goal, owner, sea), { path, reached } = shared(w, owner, start, leg ?? goal, sea);
   // The next leg begins before this one ends, so that an army does not squeeze through a single point.
   return leg && reached && path.length > 2 * EARLY ? path.slice(0, -EARLY) : path;
 }
 /** How many tiles a search may look at. A goal nearby that takes more than this has no way worth the name. */
 export const effort = (w: World, start: number, goal: PathGoal): number => (w.size > BIG ? Math.min(LIMIT, 3000 + Math.floor(goalDistance(start % w.size, Math.floor(start / w.size), goal) / 7)) : Infinity);
-function shared(w: World, owner: PlayerId, start: number, goal: PathGoal): { path: number[]; reached: boolean } {
+function shared(w: World, owner: PlayerId, start: number, goal: PathGoal, sea: boolean): { path: number[]; reached: boolean } {
   let now = ticks.get(w); if (!now) { now = { tick: -1, asked: new Map(), fields: [], used: 0 }; ticks.set(w, now); }
   if (now.tick !== w.tick) { now.tick = w.tick; now.asked.clear(); now.used = 0; }
-  const key = `${owner}/${goal.x}/${goal.y}/${goal.size}`, grid = pathGrid(w, owner), s = now.asked.get(key);
+  const key = `${sea ? 'sea' : owner}/${goal.x}/${goal.y}/${goal.size}`, grid = pathGrid(w, owner, sea), s = now.asked.get(key);
   if (s && !grid.blocked(start)) {
     const to = s.instead === null ? goal : { x: s.instead % w.size, y: Math.floor(s.instead / w.size), size: 0 };
     if (!s.field && now.used < FIELDS) { s.field = now.fields[now.used] ??= new Field(); now.used++; s.field.begin(grid, to); }
@@ -80,12 +80,12 @@ function shared(w: World, owner: PlayerId, start: number, goal: PathGoal): { pat
 
 /** Pieces of connected land in squares of 8 tiles, and which of them touch. */
 interface Rough { piece: Int32Array; /** A tile in the middle of each piece. */ mid: number[]; next: [to: number, cost: number][][]; /** Pieces that can be reached from each other on foot share a number. */ land: number[]; plans: Map<number, Int32Array>; /** Answers of `close` by pair of pieces. */ pairs: Map<number, boolean> }
-const CELL = 8, roughs = new WeakMap<World, Rough>();
+const CELL = 8, roughs = new WeakMap<World, Rough>(), charts = new WeakMap<World, Rough>();
 const apart = (N: number, a: number, b: number): number => { const dx = Math.abs((a % N) - (b % N)), dy = Math.abs(Math.floor(a / N) - Math.floor(b / N)); return dx > dy ? dx * STRAIGHT + dy * (SQRT2 - STRAIGHT) : dy * STRAIGHT + dx * (SQRT2 - STRAIGHT); };
-/** Terrain never changes during a match, so this is worked out once. Trees and buildings are left to the search on the way. */
-export function rough(w: World): Rough {
-  const known = roughs.get(w); if (known) return known;
-  const N = w.size, open = (t: number): boolean => !closed(w, t) && !isEdge(w, t), piece = new Int32Array(N * N).fill(-1), mid: number[] = [], next: [number, number][][] = [];
+/** Terrain never changes during a match, so this is worked out once, for people on land and for ships at sea. Trees and buildings are left to the search on the way. */
+export function rough(w: World, sea = false): Rough {
+  const kept = sea ? charts : roughs, known = kept.get(w); if (known) return known;
+  const N = w.size, open = (t: number): boolean => (sea ? isSea(w, t) : !closed(w, t) && !isEdge(w, t)), piece = new Int32Array(N * N).fill(-1), mid: number[] = [], next: [number, number][][] = [];
   for (let t = 0; t < N * N; t++) if (open(t) && piece[t]! < 0) {
     const id = mid.length, all = [t], cx = Math.floor((t % N) / CELL), cy = Math.floor(Math.floor(t / N) / CELL); piece[t] = id; let sx = 0, sy = 0;
     for (let i = 0; i < all.length; i++) { const q = all[i]!, x = q % N, y = Math.floor(q / N); sx += x; sy += y; for (const [dx, dy] of SIDES) { const a = x + dx, b = y + dy, to = b * N + a; if (a >= cx * CELL && a < (cx + 1) * CELL && b >= cy * CELL && b < (cy + 1) * CELL && a < N && b < N && piece[to]! < 0 && open(to)) { piece[to] = id; all.push(to); } } }
@@ -96,7 +96,7 @@ export function rough(w: World): Rough {
     const cost = apart(N, mid[a]!, mid[b]!); next[a]!.push([b, cost]); next[b]!.push([a, cost]);
   }
   const land = mid.map(() => -1); for (let i = 0; i < land.length; i++) if (land[i]! < 0) { land[i] = i; const all = [i]; for (const p of all) for (const [q] of next[p]!) if (land[q]! < 0) { land[q] = i; all.push(q); } }
-  const r = { piece, mid, next, land, plans: new Map(), pairs: new Map() }; roughs.set(w, r); return r;
+  const r = { piece, mid, next, land, plans: new Map(), pairs: new Map() }; kept.set(w, r); return r;
 }
 const SIDES: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 /** How far every piece of land is from piece `goal`, on foot. */
@@ -114,31 +114,52 @@ export function close(w: World, from: number, to: number): boolean {
   while (heap.size && !ok) { const p = heap.pop(); if (p === b) ok = true; for (const [q, cost] of r.next[p]!) { const c = d.get(p)! + cost; if (c <= most && c < (d.get(q) ?? Infinity)) { d.set(q, c); heap.push(c, q); } } }
   r.pairs.set(key, ok); return ok;
 }
-/** The closest tile to (x, y) on the same land as `start`. Null on land without a way, or beyond `reach` tiles. */
-export function ashore(w: World, start: number, x: number, y: number, reach = w.size): number | null {
-  const r = rough(w), N = w.size, home = r.land[r.piece[start]!]; if (home === undefined) return null;
-  for (let k = 0; k <= reach; k++) { let best = -1, bd = Infinity; for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i += Math.abs(j) === k ? 1 : 2 * k || 1) { const a = x + i, b = y + j; if (a < 0 || b < 0 || a >= N || b >= N) continue; const t = b * N + a, p = r.piece[t]!, d = i * i + j * j; if (p >= 0 && r.land[p] === home && d < bd) { bd = d; best = t; } } if (best >= 0) return best; }
+/** The closest tile to (x, y) on the same land as `start`, or with `sea` on the same sea, or on any land if there is no `start`. Null on land without a way, or beyond `reach` tiles. */
+export function ashore(w: World, start: number | null, x: number, y: number, reach = w.size, sea = false): number | null {
+  const r = rough(w, sea), N = w.size, home = start === null ? null : r.land[r.piece[start]!]; if (home === undefined) return null;
+  for (let k = 0; k <= reach; k++) { let best = -1, bd = Infinity; for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i += Math.abs(j) === k ? 1 : 2 * k || 1) { const a = x + i, b = y + j; if (a < 0 || b < 0 || a >= N || b >= N) continue; const t = b * N + a, p = r.piece[t]!, d = i * i + j * j; if (p >= 0 && (home === null || r.land[p] === home) && d < bd) { bd = d; best = t; } } if (best >= 0) return best; }
   return null;
 }
-/** Length of the way on foot by the rough plan, in thousandths of a tile, or null if there is none. */
-export function footway(w: World, from: number, to: number): number | null { const r = rough(w), a = r.piece[from]!, b = r.piece[to]!; return a < 0 || b < 0 || r.land[a] !== r.land[b] ? null : planTo(r, b)[a]!; }
+/** Length of the way on foot by the rough plan, or with `sea` by ship, in thousandths of a tile, or null if there is none. */
+export function footway(w: World, from: number, to: number, sea = false): number | null { const r = rough(w, sea), a = r.piece[from]!, b = r.piece[to]!; return a < 0 || b < 0 || r.land[a] !== r.land[b] ? null : planTo(r, b)[a]!; }
 /** Tiles along that way, one in each piece of land it crosses, or null if there is none. For drawing it and for judging what lies beside it. */
-export function wayOf(w: World, from: number, to: number): number[] | null {
-  const r = rough(w), a = r.piece[from]!, b = r.piece[to]!; if (footway(w, from, to) === null) return null;
+export function wayOf(w: World, from: number, to: number, sea = false): number[] | null {
+  const r = rough(w, sea), a = r.piece[from]!, b = r.piece[to]!; if (footway(w, from, to, sea) === null) return null;
   const d = planTo(r, b), out = [from]; for (let p = a; p !== b;) { let best = -1; for (const [q, cost] of r.next[p]!) if (d[q]! + cost === d[p]! && (best < 0 || q < best)) best = q; p = best; if (p !== b) out.push(r.mid[p]!); }
   out.push(to); return out;
 }
 /** Where to head for first when the goal is far off, or null if it is close enough to search for directly. */
-function waypoint(w: World, start: number, goal: PathGoal, owner: PlayerId): PathGoal | null {
+function waypoint(w: World, start: number, goal: PathGoal, owner: PlayerId, sea: boolean): PathGoal | null {
   const N = w.size; if (N <= BIG || goalDistance(start % N, Math.floor(start / N), goal) < LEG) return null;
-  const r = rough(w), end = ashore(w, start, goal.x + (goal.size >> 1), goal.y + (goal.size >> 1)); if (end === null) return null;
+  const r = rough(w, sea), end = ashore(w, start, goal.x + (goal.size >> 1), goal.y + (goal.size >> 1), N, sea); if (end === null) return null;
   const d = planTo(r, r.piece[end]!); let p = r.piece[start]!; if (d[p]! <= FAR) return null;
   // The same few stops for everyone on the way there, so that they can share the search.
   const stop = Math.floor((d[p]! - LEG / 2) / LEG) * LEG;
   while (d[p]! > stop) { let best = -1; for (const [q, cost] of r.next[p]!) if (d[q]! + cost === d[p]! && (best < 0 || q < best)) best = q; p = best; }
   const m = r.mid[p]!, mx = m % N, my = Math.floor(m / N);
-  for (let k = 0; k < CELL; k++) for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i += Math.abs(j) === k ? 1 : 2 * k || 1) { const x = mx + i, y = my + j, t = y * N + x; if (x >= 0 && y >= 0 && x < N && y < N && r.piece[t]! >= 0 && r.land[r.piece[t]!] === r.land[p] && !isBlocked(w, t, owner)) return { x, y, size: 0 }; }
+  for (let k = 0; k < CELL; k++) for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i += Math.abs(j) === k ? 1 : 2 * k || 1) { const x = mx + i, y = my + j, t = y * N + x; if (x >= 0 && y >= 0 && x < N && y < N && r.piece[t]! >= 0 && r.land[r.piece[t]!] === r.land[p] && (sea || !isBlocked(w, t, owner))) return { x, y, size: 0 }; }
   return { x: mx, y: my, size: 0 };
+}
+/** Where people and ships meet: flat ground with open sea beside it, as pairs of tiles in the order of the map. */
+const shores = new WeakMap<World, (readonly [land: number, sea: number])[]>();
+function beaches(w: World): (readonly [land: number, sea: number])[] {
+  let all = shores.get(w); if (all) return all; all = []; const N = w.size, sea = seaOf(w);
+  for (let t = 0; t < N * N; t++) if (w.terrain[t] === Terrain.Grass && !isEdge(w, t)) { const at = [t + 1, t + N, t - 1, t - N].find(q => sea[q]); if (at !== undefined) all.push([t, at]); }
+  shores.set(w, all); return all;
+}
+/** The beach where someone at tile `land` and a ship at tile `ship` meet soonest. A ship is twice as fast as people on foot. It needs room for a few people to stand. Null if there is no such place. */
+export function beach(w: World, owner: PlayerId, land: number, ship: number): { land: number; sea: number } | null {
+  const N = w.size, L = rough(w), S = rough(w, true), a = L.piece[land]!, b = S.piece[ship]!; if (a < 0 || b < 0) return null;
+  const walk = planTo(L, a), sail = planTo(S, b); let best: { land: number; sea: number } | null = null, bd = Infinity;
+  for (const [l, s] of beaches(w)) {
+    const p = L.piece[l]!, q = S.piece[s]!; if (L.land[p] !== L.land[a] || S.land[q] !== S.land[b]) continue;
+    const d = 2 * Math.max(walk[p]!, apart(N, land, l)) + Math.max(sail[q]!, apart(N, ship, s)); if (d < bd && !isBlocked(w, l, owner) && roomy(w, l, owner)) { bd = d; best = { land: l, sea: s }; }
+  }
+  return best;
+}
+/** Whether a few people can stand around tile `t`. */
+function roomy(w: World, t: number, owner: PlayerId): boolean {
+  const N = w.size, all = [t]; for (let i = 0; i < all.length && all.length < 6; i++) for (const [dx, dy] of SIDES) { const to = all[i]! + dy * N + dx; if (!isBlocked(w, to, owner) && !all.includes(to)) all.push(to); } return all.length >= 6;
 }
 /** Whether a map is so big that ways are walked in legs. */
 export const inLegs = (w: World): boolean => w.size > BIG;

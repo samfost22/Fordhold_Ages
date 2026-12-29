@@ -1,6 +1,6 @@
 import type { Loop } from '../client/loop';
 import { isRun, type ClientState } from '../client/state';
-import { BUILDINGS, NODES, SUPPLY, UNITS } from '../sim/data';
+import { ABOARD, BUILDINGS, NODES, SUPPLY, UNITS } from '../sim/data';
 import { placeName, storeOf } from '../sim/towns';
 import { ONE, RESOURCES, Terrain, Vis, type Building, type BuildingType, type Entity, type ResourceKind, type ResourceNode, type SimEvent, type Stock, type Unit, type UnitType } from '../sim/types';
 import { badgesOf, buildTicks, hasTech, maxHp, maxUnitHp, tierOf, unitReload } from '../sim/upgrades';
@@ -14,6 +14,7 @@ import { Fog } from './fog';
 import { Pen, type Ctx } from './pen';
 import { drawUnit, GIRTH } from './people';
 import { Poses } from './poses';
+import { isShip, jetties, jetty, shipSprite, type ShipType } from './ships';
 import { drawRoads, drawSupply } from './roads';
 import { logsSprite, nodeSprite, SHAPES, stumpSprite, treeAt, TREES, treeSprite, yardSprite } from './nature';
 import { climate, cover, cropStage, leafStage, seasonOf, snowStage, SUMMER, weatherAt, type Season } from './season';
@@ -49,7 +50,7 @@ export class Renderer {
       if (e.type === 'death') this.effects.push({ kind: e.size ? 'rubble' : 'fall', x: e.x / ONE, y: e.y / ONE, size: e.size, color: e.owner === null ? '#888' : TEAMS[e.owner].dark, age: 0, life: e.size ? 9 : 2.5 });
     }
   }
-  reset(): void { const size = this.loop.sim.world.size; this.cam.size = size; this.fog = new Fog(size); this.effects = []; this.hurt.clear(); this.ground = this.land(); this.plant(); }
+  reset(): void { this.courses.clear(); const size = this.loop.sim.world.size; this.cam.size = size; this.fog = new Fog(size); this.effects = []; this.hurt.clear(); this.ground = this.land(); this.plant(); }
   mark(x: number, y: number, color: string): void { this.effects.push({ kind: 'order', x, y, size: 0, color, age: 0, life: 0.6 }); }
   position = (u: Unit): Pt => { const q = this.loop.previous.get(u.id), a = this.loop.alpha; return q ? [(q.x + (u.x - q.x) * a) / ONE, (q.y + (u.y - q.y) * a) / ONE] : [u.x / ONE, u.y / ONE]; };
   /** What the viewer has seen of the map, or null when nothing is hidden. */
@@ -87,7 +88,7 @@ export class Renderer {
     for (const e of w.actors.values()) if (on(iso(centerX(e) / ONE, centerY(e) / ONE)) && this.visible(e)) { if (e.kind === 'unit') { const [x, y] = this.position(e); drawn.push([x + y, e]); } else drawn.push([isFlat(e.type) ? -1 : e.tx + e.ty + e.size, e]); }
     for (const f of this.effects) if (f.kind === 'rubble') { g.globalAlpha = Math.min(1, (f.life - f.age) / 3); for (let i = 0; i < f.size * 6; i++) { const d = f.size * 0.42 * ((i % 5) / 5), q = iso(f.x + Math.cos(i * 2.4) * d, f.y + Math.sin(i * 2.4) * d); p.dot(q[0], q[1], 5 + (i % 4) * 2, i % 3 ? '#78706a' : '#a39a90', 4 + (i % 4)); } g.globalAlpha = 1; }
     drawn.sort((a, q) => a[0] - q[0] || a[1].id - q[1].id);
-    for (const [k, e] of drawn) if (k < 0 && e.kind === 'building') this.building(e, now);
+    for (const [k, e] of drawn) if (k < 0 && e.kind === 'building') this.building(e, now); else if (e.kind === 'building' && e.type === 'harbor') for (const j of jetties(w, e)) { if (!e.complete) g.globalAlpha = 0.4; jetty(p, j); g.globalAlpha = 1; }
     for (const [, e] of drawn) if (sel.has(e.id)) this.ring(e);
     if (w.battle && c.mode === 'play') this.feet(drawn);
     const N = w.size, far = (t: number): number => (t % N) + Math.floor(t / N) + 1; let next = 0; peaks.sort((a, q) => far(a) - far(q) || a - q);
@@ -95,9 +96,10 @@ export class Renderer {
     for (const [k, e] of drawn) {
       if (k < 0) continue;
       if (next < peaks.length && far(peaks[next]!) <= k) { if (device) { device = false; g.setTransform(world); } while (next < peaks.length && far(peaks[next]!) <= k) this.peak(peaks[next++]!); }
-      if (device !== (e.kind !== 'building')) { device = !device; if (device) g.setTransform(1, 0, 0, 1, 0, 0); else g.setTransform(world); }
+      const ship = e.kind === 'unit' && isShip(e.type); if (device !== (e.kind !== 'building' && !ship)) { device = !device; if (device) g.setTransform(1, 0, 0, 1, 0, 0); else g.setTransform(world); }
       if (e.kind === 'building') this.building(e, now);
       else if (e.kind === 'node') this.node(e);
+      else if (ship) this.ship(e, now);
       else this.unit(e, now);
     }
     g.setTransform(world); while (next < peaks.length) this.peak(peaks[next++]!);
@@ -116,7 +118,7 @@ export class Renderer {
     if (!c.debug && c.mode !== 'edit' && !w.battle) { g.save(); g.transform(HX, HY, -HX, HY, 0, 0); g.drawImage(this.fog.canvas, 0, 0); g.restore(); }
     const [mx, my] = cam.toTile(cam.width / 2, cam.height / 2), middle = Math.max(0, Math.min(N - 1, Math.floor(my))) * N + Math.max(0, Math.min(N - 1, Math.floor(mx))); this.sky.draw(g, cam, this.dpr, now, dt, c.mode === 'edit' ? { rain: 0, snow: 0 } : weatherAt(w, c.look, mx, my, this.ground.cold(middle))); g.setTransform(world);
     g.lineWidth = 57; p.poly([iso(-1, -1), iso(N + 1, -1), iso(N + 1, N + 1), iso(-1, N + 1)], null, '#161b2d'); // Whatever leans out over the edge.
-    if (w.battle) this.standards(); else for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (e.type === 'rider' ? 58 : 46), 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, road: 16, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
+    if (w.battle) this.standards(); else for (const [, e] of drawn) if (e.kind !== 'node' && (sel.has(e.id) || now - (this.hurt.get(e.id) ?? -9999) < 3000)) { const q = e.kind === 'unit' ? iso(...this.position(e)) : iso(centerX(e) / ONE, centerY(e) / ONE); if (e.kind === 'unit') this.bar(q[0], q[1] - (isShip(e.type) ? 84 : e.type === 'rider' ? 58 : 46), isShip(e.type) ? 44 : 24, e.hp / maxUnitHp(w, e)); else this.bar(q[0], q[1] - ({ townCenter: 126, farm: 20, road: 16, wall: 40, gate: 52, tower: 116, house: 78, mill: 84, lumberCamp: 70, miningCamp: 70, barracks: 90, harbor: 84 }[e.type]), e.size === 1 ? 26 : 54, e.hp / maxHp(w, e)); }
     for (const [, e] of drawn) if (e.kind === 'building' && !e.complete && e.owner === c.me) { const q = iso(centerX(e) / ONE, centerY(e) / ONE); this.bar(q[0], q[1] - 16, e.size === 1 ? 22 : 46, e.built / buildTicks(w, e.owner, e.type), '#8fb4f5'); }
     if (!w.battle) for (const [, e] of drawn) if (e.kind === 'unit' && inCover(w, e)) { const q = iso(...this.position(e)); this.leaf(q[0] - 15, q[1] - 40); }
     if (c.mode === 'play' && !w.battle) for (const [, e] of drawn) if (e.kind === 'unit' && e.owner === c.me && (e.hungry || !inSupply(w, e))) { const q = iso(...this.position(e)); this.loaf(q[0] + 15, q[1] - (BIG.has(e.type) ? 56 : 40), e.hungry); }
@@ -130,7 +132,7 @@ export class Renderer {
     }
     if (c.stamp) {
       const s = c.stamp; g.lineWidth = 1.5; for (const [x, y] of s.tiles) p.tile(x, y, 1, 1, s.ok ? '#ffffff40' : '#ff514877', s.ok ? '#ffffff' : '#ff9d8a');
-      const o = s.tiles[0]; if (o && s.art) { g.globalAlpha = 0.7; if (s.art in BUILDINGS) this.blit(buildingSprite(s.art as BuildingType, s.owner, tierOf(w, s.art as BuildingType, s.owner)), iso(o[0], o[1]), 1); else if (s.art in UNITS) { const q = iso(o[0] + 0.5, o[1] + 0.5); g.save(); g.translate(q[0], q[1]); drawUnit(p, s.art as UnitType, TEAMS[s.owner], 0, 0, null, w.players[s.owner].level - 1); g.restore(); } g.globalAlpha = 1; }
+      const o = s.tiles[0]; if (o && s.art) { g.globalAlpha = 0.7; if (s.art in BUILDINGS) this.blit(buildingSprite(s.art as BuildingType, s.owner, tierOf(w, s.art as BuildingType, s.owner)), iso(o[0], o[1]), 1); else if (s.art in UNITS && !isShip(s.art as UnitType)) { const q = iso(o[0] + 0.5, o[1] + 0.5); g.save(); g.translate(q[0], q[1]); drawUnit(p, s.art as UnitType, TEAMS[s.owner], 0, 0, null, w.players[s.owner].level - 1); g.restore(); } g.globalAlpha = 1; }
     }
     if (c.debug) drawDebugWorld(p, this.loop, c, cam, this.position);
     if (c.box) { const { x0, y0, x1, y1 } = c.box; g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); g.fillStyle = '#8fb4f533'; g.strokeStyle = '#ffffff'; g.lineWidth = 1.5; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.strokeRect(x0, y0, x1 - x0, y1 - y0); }
@@ -175,6 +177,14 @@ export class Renderer {
     const { g } = this, [x, y] = iso(...this.position(u)), z = this.cam.zoom * this.dpr, reload = unitReload(this.loop.sim.world, u), moving = u.block !== undefined ? this.walks(u) : u.path.length > 0 && u.state !== 'attacking', work = u.state === 'gathering' || u.state === 'building';
     this.poses.draw(g, { type: u.type, owner: u.owner, facing: u.facing, walk: moving ? now / 85 + u.id : 0, swing: work ? (now / 650 + u.id * 0.3) % 1 : u.state === 'attacking' && u.cooldown > reload - 8 ? (reload - u.cooldown + this.loop.alpha + 0.2) / 9 : 0, carry: u.carry?.resource ?? (u.load ? most(u.load) : null), era: this.loop.sim.world.players[u.owner].level - 1, wall: u.shield }, (x - this.cam.x) * z + this.canvas.width / 2, (y - this.cam.y) * z + this.canvas.height / 2, z);
   }
+  /** Ships keep the heading in which they last moved. */
+  private readonly courses = new Map<number, number>();
+  private ship(u: Unit, now: number): void {
+    const { g, pen: p } = this, q = this.loop.previous.get(u.id), dx = q ? u.x - q.x : 0, dy = q ? u.y - q.y : 0, sails = Math.abs(dx) + Math.abs(dy) > 60, old = this.courses.get(u.id) ?? 0, heading = sails ? headingOf(dx, dy) : old; if (sails) this.courses.set(u.id, heading);
+    const [x, y] = iso(...this.position(u)), full = (u.aboard?.length ?? 0) / ((UNITS[u.type].hold ?? 1) / ABOARD.each), bob = Math.sin(now / 700 + u.id) * 1.3;
+    if (sails) { const [hx, hy] = HEADINGS[heading]!, k = hx && hy ? 0.707 : 1, at = (a: number, b: number): Pt => { const [i, j] = iso(hx * k * a - hy * k * b, hy * k * a + hx * k * b); return [x + i, y + j]; }; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const t = (now / 700 + i / 3) % 1; g.globalAlpha = 0.5 * (1 - t); p.line([at(0.5 - t * 2, s * (0.3 + t * 0.5)), at(0.15 - t * 2, s * (0.38 + t * 0.5))], '#e8f6ff', 2); } g.globalAlpha = 1; }
+    this.blit(shipSprite(u.type as ShipType, u.owner, { heading, sail: sails, people: u.aboard ? Math.max(1, Math.round(full * 3)) : 0, goods: u.load ? most(u.load) : null }), [x, y + bob], 1);
+  }
   /** In a block people follow their place, not a path of their own, so what counts is whether they really move. */
   private walks(u: Unit): boolean { const q = this.loop.previous.get(u.id); return !!q && Math.abs(q.x - u.x) + Math.abs(q.y - u.y) > 20; }
   /** Battles: a ring under everyone in a chosen block, as one stroke because it can be hundreds. */
@@ -209,7 +219,7 @@ export class Renderer {
   }
   private ring(e: Entity): void {
     const g = this.g; g.strokeStyle = e.kind !== 'node' && e.owner !== this.client.me ? '#ff9d8a' : '#ffffff'; g.lineWidth = 2;
-    if (e.kind === 'unit') { const q = iso(...this.position(e)); g.beginPath(); const big = BIG.has(e.type); g.ellipse(q[0], q[1], big ? 20 : 12, big ? 11 : 6.5, 0, 0, 7); g.stroke(); if (e.shield) this.front(e, q); } else this.pen.tile(e.tx, e.ty, e.size, e.size, null, g.strokeStyle);
+    if (e.kind === 'unit') { const q = iso(...this.position(e)); g.beginPath(); const ship = isShip(e.type), big = BIG.has(e.type); g.ellipse(q[0], q[1], ship ? 46 : big ? 20 : 12, ship ? 25 : big ? 11 : 6.5, 0, 0, 7); g.stroke(); if (e.shield) this.front(e, q); } else this.pen.tile(e.tx, e.ty, e.size, e.size, null, g.strokeStyle);
   }
   /** Gold edge on the side a shield wall protects. */
   private front(u: Unit, q: Pt): void {

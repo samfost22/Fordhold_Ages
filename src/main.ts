@@ -65,6 +65,9 @@ function boot(saved: Saved): void {
     if (e.type === 'taken') { const town = placeName(e.place), mine = e.owner === client.me, f = [...buildings(loop.sim.world)].find(b => b.town?.place === e.place), at: [number, number] | null = f ? [f.tx + 2, f.ty + 2] : null; if (e.by === client.me) tell(`${town} is yours, with its stores${e.people ? ` and ${e.people} people` : ''}`, at); else if (mine) tell(`${town} is lost. The ${sideName(loop.sim.world, e.by)} carry off its stores`, at, true); }
     if (e.type === 'robbed') { const at: [number, number] = [e.x / ONE, e.y / ONE]; if (e.owner === client.me) tell(`The ${sideName(loop.sim.world, e.by)} have robbed a cart with ${e.goods} goods`, at, true); else if (e.by === client.me) tell(`You have taken a cart with ${e.goods} goods`, at); }
     if (e.type === 'delivered' && e.owner === client.me) say(client, `${e.goods} goods have reached ${placeName(e.place)}`);
+    if (e.type === 'sunk') { const at: [number, number] = [e.x / ONE, e.y / ONE], lost = [e.people ? `${e.people} people` : '', e.goods ? `${e.goods} goods` : ''].filter(Boolean).join(' and '); if (e.owner === client.me) tell(`A ship has sunk${lost ? ` with ${lost}` : ''}`, at, true); }
+    if (e.type === 'boarded' && e.owner === client.me && client.selection.includes(e.id)) client.selection = [...new Set(client.selection.map(i => (i === e.id ? e.ship : i)))];
+    if (e.type === 'landed' && e.owner === client.me) input.landed(e.was, e.id);
     if (e.type === 'rejected' && e.owner === client.me) say(client, e.reason);
     if (e.type === 'hit' && e.owner === client.me && !loop.sim.world.battle) {
       const w = loop.sim.world, o = w.entities.get(e.id); if (!o || o.kind === 'node') return; const x = centerX(o), y = centerY(o), town = w.europe && townNear(w, client.me, x, y, o.kind === 'unit' ? GATE : 20), key = town ? town.id : 0; if (now - (lastWarn.get(key) ?? -Infinity) < (w.europe && !town ? 45000 : 14000)) return; lastWarn.set(key, now);

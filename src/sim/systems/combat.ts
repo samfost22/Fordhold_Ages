@@ -4,11 +4,12 @@ import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { ONE, type Building, type Order, type PathGoal, type PlayerId, type Unit, type World } from '../types';
 import { effort } from '../routes';
-import { bears, blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
+import { afloat, bears, blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
 import { buildingDamage, fromBehind, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
 import { filesOf } from './blocks';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
+import { sink } from './ships';
 import { rob, seize } from './towns';
 
 type Target = Unit | Building;
@@ -52,6 +53,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
   if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : MELEE))) {
     return hit(w, u, t);
   }
+  if (t.kind === 'unit' && afloat(t) !== afloat(u)) { setOrder(u, o.resume); u.think = 60; return; } // Nobody runs after a ship.
   if (t.kind === 'unit' && distanceTo(u.x, u.y, t) <= VOLLEY_RANGE && throwJavelin(w, u, t)) return;
   u.state = 'chasing';
   const goal = t.kind === 'unit' ? { x: tileOf(t.x), y: tileOf(t.y), size: 0 } : { x: t.tx, y: t.ty, size: t.size };
@@ -87,7 +89,7 @@ function blow(w: World, usual: number): number {
   return Math.max(1, Math.floor((usual * (100 - BATTLE.luck + randInt(w, 2 * BATTLE.luck + 1)) + randInt(w, 100)) / 100));
 }
 /** An elephant does not pick one man out of a crowd. */
-function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && !spares(w, u.owner, e) && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
+function sweep(w: World, u: Unit, t: Unit, dmg: number): void { for (const e of [...units(w, t.owner)]) if (e.id !== t.id && !spares(w, u.owner, e) && afloat(e) === afloat(t) && Math.max(Math.abs(e.x - t.x), Math.abs(e.y - t.y)) < ONE) damage(w, e, dmg, u.id); }
 /** The nearest enemy close by who can be shot at or reached in a few steps. Someone behind a wall does not count, or soldiers would keep switching between the two. */
 function beside(w: World, u: Unit, range: number): Unit | null {
   let best: Unit | null = null, bd = ENGAGE * ONE + 1, near: Set<number> | null = null;
@@ -148,7 +150,7 @@ export function damage(w: World, t: Target, amount: number, source: number): voi
   // Nobody strikes back at a Forum that his people spares.
   const hitter = w.entities.get(source); if (t.kind === 'unit' && isSoldier(t) && !t.order && hitter && (hitter.kind !== 'building' || prey(w, t.owner, hitter))) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
   if (t.hp > 0 || (w.europe && (t.type === 'cart' ? rob(w, t, culprit(w, t, source)) : t.kind === 'building' && t.type === 'townCenter' && t.complete && seize(w, t, culprit(w, t, source))))) return;
-  w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
+  if (t.kind === 'unit' && afloat(t)) sink(w, t); else w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
   removeEntity(w, t);
   // Whoever threw the javelin may be dead by the time it hits. With two sides it is still clear whose it was.
   const from = w.entities.get(source), by = from && from.kind !== 'node' ? from.owner : w.players.length === 2 ? 1 - t.owner : null;

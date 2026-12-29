@@ -4,7 +4,7 @@ import { around, muster } from '../ranks';
 import { footway } from '../routes';
 import { add, census, empty, forums, isForum, noKeep, storeAt, sum, threats, townAt, townOf, type Folk } from '../towns';
 import { maxHp, maxUnitHp, queueCost } from '../upgrades';
-import { addUnit, bears, buildings, centerX, centerY, defeat, distanceTo, getBuilding, removeEntity, tileOf, units } from '../world';
+import { addUnit, afloat, bears, buildings, centerX, centerY, defeat, distanceTo, getBuilding, removeEntity, tileOf, units } from '../world';
 import { travel } from './movement';
 import { setOrder } from './orders';
 import { exit } from './production';
@@ -48,7 +48,7 @@ export function seize(w: World, b: Building, by: PlayerId | null): boolean {
   if (w.players[by]!.ai || by === w.europe!.warband.side) {
     add(storeAt(w, by, b.tx, b.ty), town.store); town.store = empty(); w.events.push({ type: 'taken', owner: was, by, place: town.place, razed: true, people: 0 }); return false;
   }
-  const houses = [...buildings(w, was)].filter(o => (last ? true : townOf(w, o) === b)), people = [...units(w, was)].filter(u => !bears(u) && mine(tileOf(centerX(u)), tileOf(centerY(u))));
+  const houses = [...buildings(w, was)].filter(o => (last ? true : townOf(w, o) === b)), people = [...units(w, was)].filter(u => !bears(u) && !afloat(u) && mine(tileOf(centerX(u)), tileOf(centerY(u))));
   if (last) defeat(w, was);
   for (const o of houses) {
     for (const q of o.queue) add(town.store, queueCost(w, was, q.type));

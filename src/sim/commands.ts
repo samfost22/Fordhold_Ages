@@ -1,15 +1,16 @@
-import { AI_LEVELS, BUILDINGS, CART, ERAS, MAX_BATCH, MAX_QUEUE, MAX_RUN, NODES, RAID_AFTER_TRUCE, TECHS, UNITS } from './data';
+import { ABOARD, AI_LEVELS, BUILDINGS, CART, ERAS, MAX_BATCH, MAX_QUEUE, MAX_RUN, NODES, RAID_AFTER_TRUCE, TECHS, UNITS } from './data';
 import { clamp } from './math';
 import { farmFor, nearestSource } from './systems/gathering';
-import { muster } from './ranks';
+import { moorings, muster } from './ranks';
 import { directionTo, halt, march, middleOf, musters } from './systems/blocks';
 import { footway } from './routes';
 import { setOrder } from './systems/orders';
+import { landing, meet, roomOn, stow, unstow } from './systems/ships';
 import { choose, help, relocate, sendCarts } from './systems/towns';
 import { add, canAfford, census, empty, isForum, missing, pay, storeAt, storeOf, sum } from './towns';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type Stock, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, knows, levelOf, queueCost, techsAt } from './upgrades';
-import { addBuilding, canAttack, canPlace, clearFootprint, crowded, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity } from './world';
+import { addBuilding, afloat, canAttack, canPlace, clearFootprint, crowded, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity } from './world';
 
 /** How many of each kind. */
 export type People = Partial<Record<UnitType, number>>;
@@ -42,6 +43,12 @@ export type Command = { player: PlayerId } & (
   | { type: 'help'; town: number }
   /** Living Europe: carts on the way go to this Forum instead. */
   | { type: 'haul'; units: number[]; to: number }
+  /** Living Europe: people go on board this ship, which comes to meet them at the shore. */
+  | { type: 'board'; units: number[]; ship: number }
+  /** Living Europe: ships put everyone on board ashore near (x, y). */
+  | { type: 'land'; units: number[]; x: number; y: number; aggressive: boolean }
+  /** Living Europe: a ship at a harbor takes goods on board, or brings all it has ashore. */
+  | { type: 'stow'; ship: number; goods: Cost } | { type: 'unstow'; ship: number }
   /** Famous battles. Several blocks keep their places toward each other. Without a heading they face the way they faced. */
   | { type: 'march'; blocks: number[]; x: number; y: number; heading: number | null; mode: 'attack' | 'withdraw' }
   | { type: 'charge'; blocks: number[]; target: number }
@@ -75,7 +82,9 @@ export function applyCommand(w: World, c: Command): void {
   if (w.battle) return command(w, c, own);
   switch (c.type) {
     case 'move': {
-      const us = own(c.units).sort((a, b) => a.id - b.id); if (!us.length || !Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
+      const all = own(c.units).sort((a, b) => a.id - b.id), us = all.filter(u => !afloat(u)), ships = all.filter(afloat); if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
+      if (ships.length) for (const [id, [x, y]] of moorings(w, ships, c.x, c.y)) setOrder(getUnit(w, id)!, { kind: 'move', x, y, aggressive: false });
+      if (!us.length) return;
       const { x, y, near, spots } = muster(w, us, c.x, c.y), via = near ? { via: { x, y, near } } : {};
       for (const u of us) { const [px, py] = spots.get(u.id)!; setOrder(u, { kind: 'move', x: px, y: py, aggressive: c.aggressive && u.type !== 'cart', ...via }); }
       break;
@@ -97,7 +106,8 @@ export function applyCommand(w: World, c: Command): void {
     case 'attack': {
       const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player || !canAttack(t)) return;
       if (inTruce(w)) return reject('No fighting during prep time');
-      for (const u of own(c.units)) if (u.type !== 'cart' && (u.type !== 'ram' || t.kind === 'building')) setOrder(u, { kind: 'attack', target: t.id, resume: null });
+      const us = own(c.units).filter(u => u.type !== 'cart' && !afloat(u)); if (us.length && t.kind === 'unit' && afloat(t) && !us.some(u => UNITS[u.type].range)) return reject('Only those who shoot or throw can reach a ship');
+      for (const u of us) if (u.type !== 'ram' || t.kind === 'building') setOrder(u, { kind: 'attack', target: t.id, resume: null });
       break;
     }
     case 'assist': if (site(c.target)) for (const u of own(c.units)) if (u.type === 'villager') setOrder(u, { kind: 'build', target: c.target }); break;
@@ -129,7 +139,7 @@ export function applyCommand(w: World, c: Command): void {
       if (first !== null) for (const u of us) setOrder(u, { kind: 'build', target: first });
       break;
     }
-    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit] && knows(w, c.player, c.unit)) a.units.push(c.unit); break; }
+    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit] && !UNITS[c.unit].sea && knows(w, c.player, c.unit)) a.units.push(c.unit); break; }
     case 'autoRules': { const a = w.players[c.player].auto; a.villagers = clamp(Math.floor(c.villagers) || 0, 0, 9999); a.saving = c.saving; break; }
     case 'research': {
       const b = site(c.building), d = TECHS[c.tech];
@@ -147,7 +157,7 @@ export function applyCommand(w: World, c: Command): void {
       if (UNITS[c.unit].level > w.players[c.player].level) return reject(`Needs the ${ERAS[UNITS[c.unit].level - 1]} era`);
       const store = storeOf(w, b), p = population(w, c.player), count = clamp(Math.floor(c.count ?? 1) || 1, 1, MAX_BATCH);
       for (let i = 0; i < count; i++) {
-        const stop = b.queue.length >= MAX_QUEUE ? 'Queue is full' : !canAfford(store, cost) ? `Not enough ${missing(store, cost)}` : p.used + p.queued + i >= p.cap ? 'Build a Domus for more people' : null;
+        const stop = b.queue.length >= MAX_QUEUE ? 'Queue is full' : !canAfford(store, cost) ? `Not enough ${missing(store, cost)}` : !UNITS[c.unit].sea && p.used + p.queued + i >= p.cap ? 'Build a Domus for more people' : null;
         if (stop) return reject(i ? `Only ${i} of ${count}: ${stop[0]!.toLowerCase()}${stop.slice(1)}` : stop);
         pay(store, cost); b.queue.push({ type: c.unit, progress: 0 });
       }
@@ -187,6 +197,16 @@ export function applyCommand(w: World, c: Command): void {
     }
     case 'keep': { const b = site(c.town), goods = load(c.goods); if (b?.town && goods && Number.isSafeInteger(c.soldiers) && c.soldiers >= 0) b.town.keep = { soldiers: Math.min(c.soldiers, 9999), goods }; break; }
     case 'help': { const b = site(c.town); if (b?.town && b.complete && !help(w, c.player, b)) reject('No free soldiers. Those left stand guard at their own towns'); break; }
-    case 'haul': { const to = site(c.to); if (to?.complete && isForum(to)) for (const u of own(c.units)) if (u.type === 'cart') setOrder(u, { kind: 'haul', to: to.id }); }
+    case 'haul': { const to = site(c.to); if (to?.complete && isForum(to)) for (const u of own(c.units)) if (u.type === 'cart') setOrder(u, { kind: 'haul', to: to.id }); break; }
+    case 'board': {
+      const s = getUnit(w, c.ship), us = own(c.units).filter(u => !afloat(u) && u.type !== 'cart').sort((a, b) => a.id - b.id); if (!s || s.owner !== c.player || !afloat(s) || !us.length) return;
+      const go = meet(w, us, s).length; if (!go) return reject(roomOn(s) < ABOARD.each ? 'No room left on board' : 'The ship cannot reach them'); if (go < us.length) reject(`Room for ${go} of ${us.length}`); break;
+    }
+    case 'land': {
+      if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return; const x = clamp(Math.floor(c.x), 0, w.size - 1), y = clamp(Math.floor(c.y), 0, w.size - 1); let bad = false;
+      for (const s of own(c.units).filter(s => s.aboard)) { const o = landing(w, s, x, y, c.aggressive === true); if (o) setOrder(s, o); else bad = true; }
+      if (bad) reject('No ship can land there'); break;
+    }
+    case 'stow': case 'unstow': { const s = getUnit(w, c.ship), goods = c.type === 'stow' ? load(c.goods) : empty(); if (!s || s.owner !== c.player || !afloat(s) || !goods) return; const stop = c.type === 'stow' ? stow(w, s, goods) : unstow(w, s); if (stop) reject(stop); }
   }
 }

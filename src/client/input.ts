@@ -2,7 +2,7 @@ import { BUILDINGS } from '../sim/data';
 import { ONE } from '../sim/types';
 import { maxHp } from '../sim/upgrades';
 import { isForum } from '../sim/towns';
-import { bears, buildings, lineTiles, units } from '../sim/world';
+import { afloat, bears, buildings, inMap, isSea, lineTiles, units } from '../sim/world';
 import type { Loop } from './loop';
 import { mine } from './battleHud';
 import { headingOf } from '../sim/math';
@@ -40,6 +40,8 @@ export class Input {
   }
   /** The first Forum, or the next one if a Forum is selected already. */
   nextTown(): void { const { c } = this, all = [...buildings(this.loop.sim.world, c.me)].filter(isForum), tc = all[(all.findIndex(b => b.id === c.selection[0]) + 1) % all.length]; if (tc) { c.selection = [tc.id]; this.cam.lookAt(tc.tx + 2, tc.ty + 2); } }
+  /** Whoever comes ashore has a new id. Saved groups follow. */
+  landed(was: number, id: number): void { for (const g of this.groups.values()) { const i = g.indexOf(was); if (i >= 0) g[i] = id; } }
   private down(e: PointerEvent): void {
     if (this.c.mode !== 'play') { if (this.c.mode === 'edit') this.hooks.edit('down', e); return; }
     const { c } = this, x = e.clientX, y = e.clientY, touch = e.pointerType === 'touch'; c.pointer = { x, y, inside: true }; try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events have no active pointer */ }
@@ -94,7 +96,13 @@ export class Input {
     if (add && e.kind === 'unit' && e.owner === c.me && selected(c, w).every(s => s.kind === 'unit' && s.owner === c.me)) c.selection = c.selection.includes(e.id) ? c.selection.filter(i => i !== e.id) : [...c.selection, e.id]; else c.selection = [e.id];
   }
   private order(sx: number, sy: number, aggressive: boolean): void {
-    const { c } = this, w = this.loop.sim.world, us = myUnits(c, w), ids = us.map(u => u.id), [x, y] = this.cam.toTile(sx, sy), t = pick(this.loop.sim, this.view, this.cam, sx, sy);
+    const { c } = this, w = this.loop.sim.world, us = myUnits(c, w), ids = us.map(u => u.id), [x, y] = this.cam.toTile(sx, sy), onSea = inMap(w, Math.floor(x), Math.floor(y)) && isSea(w, Math.floor(y) * w.size + Math.floor(x)), t = pick(this.loop.sim, this.view, this.cam, sx, sy), ships = us.filter(afloat);
+    // A click on a ship of yours takes the others on board. A click ashore lands whoever is on the ships.
+    if (t?.kind === 'unit' && t.owner === c.me && afloat(t) && ships.length < us.length) { c.send({ type: 'board', units: us.filter(u => !afloat(u)).map(u => u.id), ship: t.id }); return this.view.mark(x, y, '#8fb4f5'); }
+    if (ships.length && ships.length === us.length) {
+      const full = ships.filter(s => s.aboard).map(s => s.id), rest = ships.filter(s => !s.aboard || onSea).map(s => s.id); if (full.length && !onSea) c.send({ type: 'land', units: full, x, y, aggressive }); if (rest.length) c.send({ type: 'move', units: rest, x, y, aggressive: false });
+      return this.view.mark(x, y, aggressive ? '#ff6a4a' : '#ffffff');
+    }
     if (!us.length) { const b = selected(c, w)[0]; if (b?.kind === 'building' && b.owner === c.me && BUILDINGS[b.type].trains.length) { c.send({ type: 'rally', building: b.id, x, y, target: t && (t.kind === 'node' || (t.kind === 'building' && t.type === 'farm' && t.owner === c.me)) ? t.id : null }); this.view.mark(x, y, '#ffffff'); } return; }
     const vills = us.filter(u => u.type === 'villager').map(u => u.id), rest = us.filter(u => u.type !== 'villager').map(u => u.id), go = (units: number[]): void => { if (units.length) c.send({ type: 'move', units, x, y, aggressive }); };
     if (aggressive || !t || (t.kind === 'unit' && t.owner === c.me)) { go(ids); this.view.mark(x, y, aggressive ? '#ff6a4a' : '#ffffff'); }
@@ -121,7 +129,7 @@ export class Input {
     if (c.mode === 'edit') { if ((e.ctrlKey || e.metaKey) || !/^(Arrow|Key[WASD]$)/.test(code)) this.hooks.editKey(e); else { e.preventDefault(); this.keys.add(code); } return; }
     if (code === 'F3' || code === 'Backquote') { e.preventDefault(); c.debug = !c.debug; return; }
     if (w.battle && /^Digit[1-9]$/.test(code)) { const i = mine(w, c.me)[Number(code.slice(5)) - 1]; if (i !== undefined) { if (this.last.id === -1 - i && performance.now() - this.last.time < 350) { const b = w.battle.blocks[i]!; this.cam.lookAt(b.x / ONE, b.y / ONE); } this.last = { id: -1 - i, time: performance.now() }; c.blocks = e.shiftKey ? [...new Set([...c.blocks, i])] : [i]; } return; }
-    if (/^Digit[1-5]$/.test(code)) { const n = code.slice(5); if (e.ctrlKey || e.metaKey || e.altKey) { e.preventDefault(); this.groups.set(n, [...c.selection]); say(c, `Group ${n} saved`); } else { const g = this.groups.get(n)?.filter(i => w.entities.has(i)); if (g) c.selection = g; } return; }
+    if (/^Digit[1-5]$/.test(code)) { const n = code.slice(5); if (e.ctrlKey || e.metaKey || e.altKey) { e.preventDefault(); this.groups.set(n, [...c.selection]); say(c, `Group ${n} saved`); } else { const g = this.groups.get(n); if (g) { const ship = (i: number): number | undefined => [...units(w, c.me)].find(s => s.aboard?.some(u => u.id === i))?.id; c.selection = [...new Set(g.map(i => (w.entities.has(i) ? i : ship(i))).filter((i): i is number => i !== undefined))]; } } return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (/^(Arrow|Key[WASD]$)/.test(code)) { e.preventDefault(); this.keys.add(code); return; }
     if (code === 'KeyP') return this.hooks.togglePause(); if (code === 'Space') { e.preventDefault(); return this.hooks.lastNews(); } if (this.hooks.empireKey(code)) return; if (code === 'KeyY') { if (!w.battle) this.hooks.autoTrain(); return; } if (w.battle && code === 'Escape') { c.aim = null; c.blocks = []; return; } if (e.key === '.') { if (!w.battle) this.nextIdle(); return; }

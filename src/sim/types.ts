@@ -13,8 +13,9 @@ export type Stock = Record<ResourceKind, number>;
 
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
   /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian'
-  /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart';
-export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road';
+  /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart'
+  /* Ships of the living Europe. */ | 'transport';
+export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe. */ | 'harbor';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
   | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads'
@@ -43,6 +44,12 @@ export type Order =
   | { kind: 'attack'; target: number; resume: Order | null }
   /** Carts: bring the load to this Forum. */
   | { kind: 'haul'; to: number }
+  /** People: go to the beach at (x, y) and step aboard this ship. `wait` counts how often they looked for it in vain. */
+  | { kind: 'board'; ship: number; x: number; y: number; wait: number }
+  /** Ships: lie at this spot off the beach until everyone who is coming is on board. */
+  | { kind: 'fetch'; x: number; y: number }
+  /** Ships: put everyone ashore at tile `beach` from tile `at`, and send them on to (x, y). `sorted` once they know their places there. */
+  | { kind: 'land'; x: number; y: number; aggressive: boolean; at: number; beach: number; sorted: boolean; wait: number }
   /** Battles only: be where the block wants you, and fight whoever comes close. */
   | { kind: 'rank' };
 
@@ -62,7 +69,8 @@ export interface Unit {
   /** Missed a meal outside supply. Weaker and slower until fed. */
   hungry: boolean;
   carry: { resource: ResourceKind; amount: number } | null;
-  /** Carts only: what is on it. */ load?: Stock;
+  /** Carts and ships: the goods on it. */ load?: Stock;
+  /** Ships only: who is on board. They are out of `World.entities` until they land, and then get a new id. */ aboard?: Unit[];
   /** Battles only: index into Battle.blocks, and the place in that block, counted along the ranks from the front. */
   block?: number; slot?: number;
 }
@@ -133,6 +141,8 @@ export type SimEvent =
   | { type: 'robbed'; owner: PlayerId; by: PlayerId; x: number; y: number; goods: number }
   | { type: 'delivered'; owner: PlayerId; place: number; goods: number }
   /** Living Europe: goods that people brought into the store of a town, or ate from it. */ | { type: 'flow'; owner: PlayerId; town: number; resource: ResourceKind; amount: number }
+  /** Someone went on board or came ashore. `was` is the id from before. */ | { type: 'boarded'; owner: PlayerId; id: number; ship: number } | { type: 'landed'; owner: PlayerId; id: number; was: number; ship: number }
+  | { type: 'sunk'; owner: PlayerId; x: number; y: number; people: number; goods: number }
   /** A side is beaten. */ | { type: 'fallen'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 

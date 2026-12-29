@@ -1,5 +1,7 @@
 import type { LoggedCommand, SimConfig } from './sim';
 import { MAX_SIDES, RESOURCES, type Entity, type NodeType, type Player, type World } from './types';
+import { UNITS } from './data';
+import { roomOn } from './systems/ships';
 import { peoplesOf } from './europe';
 import { chartTowns, noKeep } from './towns';
 import { occupy } from './world';
@@ -38,6 +40,7 @@ export function readSnapshot(raw: unknown): { config: SimConfig; log: LoggedComm
     if (w.europe) { if (!w.europe.rivals) peoplesOf(w, s.config.difficulty ?? 1); else if (![...w.sites.values()].some(b => b.town)) chartTowns(w); } // Saved before the peoples had rivals, or before towns had stores.
     for (const b of w.sites.values()) if (b.town) { b.town.keep ??= noKeep(); b.town.wary ??= 0; const { keep, wary } = b.town; if (![wary, keep.soldiers, ...RESOURCES.map(r => keep.goods[r])].every(n => Number.isSafeInteger(n) && n >= 0)) return null; } // Saved before towns had targets.
     for (const e of w.actors.values()) { const goods = e.kind === 'unit' ? e.load : e.town?.store; if ((goods && !RESOURCES.every(r => Number.isSafeInteger(goods[r]) && goods[r] >= 0)) || (e.kind === 'building' && e.town && !(Number.isSafeInteger(e.town.place) && e.town.place >= 0)) || (e.type === 'cart' && !goods) || (w.europe && e.type === 'townCenter' && !goods)) return null; }
+    for (const e of w.actors.values()) if (e.kind === 'unit' && e.aboard !== undefined) { const { aboard } = e; if (!UNITS[e.type].hold || !Array.isArray(aboard) || !aboard.every((u, i) => u?.kind === 'unit' && UNITS[u.type] && !UNITS[u.type].sea && u.type !== 'cart' && !u.aboard && aboard.findIndex(o => o?.id === u.id) === i && u.owner === e.owner && Number.isSafeInteger(u.id) && !w.entities.has(u.id) && u.hp > 0) || roomOn(e) < 0) return null; }
     return { config: s.config, log: s.log, world: w };
   } catch { return null; }
 }

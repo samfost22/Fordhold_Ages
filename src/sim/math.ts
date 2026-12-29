@@ -1,4 +1,4 @@
-import { RESOURCES, type Order, type World } from './types';
+import { RESOURCES, type Order, type Unit, type World } from './types';
 /**
  * Determinism rules for src/sim:
  *  - positions are integers; only + - * / and Math.sqrt, floor, trunc, imul are used (all exact per IEEE-754 / spec)
@@ -56,6 +56,9 @@ export function hashWorld(w: World): number {
       case 'build': add(o.target); break;
       case 'attack': add(o.target); order(o.resume); break;
       case 'haul': add(o.to); break;
+      case 'board': add(o.ship); add(o.x); add(o.y); add(o.wait); break;
+      case 'fetch': add(o.x); add(o.y); break;
+      case 'land': add(o.x); add(o.y); add((o.aggressive ? 1 : 0) + (o.sorted ? 2 : 0)); add(o.at); add(o.beach); add(o.wait); break;
       case 'rank': break;
     }
   };
@@ -67,16 +70,18 @@ export function hashWorld(w: World): number {
     if (p.ai) { add(p.ai.difficulty); add(p.ai.nextWave); add(p.ai.waves); add(p.ai.alarm?.x ?? -1); add(p.ai.alarm?.y ?? -1); add(p.ai.alarm?.tick ?? -1); add(p.ai.staging?.x ?? -1); add(p.ai.staging?.y ?? -1); add(p.ai.staging?.until ?? -1); add(p.ai.recall ?? -1); }
     for (let i = 0; i < p.supply.length; i++) add((p.vis[i] ?? 0) + p.supply[i]! * 4);
   }
-  for (const e of w.entities.values()) {
-    add(e.id); text(e.type);
-    if (e.kind === 'unit') {
+  const person = (e: Unit): void => {
       add(e.owner); add(e.x); add(e.y); add(e.hp); add(e.cooldown); add(e.think); add(e.work); add(e.volley); add((e.hungry ? 1 : 0) + (e.shield ? 2 : 0) + e.heading * 4); text(e.state); order(e.order);
       if (e.block !== undefined) { add(e.block); add(e.slot!); }
       if (e.carry) { text(e.carry.resource); add(e.carry.amount); }
       if (e.load) for (const r of RESOURCES) add(e.load[r]);
       if (e.goal) { add(e.goal.x); add(e.goal.y); add(e.goal.size); }
       add(e.path.length); for (const t of e.path) add(t);
-    } else if (e.kind === 'building') {
+      if (e.aboard) for (const u of e.aboard) { add(u.id); text(u.type); person(u); }
+  };
+  for (const e of w.entities.values()) {
+    add(e.id); text(e.type);
+    if (e.kind === 'unit') person(e); else if (e.kind === 'building') {
       add(e.owner); add(e.tx); add(e.ty); add(e.hp); add(e.built); add(e.complete ? 1 : 0); add(e.cooldown); add(e.seenBy);
       for (const q of e.queue) { text(q.type); add(q.progress); }
       if (e.town) { add(e.town.place); add(e.town.wary); add(e.town.keep.soldiers); for (const r of RESOURCES) { add(e.town.store[r]); add(e.town.keep.goods[r]); } }

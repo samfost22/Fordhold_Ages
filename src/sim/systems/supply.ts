@@ -33,6 +33,8 @@ export function updateSupply(w: World): void {
     for (const t of line) for (let dy = -SUPPLY.road; dy <= SUPPLY.road; dy++) for (let dx = -SUPPLY.road; dx <= SUPPLY.road; dx++) if (inMap(w, t % N + dx, Math.floor(t / N) + dy)) land[t + dy * N + dx] = 1;
   }
 }
+/** Those on board eat like everyone else, wherever the ship is. */
+export function feedCrew(w: World, s: Unit): void { for (const u of s.aboard!) { u.x = s.x; u.y = s.y; feed(w, u); } }
 /** Soldiers outside supply eat from the stores. When those are empty they go hungry, but they never die of it. */
 export function feed(w: World, u: Unit): void {
   if (!bears(u)) return;

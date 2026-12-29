@@ -1,7 +1,7 @@
 import { KEEPING } from './data';
 import { PLACES, TOWNS } from './europeMap';
 import { ONE, RESOURCES, Vis, type Building, type Cost, type PlayerId, type ResourceKind, type Stock, type Keep, type Town, type Unit, type World } from './types';
-import { bears, tileOf, units } from './world';
+import { afloat, bears, tileOf, units } from './world';
 
 /**
  * Who pays for what. In the living Europe every Forum is a town with a store of its own, and whatever stands or happens somewhere belongs to the closest one.
@@ -67,6 +67,7 @@ export function census(w: World, p: PlayerId): { towns: Map<number, Folk>; field
   const home = (x: number, y: number, reach = Infinity): number | null => { let best: number | null = null, bd = reach * reach; for (const b of all) { const d = far(b, x, y); if (d < bd) { bd = d; best = b.id; } } return best; };
   for (const u of units(w, p)) {
     if (u.type === 'cart') { const f = u.order?.kind === 'haul' && towns.get(u.order.to); if (f) add(f.goods, u.load!); continue; }
+    if (afloat(u)) continue;
     const go = walk(u), to = go?.to === undefined ? undefined : towns.get(go.to), x = tileOf(u.x), y = tileOf(u.y); if (to) { to.coming.push(u); continue; }
     if (!bears(u)) { const t = home(x, y); if (t !== null) towns.get(t)!.villagers.push(u); continue; }
     const at = go ? home(go.x, go.y, KEEPING.guard) : home(x, y, KEEPING.guard); if (at === null) field.push(u); else if (go && home(x, y, KEEPING.guard) !== at) towns.get(at)!.coming.push(u); else towns.get(at)!.guards.push(u);

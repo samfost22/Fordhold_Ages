@@ -14,7 +14,8 @@ import { projectiles, towers } from './systems/combat';
 import { separate } from './systems/movement';
 import { stepUnit } from './systems/orders';
 import { produce, stranded } from './systems/production';
-import { feed, updateSupply } from './systems/supply';
+import { mend } from './systems/ships';
+import { feed, feedCrew, updateSupply } from './systems/supply';
 import { updateVision } from './systems/vision';
 import { chooseRivals } from './rivals';
 import { regrow } from './systems/woods';
@@ -38,11 +39,13 @@ export class Sim {
   readonly log: LoggedCommand[] = [];
   private from: string | undefined;
   constructor(readonly config: SimConfig, resume?: { world: World; log: LoggedCommand[] }) {
-    if (resume) { this.world = resume.world; this.log.push(...resume.log); if (inLegs(this.world)) rough(this.world); return; }
+    if (resume) { this.world = resume.world; this.log.push(...resume.log); this.chart(); return; }
     const o = { seed: config.seed, ai: config.ai, difficulty: config.difficulty ?? 1, prepSeconds: config.prepSeconds ?? 0, startEra: config.startEra ?? 1, maxEra: config.maxEra ?? LAST_ERA, ...(config.campaign && { campaign: config.campaign }) };
     if (config.battle) { this.world = worldFromBattle(config.battle, o); return; }
-    this.world = config.europe ? createEurope(o) : config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world); if (inLegs(this.world)) rough(this.world);
+    this.world = config.europe ? createEurope(o) : config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world); this.chart();
   }
+  /** Big maps are looked over once at the start, so that the first long way does not take a moment longer. */
+  private chart(): void { if (inLegs(this.world)) rough(this.world); if (this.world.europe) rough(this.world, true); }
 
   tick(commands: readonly Command[] = []): void {
     const w = this.world;
@@ -56,8 +59,8 @@ export class Sim {
     sortUnits(w);
     for (const e of [...w.actors.values()]) {
       if (!w.entities.has(e.id)) continue;
-      if (e.kind === 'unit') { feed(w, e); stepUnit(w, e); }
-      else if (e.kind === 'building' && e.complete) { towers(w, e); produce(w, e); }
+      if (e.kind === 'unit') { feed(w, e); if (e.aboard) feedCrew(w, e); stepUnit(w, e); }
+      else if (e.kind === 'building' && e.complete) { towers(w, e); produce(w, e); if (e.type === 'harbor' && w.tick % 20 === 0) mend(w, e); }
     }
     projectiles(w);
     separate(w);

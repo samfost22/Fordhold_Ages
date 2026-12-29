@@ -137,7 +137,7 @@ Two worlds of 120 minutes, one at Even and one at Ruthless, led by the computer 
 | | Even | Ruthless |
 |---|---|---|
 | Peoples still there | 10 of 10 | 10 of 10 |
-| Each of them still builds or repairs, gathers and trains in the last 20 minutes | yes | yes |
+| Each of them still gathers and trains in the last 20 minutes, and builds if its town has gaps | yes | yes |
 | People in the world at the end | 943 | 1,046 |
 | Average and slowest step | 2 to 5 ms, 43 ms | 2 to 6 ms, 60 ms |
 | Steps over 50 ms, of 144,000 | 0 | 3 |

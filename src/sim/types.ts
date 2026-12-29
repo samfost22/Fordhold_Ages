@@ -22,7 +22,8 @@ export type TechId =
   | 'latinAllies' | 'grottaOscura' | 'heavyJavelins';
 /** A lasting reward for winning a province. */
 export type BoonId = 'stores' | 'builders' | 'levy';
-export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop';
+export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop' | /** Only in the living Europe. */ 'grain';
+/** What scenarios and town maps can hold. */ export type TownNode = Exclude<NodeType, 'grain'>;
 /** Index into World.players. In a match of two sides 0 is Rome and 1 the rival. */
 export type PlayerId = number;
 /** Who a player leads. A key into SIDES, so later chapters can add rivals. */
@@ -50,6 +51,12 @@ export type Order =
   | { kind: 'fetch'; x: number; y: number }
   /** Ships: put everyone ashore at tile `beach` from tile `at`, and send them on to (x, y). `sorted` once they know their places there. */
   | { kind: 'land'; x: number; y: number; aggressive: boolean; at: number; beach: number; sorted: boolean; wait: number }
+  /** People: cross the sea. They wait at (x, y) near the beach at tile `land`, beside the sea at tile `sea`, until a ship comes close by and brings them to the shore closest to (gx, gy). `ship` is the one that comes for them, or 0. There they go on with `then`. */
+  | { kind: 'cross'; x: number; y: number; land: number; sea: number; gx: number; gy: number; ship: number; wait: number; then: Order | null; via?: { x: number; y: number; near: number } }
+  /** Ships: fetch people who cross from the beach at tile `land`, and bring them to the shore closest to (gx, gy). `wait` counts the seconds since the last one stepped aboard. */
+  | { kind: 'ferry'; land: number; sea: number; gx: number; gy: number; wait: number }
+  /** Ships: take goods from the quay of the Forum `from` to the Forum `to`. `at` is the tile to lie at, or -1. With `found` they may go ashore on the beach beside a new town, once it stands. */
+  | { kind: 'freight'; from: number; to: number; at: number; found: boolean; wait: number }
   /** Battles only: be where the block wants you, and fight whoever comes close. */
   | { kind: 'rank' };
 
@@ -77,7 +84,10 @@ export interface Unit {
 /** What a town should always have. Other towns send what is missing, as far as they can spare it. */
 export interface Keep { soldiers: number; goods: Stock }
 /** Living Europe: what makes a Forum a town. `place` stands for its name, see `placeName`. After a robbery no carts set out for it by themselves until tick `wary`. */
-export interface Town { place: number; store: Stock; keep: Keep; wary: number }
+export interface Town { place: number; store: Stock; keep: Keep; wary: number;
+  /** Goods that wait at the harbor for a ship. They have left the store already. */ quay?: Cargo[] }
+/** Goods bound for the Forum `to`. `wait` counts the seconds in which no ship did any work. */
+export interface Cargo { to: number; goods: Stock; found: boolean; wait: number }
 export interface Building {
   kind: 'building'; id: number; owner: PlayerId; type: BuildingType;
   tx: number; ty: number; size: number; hp: number;
@@ -142,6 +152,8 @@ export type SimEvent =
   | { type: 'delivered'; owner: PlayerId; place: number; goods: number }
   /** Living Europe: goods that people brought into the store of a town, or ate from it. */ | { type: 'flow'; owner: PlayerId; town: number; resource: ResourceKind; amount: number }
   /** Someone went on board or came ashore. `was` is the id from before. */ | { type: 'boarded'; owner: PlayerId; id: number; ship: number } | { type: 'landed'; owner: PlayerId; id: number; was: number; ship: number }
+  /** People go to the shore to be fetched by ships. */ | { type: 'crossing'; owner: PlayerId; people: number; ships: number }
+  /** Goods wait at the harbor of a town for a ship. */ | { type: 'quayed'; owner: PlayerId; place: number; goods: number }
   | { type: 'sunk'; owner: PlayerId; x: number; y: number; people: number; goods: number }
   /** A side is beaten. */ | { type: 'fallen'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };

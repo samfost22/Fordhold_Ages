@@ -1,6 +1,8 @@
 import type { Command, People } from '../sim/commands';
 import { sideName } from '../sim/europe';
-import { KEEPING, UNITS } from '../sim/data';
+import { ABOARD, BUILDINGS, KEEPING, UNITS } from '../sim/data';
+import { footway, voyage, wayOf } from '../sim/routes';
+import { fleetOf } from '../sim/systems/crossings';
 import { add, census, empty, forums, isForum, threats, townAt, walkSeconds, type Folk } from '../sim/towns';
 import { ONE, RESOURCES, TICK_RATE, type Building, type Keep, type PlayerId, type ResourceKind, type SimEvent, type Stock, type UnitType, type World } from '../sim/types';
 import { buildCost } from '../sim/upgrades';
@@ -53,5 +55,26 @@ export function safety(w: World, me: PlayerId, way: readonly number[], sees: (e:
   for (const b of buildings(w)) if (b.owner !== me && isForum(b) && !gates.has(b.owner) && sees(b) && close(b.tx + 2, b.ty + 2, GATE)) gates.add(b.owner); if (gates.size) return { bad: true, text: `Leads past a town of ${names(gates)}` };
   const { vis } = w.players[me]!; return vis.length && way.some(t => !vis[t]) ? { bad: true, text: 'Leads through land nobody has seen' } : { bad: false, text: 'No danger in sight' };
 }
+/** Whether the sea on a way is safe as far as this side can know: nobody shoots at it from the shore. */
+export function waters(w: World, me: PlayerId, way: readonly number[], sees: (e: Building) => boolean): { bad: boolean; text: string } {
+  const N = w.size; for (const b of buildings(w)) { const r = BUILDINGS[b.type].range / ONE + b.size / 2 + 1; if (b.owner !== me && b.complete && BUILDINGS[b.type].attack && sees(b) && way.some(t => (t % N - b.tx - b.size / 2) ** 2 + (Math.floor(t / N) - b.ty - b.size / 2) ** 2 < r * r)) return { bad: true, text: `Passes in range of the ${sideName(w, b.owner)}` }; }
+  const { vis } = w.players[me]!; return vis.length && way.some(t => !vis[t]) ? { bad: true, text: 'Leads over waters nobody has seen' } : { bad: false, text: 'No danger in sight' };
+}
+/** A way from one tile to another, over the sea if there is no other. The numbers are thousandths of a tile on foot, at sea, on foot again, and for the closest free ship to get to the beach, or null while none is free. */
+export interface Passage { way: number[]; parts: readonly [land: number[], sea: number[], land: number[]]; sea: boolean; walk: number; sail: number; onward: number; fetch: number | null; ships: number }
+export function passage(w: World, me: PlayerId, from: number, to: number): Passage | null {
+  const walk = footway(w, from, to); if (walk !== null) { const way = wayOf(w, from, to)!; return { way, parts: [way, [], []], sea: false, walk, sail: 0, onward: 0, fetch: 0, ships: 0 }; }
+  const v = voyage(w, me, from, to); if (!v) return null; const N = w.size, { all, free } = fleetOf(w, me), parts = [wayOf(w, from, v.from.land) ?? [], wayOf(w, v.from.sea, v.to.sea, true) ?? [], wayOf(w, v.to.land, to) ?? []] as const, near = free.map(s => footway(w, tileOf(s.y) * N + tileOf(s.x), v.from.sea, true)).filter(d => d !== null);
+  return { way: parts.flat(), parts, sea: true, walk: v.walk, sail: v.sail, onward: v.onward, fetch: near.length ? Math.min(...near) : null, ships: all };
+}
+/** Seconds until the last of so many people, or of so many goods, has arrived by ship, and how many trips each ship makes. */
+export function crossingTime(p: Passage, people: Partial<Record<UnitType, number>> | null, goods = 0): { seconds: number; trips: number } {
+  const SHIP = UNITS.transport, types = Object.keys(people ?? {}) as UnitType[], slow = Math.min(...(types.length ? types : (['villager'] as const)).map(t => UNITS[t].speed)), fleet = Math.max(1, p.ships), sail = walkSeconds(p.sail, SHIP.speed), start = walkSeconds(p.fetch ?? 0, SHIP.speed);
+  if (goods) { const trips = Math.ceil(goods / SHIP.hold! / fleet); return { seconds: start + sail * (2 * trips - 1), trips }; }
+  const heads = types.reduce((n, t) => n + people![t]!, 0), places = types.reduce((n, t) => n + people![t]! * (UNITS[t].places ?? 1), 0), trips = Math.max(1, Math.ceil((places * ABOARD.each) / SHIP.hold! / fleet)), steps = Math.ceil((2 * heads * ABOARD.pace) / fleet / TICK_RATE);
+  return { seconds: Math.max(start, walkSeconds(p.walk, slow)) + steps + sail * (2 * trips - 1) + walkSeconds(p.onward, slow), trips };
+}
+/** How safe the whole way is, on land and at sea. */
+export function dangers(w: World, me: PlayerId, p: Passage, sees: Parameters<typeof safety>[3]): { bad: boolean; text: string } { const all = [safety(w, me, p.parts[0], sees), waters(w, me, p.parts[1], sees), safety(w, me, p.parts[2], sees)]; return all.find(s => s.bad) ?? all[0]!; }
 /** The town that something at (x, y) belongs to, if one of yours is near enough to speak of. */
 export function townNear(w: World, me: PlayerId, x: number, y: number, reach = 30): Building | null { const b = townAt(w, me, tileOf(x), tileOf(y)); return b?.town && Math.abs(b.tx + 2 - tileOf(x)) <= reach && Math.abs(b.ty + 2 - tileOf(y)) <= reach ? b : null; }

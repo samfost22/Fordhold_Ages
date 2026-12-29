@@ -1,7 +1,8 @@
 import { BUILDINGS, CARRY, FARM, NODES } from '../data';
-import { ONE, Vis, type Building, type ResourceKind, type ResourceNode, type Unit, type World } from '../types';
+import { ONE, Vis, type Building, type Order, type ResourceKind, type ResourceNode, type Unit, type World } from '../types';
 import { abroad, buildings, distanceTo, getBuilding, getNode, removeEntity, tileOf } from '../world';
 import { workersAt } from '../near';
+import { around } from '../ranks';
 import { gatherTicks } from '../upgrades';
 import { storeOf, townOf } from '../towns';
 import { close } from '../routes';
@@ -19,6 +20,13 @@ export function nearestNode(w: World, u: Unit, r: ResourceKind, maxTiles = 14): 
     const d = distanceTo(u.x, u.y, n); if (d < bd || (d === bd && best && n.id < best.id)) { if (foreign(x, y) || !close(w, cy * N + cx, y * N + x)) continue; bd = d; best = n; }
   }
   return best;
+}
+/** Whoever can walk to fewer tiles than this is shut in. */
+const POCKET = 120;
+/** A new Forum between trees and the sea can shut people in. They cut their way out: what to gather at the edge of the pocket, or null for someone who is free to go. Only in the living Europe and for a side that a person leads. */
+export function wayOut(w: World, u: Unit): Order | null {
+  if (!w.europe || w.players[u.owner]!.ai) return null; const N = w.size, room = around(w, tileOf(u.y) * N + tileOf(u.x), POCKET, u.owner); if (room.length >= POCKET) return null;
+  for (const t of room) for (const to of [t + 1, t - 1, t + N, t - N]) { const n = getNode(w, w.occupancy[to] ?? 0); if (n) return { kind: 'gather', target: n.id, resource: NODES[n.type].resource }; } return null;
 }
 /** The complete farm with this id if `u` may work it: own side, and a place free for it. */
 export function farmFor(w: World, u: Unit, id: number): Building | null {
@@ -54,7 +62,7 @@ export function gather(w: World, u: Unit, o: { target: number; resource: Resourc
   }
   u.state = 'moving';
   if (!travel(w, u, { x: n.tx, y: n.ty, size: 1 })) return;
-  if (distanceTo(u.x, u.y, n) > REACH) return setOrder(u, null);
+  if (distanceTo(u.x, u.y, n) > REACH) return setOrder(u, wayOut(w, u));
   face(u, n.tx * ONE + ONE / 2, n.ty * ONE + ONE / 2);
   const before = u.carry?.resource === o.resource ? u.carry.amount : 0;
   harvest(w, u, o, NODES[n.type].ticksPerUnit);

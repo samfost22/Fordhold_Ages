@@ -1,7 +1,8 @@
-import { CART, FOUNDING, KEEPING } from '../data';
+import { CART, CROSSING, FOUNDING, KEEPING } from '../data';
 import { ONE, RESOURCES, type Building, type PlayerId, type Stock, type Unit, type UnitType, type World } from '../types';
 import { around, muster } from '../ranks';
-import { footway } from '../routes';
+import { landOf } from '../routes';
+import { clearQuay, cross, fleetOf, harborOf, overseas, quay, reach } from './crossings';
 import { add, census, empty, forums, isForum, noKeep, storeAt, sum, threats, townAt, townOf, type Folk } from '../towns';
 import { maxHp, maxUnitHp, queueCost } from '../upgrades';
 import { addUnit, afloat, bears, buildings, centerX, centerY, defeat, distanceTo, getBuilding, removeEntity, tileOf, units } from '../world';
@@ -21,10 +22,12 @@ export function sendCarts(w: World, from: Building, to: Building, goods: Stock):
   }
   return true;
 }
+/** The closest town of a side that `u` can walk to. */
+const nearby = (w: World, u: Unit, p: PlayerId): Building | null => { const own = landOf(w, tileOf(u.y) * w.size + tileOf(u.x)); return townAt(w, p, tileOf(u.x), tileOf(u.y), b => own < 0 || landOf(w, (b.ty + 2) * w.size + b.tx + 2) === own); };
 /** One tick of a cart. If its goal is lost it heads for the closest town that is left. Where the way is shut, or the Forum is still being built, it waits and tries again. */
 export function haul(w: World, u: Unit, o: { to: number }): void {
   const b = getBuilding(w, o.to);
-  if (!b?.town || b.owner !== u.owner) { const other = townAt(w, u.owner, tileOf(u.x), tileOf(u.y)); return setOrder(u, other && { kind: 'haul', to: other.id }); }
+  if (!b?.town || b.owner !== u.owner) { const other = nearby(w, u, u.owner); return setOrder(u, other && { kind: 'haul', to: other.id }); }
   if (u.cooldown > 0) return; // They leave one after another, so that a train of carts is a line and not a heap.
   u.state = 'moving'; if (!u.path.length && u.goal && --u.think > 0) return;
   if (!travel(w, u, { x: b.tx, y: b.ty, size: b.size })) return;
@@ -37,14 +40,14 @@ export function rob(w: World, u: Unit, by: PlayerId | null): boolean {
   if (by === null) { u.hp = 1; return true; }
   const goal = u.order?.kind === 'haul' ? getBuilding(w, u.order.to) : null; if (goal?.town && goal.owner === u.owner) goal.town.wary = w.tick + KEEPING.wary;
   w.events.push({ type: 'robbed', owner: u.owner, by, x: u.x, y: u.y, goods: sum(u.load!) });
-  const home = townAt(w, by, tileOf(u.x), tileOf(u.y));
-  if (!home) { add(w.players[by]!.stock, u.load!); removeEntity(w, u); return true; }
+  const home = nearby(w, u, by);
+  if (!home) { add(storeAt(w, by, tileOf(u.x), tileOf(u.y)), u.load!); removeEntity(w, u); return true; }
   u.owner = by; u.hp = maxUnitHp(w, u); setOrder(u, { kind: 'haul', to: home.id }); return true;
 }
 /** A finished Forum falls. A person moves in: its buildings, villagers and goods come along. A computer side razes it and carries the goods home. True if it still stands. */
 export function seize(w: World, b: Building, by: PlayerId | null): boolean {
   if (by === null) { b.hp = 1; return true; }
-  const was = b.owner, town = b.town!, last = ![...buildings(w, was)].some(o => o !== b && isForum(o) && o.complete), mine = (x: number, y: number): boolean => last || townAt(w, was, x, y) === b;
+  clearQuay(b); const was = b.owner, town = b.town!, last = ![...buildings(w, was)].some(o => o !== b && isForum(o) && o.complete), mine = (x: number, y: number): boolean => last || townAt(w, was, x, y) === b;
   if (w.players[by]!.ai || by === w.europe!.warband.side) {
     add(storeAt(w, by, b.tx, b.ty), town.store); town.store = empty(); w.events.push({ type: 'taken', owner: was, by, place: town.place, razed: true, people: 0 }); return false;
   }
@@ -60,21 +63,24 @@ export function seize(w: World, b: Building, by: PlayerId | null): boolean {
 
 /** Sends people to a town of theirs, all by the same way, soldiers ready to fight. Those who move there count as belonging to it from now on. */
 export function relocate(w: World, us: Unit[], b: Building): void {
-  if (!us.length) return; const all = [...us].sort((p, q) => p.id - q.id), { x, y, near, spots } = muster(w, all, b.tx + 2, b.ty + b.size + 3), via = near ? { via: { x, y, near } } : {};
+  if (!us.length) return; const tx = b.tx + 2, ty = b.ty + b.size + 3, far = overseas(w, us, tx, ty);
+  // Without a ship they stay where they are.
+  if (far.length) { if (cross(w, far, tx, ty, (u, x, y, via) => ({ kind: 'move', x, y, aggressive: bears(u), ...via, to: b.id })) !== null) for (const u of far) setOrder(u, null); us = us.filter(u => !far.includes(u)); if (!us.length) return; }
+  const all = [...us].sort((p, q) => p.id - q.id), { x, y, near, spots } = muster(w, all, tx, ty), via = near ? { via: { x, y, near } } : {};
   for (const u of all) { const [px, py] = spots.get(u.id)!; setOrder(u, { kind: 'move', x: px, y: py, aggressive: bears(u), ...via, to: b.id }); }
 }
 /** Someone on the way to a town that is lost turns to the closest one that is left. True if so. */
 export function astray(w: World, u: Unit, to: number): boolean {
   const b = getBuilding(w, to); if (b?.town && b.owner === u.owner) return false;
-  const other = townAt(w, u.owner, tileOf(u.x), tileOf(u.y)); if (other) relocate(w, [u], other); else setOrder(u, null); return true;
+  const other = nearby(w, u, u.owner) ?? townAt(w, u.owner, tileOf(u.x), tileOf(u.y)); if (other) relocate(w, [u], other); else setOrder(u, null); return true;
 }
 /** As many people of each kind as were asked for, or as many as there are. Those without work go first. */
 export function choose(folk: Folk, people: Partial<Record<UnitType, number>>): Unit[] {
   const out: Unit[] = [], all = [...folk.villagers, ...folk.guards].sort((a, b) => Number(a.order !== null) - Number(b.order !== null) || a.id - b.id);
   for (const type of Object.keys(people).sort()) out.push(...all.filter(u => u.type === type).slice(0, Math.max(0, Math.floor(Number(people[type as UnitType])) || 0))); return out;
 }
-/** Other towns with a way to `b` on foot, closest first. */
-const byWay = (w: World, all: readonly Building[], b: Building): Building[] => { const door = (o: Building): number => (o.ty + 2) * w.size + o.tx + 2; return all.filter(o => o !== b).map(o => ({ o, d: footway(w, door(o), door(b)) })).filter(e => e.d !== null).sort((p, q) => p.d! - q.d! || p.o.id - q.o.id).map(e => e.o); };
+/** Other towns with a way to `b`, closest first. With `ships` that may lead over the sea. */
+const byWay = (w: World, all: readonly Building[], b: Building, ships: boolean): { o: Building; sea: boolean }[] => { const door = (o: Building): number => (o.ty + 2) * w.size + o.tx + 2; return all.filter(o => o !== b).flatMap(o => { const r = reach(w, door(o), door(b), ships); return r ? [{ o, ...r }] : []; }).sort((p, q) => p.d - q.d || p.o.id - q.o.id); };
 /** Soldiers of a town who stand idle beyond what it needs itself. */
 const spare = (b: Building, folk: Folk): Unit[] => folk.guards.filter(u => !u.order).slice(0, Math.max(0, folk.guards.length - Math.max(b.town!.keep.soldiers, KEEPING.soldiers)));
 
@@ -83,15 +89,19 @@ export function refill(w: World): void {
   for (const [p, { ai, out }] of w.players.entries()) {
     if (ai || out) continue; const all = [...forums(w, p)]; if (all.length < 2 || !all.some(b => b.town!.keep.soldiers || sum(b.town!.keep.goods))) continue;
     const { towns } = census(w, p), danger = threats(w, p);
+    // Ships that nobody else is waiting for. Standing orders never make a queue at the shore.
+    let spareShips = fleetOf(w, p).free.length - all.reduce((n, b) => n + (b.town!.quay?.length ?? 0), 0); for (const u of units(w, p)) if (u.order?.kind === 'cross' && !u.order.ship) { spareShips = 0; break; }
     for (const b of all) {
-      const { keep, store, wary } = b.town!, folk = towns.get(b.id)!, givers = byWay(w, all, b).filter(o => !danger.get(o.id)); let lack = keep.soldiers - folk.guards.length - folk.coming.filter(bears).length;
-      for (const g of givers) { if (lack <= 0) break; const from = towns.get(g.id)!, us = spare(g, from).slice(0, lack); relocate(w, us, b); lack -= us.length; from.guards = from.guards.filter(u => !us.includes(u)); folk.coming.push(...us); }
+      const { keep, store, wary } = b.town!, folk = towns.get(b.id)!, givers = byWay(w, all, b, spareShips > 0).filter(({ o }) => !danger.get(o.id)); let lack = keep.soldiers - folk.guards.length - folk.coming.filter(bears).length;
+      for (const { o: g, sea } of givers) { if (lack <= 0) break; if (sea && spareShips <= 0) continue; const from = towns.get(g.id)!, us = spare(g, from).slice(0, lack); if (sea && us.length) spareShips--; relocate(w, us, b); lack -= us.length; from.guards = from.guards.filter(u => !us.includes(u)); folk.coming.push(...us); }
       if (w.tick < wary || danger.get(b.id)) continue;
       const need = empty(); for (const r of RESOURCES) { const n = keep.goods[r] - store[r] - folk.goods[r]; if (n > 0 && n * KEEPING.share >= keep.goods[r]) need[r] = n; }
-      for (const g of givers) {
+      for (const { o: g, sea } of givers) {
+        if (sea && (spareShips <= 0 || !harborOf(w, g) || !harborOf(w, b))) continue;
         const goods = empty(), own = g.town!; let room = CART.load * CART.most; for (const r of RESOURCES) { goods[r] = Math.max(0, Math.min(need[r], room, own.store[r] - Math.max(own.keep.goods[r], KEEPING.goods))); room -= goods[r]; }
         // Not a cart for every handful, unless a handful is all there is to bring.
-        if (sum(goods) < Math.min(50, sum(need)) || !sum(goods) || !sendCarts(w, g, b, goods)) continue;
+        if (sum(goods) < Math.min(sea ? CROSSING.least : 50, sum(need)) || !sum(goods)) continue;
+        if (sea) { quay(w, g, b, goods); spareShips--; } else if (!sendCarts(w, g, b, goods)) continue;
         for (const r of RESOURCES) { need[r] -= goods[r]; folk.goods[r] += goods[r]; }
       }
     }
@@ -99,7 +109,7 @@ export function refill(w: World): void {
 }
 /** A call for help: the closest soldiers without anything to do set out, twice as many as there are enemies. How many that are. */
 export function help(w: World, p: PlayerId, b: Building): number {
-  const { towns, field } = census(w, p), danger = threats(w, p), t = (b.ty + 2) * w.size + b.tx + 2, many = Math.max(KEEPING.help, 2 * (danger.get(b.id) ?? 0)), free = field.filter(u => !u.order);
+  const { towns, field } = census(w, p), danger = threats(w, p), t = (b.ty + 2) * w.size + b.tx + 2, many = Math.max(KEEPING.help, 2 * (danger.get(b.id) ?? 0)), free = field.filter(u => !u.order), ships = fleetOf(w, p).all > 0;
   for (const o of forums(w, p)) if (o !== b && !danger.get(o.id)) free.push(...spare(o, towns.get(o.id)!));
-  const us = free.map(u => ({ u, d: footway(w, tileOf(u.y) * w.size + tileOf(u.x), t) })).filter(e => e.d !== null).sort((x, y) => x.d! - y.d! || x.u.id - y.u.id).slice(0, many).map(e => e.u); relocate(w, us, b); return us.length;
+  const us = free.flatMap(u => { const r = reach(w, tileOf(u.y) * w.size + tileOf(u.x), t, ships); return r ? [{ u, d: r.d }] : []; }).sort((x, y) => x.d - y.d || x.u.id - y.u.id).slice(0, many).map(e => e.u); relocate(w, us, b); return us.length;
 }

@@ -59,6 +59,9 @@ export function hashWorld(w: World): number {
       case 'board': add(o.ship); add(o.x); add(o.y); add(o.wait); break;
       case 'fetch': add(o.x); add(o.y); break;
       case 'land': add(o.x); add(o.y); add((o.aggressive ? 1 : 0) + (o.sorted ? 2 : 0)); add(o.at); add(o.beach); add(o.wait); break;
+      case 'cross': add(o.x); add(o.y); add(o.land); add(o.sea); add(o.gx); add(o.gy); add(o.ship); add(o.wait); order(o.then); if (o.via) { add(o.via.x); add(o.via.y); add(o.via.near); } break;
+      case 'ferry': add(o.land); add(o.sea); add(o.gx); add(o.gy); add(o.wait); break;
+      case 'freight': add(o.from); add(o.to); add(o.at); add(o.found ? 1 : 0); add(o.wait); break;
       case 'rank': break;
     }
   };
@@ -84,7 +87,7 @@ export function hashWorld(w: World): number {
     if (e.kind === 'unit') person(e); else if (e.kind === 'building') {
       add(e.owner); add(e.tx); add(e.ty); add(e.hp); add(e.built); add(e.complete ? 1 : 0); add(e.cooldown); add(e.seenBy);
       for (const q of e.queue) { text(q.type); add(q.progress); }
-      if (e.town) { add(e.town.place); add(e.town.wary); add(e.town.keep.soldiers); for (const r of RESOURCES) { add(e.town.store[r]); add(e.town.keep.goods[r]); } }
+      if (e.town) { add(e.town.place); add(e.town.wary); add(e.town.keep.soldiers); for (const r of RESOURCES) { add(e.town.store[r]); add(e.town.keep.goods[r]); } for (const c of e.town.quay ?? []) { add(c.to); add(c.found ? 1 : 0); add(c.wait); for (const r of RESOURCES) add(c.goods[r]); } }
       if (e.rally) { add(e.rally.x); add(e.rally.y); add(e.rally.target ?? -1); }
     } else { add(e.tx); add(e.ty); add(e.amount); }
   }

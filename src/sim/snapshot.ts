@@ -9,7 +9,7 @@ import { occupy } from './world';
 type Derived = 'paved' | 'occupancy' | 'fields' | 'actors' | 'sites' | 'events';
 /** A match frozen between ticks, as plain JSON. Loading one is instant, unlike replaying its whole log. Trees and mines are 4 numbers each: id, kind, tile, amount. */
 export interface Snapshot { version: 5; config: SimConfig; log: LoggedCommand[]; world: Omit<World, Derived | 'terrain' | 'roads' | 'entities' | 'players'> & { terrain: string; roads: string; nodes: number[]; entities: Entity[]; players: (Omit<Player, 'vis' | 'supply'> & { vis: string; supply: string })[] } }
-const KINDS: readonly NodeType[] = ['tree', 'berries', 'goldVein', 'stoneOutcrop'];
+const KINDS: readonly NodeType[] = ['tree', 'berries', 'goldVein', 'stoneOutcrop', 'grain'];
 /** Runs of equal tiles: how many in base 36 (left out for 1), then a capital letter for the value. */
 function runs(a: Uint8Array): string { let s = ''; for (let i = 0; i < a.length;) { let k = i + 1; while (k < a.length && a[k] === a[i]) k++; s += (k - i > 1 ? (k - i).toString(36) : '') + String.fromCharCode(65 + a[i]!); i = k; } return s; }
 /** Throws unless the runs fill exactly `n` tiles with values up to `most`. */
@@ -41,6 +41,7 @@ export function readSnapshot(raw: unknown): { config: SimConfig; log: LoggedComm
     for (const b of w.sites.values()) if (b.town) { b.town.keep ??= noKeep(); b.town.wary ??= 0; const { keep, wary } = b.town; if (![wary, keep.soldiers, ...RESOURCES.map(r => keep.goods[r])].every(n => Number.isSafeInteger(n) && n >= 0)) return null; } // Saved before towns had targets.
     for (const e of w.actors.values()) { const goods = e.kind === 'unit' ? e.load : e.town?.store; if ((goods && !RESOURCES.every(r => Number.isSafeInteger(goods[r]) && goods[r] >= 0)) || (e.kind === 'building' && e.town && !(Number.isSafeInteger(e.town.place) && e.town.place >= 0)) || (e.type === 'cart' && !goods) || (w.europe && e.type === 'townCenter' && !goods)) return null; }
     for (const e of w.actors.values()) if (e.kind === 'unit' && e.aboard !== undefined) { const { aboard } = e; if (!UNITS[e.type].hold || !Array.isArray(aboard) || !aboard.every((u, i) => u?.kind === 'unit' && UNITS[u.type] && !UNITS[u.type].sea && u.type !== 'cart' && !u.aboard && aboard.findIndex(o => o?.id === u.id) === i && u.owner === e.owner && Number.isSafeInteger(u.id) && !w.entities.has(u.id) && u.hp > 0) || roomOn(e) < 0) return null; }
+    for (const b of w.sites.values()) if (b.town?.quay !== undefined && !(Array.isArray(b.town.quay) && b.town.quay.every(c => Number.isSafeInteger(c?.to) && Number.isSafeInteger(c.wait) && c.wait >= 0 && typeof c.found === 'boolean' && RESOURCES.every(r => Number.isSafeInteger(c.goods?.[r]) && c.goods[r] >= 0)))) return null;
     return { config: s.config, log: s.log, world: w };
   } catch { return null; }
 }

@@ -29,7 +29,7 @@ import { readSnapshot, takeSnapshot } from './sim/snapshot';
 import { forums, placeName } from './sim/towns';
 import { eraOf } from './sim/upgrades';
 import { ONE, type Difficulty, type Era, type SimEvent } from './sim/types';
-import { buildings, centerX, centerY, units } from './sim/world';
+import { buildings, centerX, centerY, getUnit, units } from './sim/world';
 
 /** Where the browser remembers whether someone wants seasons and weather. */
 const NATURE = 'fordhold.nature';
@@ -55,6 +55,8 @@ function boot(saved: Saved): void {
 
   const wars = new BattleScreen({ start: c => { unlock(); start(c, 'battle'); }, resume: () => { const m = loadMatch('battle'); if (m) { unlock(); enter(new Sim(m.config, m), 'battle'); } }, menu: () => menu(), seed: newSeed });
 
+  /** People on board who were chosen when they stepped onto the ship. */
+  const riders = new Set<number>();
   function announce(e: SimEvent, now: number): void {
     if (e.type === 'researched') { const era = eraOf(e.tech) > 0, name = TECHS[e.tech].name; if (e.owner === client.me) say(client, era ? `Your people enter the ${name} era` : `${name} ready`); else if (era && !loop.sim.world.europe) say(client, `The enemy enters the ${name} era`); }
     if (e.type === 'truceOver') say(client, 'Prep time is over. Fighting is now allowed');
@@ -65,9 +67,14 @@ function boot(saved: Saved): void {
     if (e.type === 'taken') { const town = placeName(e.place), mine = e.owner === client.me, f = [...buildings(loop.sim.world)].find(b => b.town?.place === e.place), at: [number, number] | null = f ? [f.tx + 2, f.ty + 2] : null; if (e.by === client.me) tell(`${town} is yours, with its stores${e.people ? ` and ${e.people} people` : ''}`, at); else if (mine) tell(`${town} is lost. The ${sideName(loop.sim.world, e.by)} carry off its stores`, at, true); }
     if (e.type === 'robbed') { const at: [number, number] = [e.x / ONE, e.y / ONE]; if (e.owner === client.me) tell(`The ${sideName(loop.sim.world, e.by)} have robbed a cart with ${e.goods} goods`, at, true); else if (e.by === client.me) tell(`You have taken a cart with ${e.goods} goods`, at); }
     if (e.type === 'delivered' && e.owner === client.me) say(client, `${e.goods} goods have reached ${placeName(e.place)}`);
+    if (e.type === 'crossing' && e.owner === client.me) say(client, `${e.people} ${e.people > 1 ? 'people go' : 'person goes'} to the shore. ${e.ships ? 'Ships come for them' : 'They wait for a free ship'}`);
+    if (e.type === 'quayed' && e.owner === client.me) say(client, `${e.goods} goods wait at the harbor of ${placeName(e.place)} for a ship`);
     if (e.type === 'sunk') { const at: [number, number] = [e.x / ONE, e.y / ONE], lost = [e.people ? `${e.people} people` : '', e.goods ? `${e.goods} goods` : ''].filter(Boolean).join(' and '); if (e.owner === client.me) tell(`A ship has sunk${lost ? ` with ${lost}` : ''}`, at, true); }
-    if (e.type === 'boarded' && e.owner === client.me && client.selection.includes(e.id)) client.selection = [...new Set(client.selection.map(i => (i === e.id ? e.ship : i)))];
-    if (e.type === 'landed' && e.owner === client.me) input.landed(e.was, e.id);
+    if (e.type === 'boarded' && e.owner === client.me && client.selection.includes(e.id)) { riders.add(e.id); client.selection = [...new Set(client.selection.map(i => (i === e.id ? e.ship : i)))]; }
+    if (e.type === 'landed' && e.owner === client.me) {
+      input.landed(e.was, e.id); // Whoever was chosen when they went on board is chosen again ashore.
+      if (riders.delete(e.was) && client.selection.includes(e.ship)) { const s = getUnit(loop.sim.world, e.ship), rest = s?.aboard?.some(u => riders.has(u.id)); client.selection = [...client.selection.filter(i => i !== e.ship || rest), e.id]; }
+    }
     if (e.type === 'rejected' && e.owner === client.me) say(client, e.reason);
     if (e.type === 'hit' && e.owner === client.me && !loop.sim.world.battle) {
       const w = loop.sim.world, o = w.entities.get(e.id); if (!o || o.kind === 'node') return; const x = centerX(o), y = centerY(o), town = w.europe && townNear(w, client.me, x, y, o.kind === 'unit' ? GATE : 20), key = town ? town.id : 0; if (now - (lastWarn.get(key) ?? -Infinity) < (w.europe && !town ? 45000 : 14000)) return; lastWarn.set(key, now);
@@ -98,7 +105,7 @@ function boot(saved: Saved): void {
   };
   const keep = (closing = false): void => { if (client.mode === 'play' && !ended && from === 'world') keepEurope(closing); else if (client.mode === 'play' && !ended && from !== 'edit' && from !== 'world') saveMatch(takeSnapshot(loop.sim.world, loop.sim.config, loop.sim.log), from); };
   function start(config: SimConfig, origin: Origin): void { enter(new Sim(config), origin); }
-  function enter(sim: Sim, origin: Origin): void { from = origin; loop.sim = sim; client.me = sideOf(sim.config); el('result').hidden = true; client.speed = 1; el('speed').textContent = 'Speed 1×'; loop.queue.length = 0; loop.previous.clear(); view.reset(); map.reset(); hud.reset(); empire.reset(); lastWarn.clear(); ended = false; check = 'press V'; mode('play'); el('panel').hidden = true; home(); }
+  function enter(sim: Sim, origin: Origin): void { from = origin; loop.sim = sim; client.me = sideOf(sim.config); el('result').hidden = true; client.speed = 1; el('speed').textContent = 'Speed 1×'; loop.queue.length = 0; loop.previous.clear(); view.reset(); map.reset(); hud.reset(); empire.reset(); lastWarn.clear(); riders.clear(); ended = false; check = 'press V'; mode('play'); el('panel').hidden = true; home(); }
   function edit(s: Scenario): void { mode('edit'); el('panel').hidden = true; editor.open(s); home(); if (innerWidth > 700) cam.x -= 162 / cam.zoom; else cam.y += innerHeight * 0.2 / cam.zoom; }
   const again = (): void => start({ ...loop.sim.config, seed: newSeed() }, from);
   const leave = (): void => { keep(); if (from === 'edit') edit(loadDraft() ?? randomMap()); else if (from === 'campaign') { mode('menu'); campaign.open(); } else if (from === 'battle') { mode('menu'); wars.open(); } else menu(); };

@@ -58,7 +58,7 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - `render/empireMap.ts` draws all of Europe, `client/empire.ts` is the view around it, `client/movePanel.ts` the panel for people and goods. What they tell a person (needs, rates, safety of a way) is worked out in `client/realm.ts`, without page code. It may tell only what that person can see: pass `sees`.
 - Numbers in these panels change in place (`put` in `client/dom.ts`), so that a click never lands on a button that was just replaced. Orders that wait in `loop.queue` while the game is paused count as given.
 - `flow` events say what is gathered and eaten in each town. The rates come from them. They never reach the sim.
-- Names of towns are an index into `PLACES`, which `scripts/europe.py` writes.
+- Names of towns are an index into `PLACES`, or from `OVERSEAS_FROM` on into `OVERSEAS`, which `scripts/europe.py` writes. Saves hold these numbers: names may only be added at the end of `OVERSEAS`.
 - `sim/rivals.ts` chooses whom each people goes for: the nearest, at most `PEOPLE.foes` at one side. Ask `prey` (which buildings), `spares` (villagers) and `minding` (guards) in `world.ts` before anyone strikes unasked. Peoples never raze each other's Forum, and a raid between them ends (`ai.recall`). Rome gets no such mercy.
 - Computer sides build, gather and answer alarms on their own land only (`abroad`). Without it neighbors fight from the first minute and Rome loses its villagers.
 - `sim/warbands.ts` leads the Gauls from beyond the Alps, side `World.europe.warband.side`. They have no Forum, no `vis` and never fall. They are the only soldiers nobody pays for, so their number must follow the wealth of Rome (`bandSize`), and `gathering` must warn ahead.
@@ -75,6 +75,12 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - People on board live in `Unit.aboard` and nowhere else, so nothing that walks over `units` sees them. Whoever counts or feeds people has to look there (`population`, `feedCrew`, `stranded`, `hashWorld`, `sim/snapshot.ts`). They come ashore under a **new id**, because entities stay in id order. The `landed` event carries the old one as `was`, so that saved groups can follow.
 - Goods go on board and ashore only at a harbor (`dockOf`), people on any flat beach. A sunk ship takes everything with it and says so (`sunk`).
 - On land one can only strike a ship in range, and the other way round. Nobody runs after a ship.
+- **Crossing by itself** (`sim/systems/crossings.ts`): every order to people goes through `cross` when `overseas` says that the sea lies between. They get the order `cross`, which carries in `then` what they do on the other side. Once a second `conduct` sends free Transports to those who wait (`ferry`), then to goods at a quay (`freight`). There is no list of crossings anywhere, only orders. Only for sides that a person leads.
+- **Nobody and nothing may wait for good**: they wait as long as any ship is at work, then `CROSSING.patience`. Whatever new case comes up, give it an end and a message, and a test in `tests/crossings.test.ts` or `tests/cargo.test.ts`.
+- People who cross set off over 5 ticks (`later`), because 1,000 searches for a way in one tick make the game stutter.
+- Ships of one group lie side by side (`alongShore`). When all of them met at one tile, 2,000 people crowded there and a tick took three times as long.
+- Goods for another land leave the store at once and lie in `Town.quay` until a ship takes them. `census` counts them as on their way, `clearQuay` gives them back when a town falls. Whatever takes in goods needs a Forum on the same land (`outpost`), or goods would jump over the sea.
+- `voyage` is the exact way over the sea, kept for one tick (`forgetVoyages`). `overWater` and `reach` are rough and cheap, for comparing many.
 - Harbors and ships must never get into a scenario or the campaign (`TOWNSPEOPLE`, `placeable`, `knows`).
 
 ## Seasons and nature

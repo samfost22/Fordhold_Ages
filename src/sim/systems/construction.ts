@@ -2,7 +2,7 @@ import { BUILDINGS, NODES } from '../data';
 import { ONE, type Building, type Unit, type World } from '../types';
 import { buildings, centerX, centerY, distanceTo, getBuilding, layRoad } from '../world';
 import { buildTicks, maxHp } from '../upgrades';
-import { farmFor, nearestNode, nearestSource } from './gathering';
+import { farmFor, nearestNode, nearestSource, wayOut } from './gathering';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
 
@@ -30,7 +30,9 @@ function nextJob(w: World, u: Unit, done: Building): void {
     const field = farmFor(w, u, done.id) ?? nearestSource(w, u, 'food');
     return setOrder(u, field ? { kind: 'gather', target: field.id, resource: 'food' } : null);
   }
-  const near = BUILDINGS[done.type].accepts.map(r => nearestNode(w, u, r, 7)).find(n => n !== null);
+  const far = w.europe && done.type === 'townCenter' ? 14 : 7; // Whoever founds a town may stand on its far side.
+  const out = far > 7 ? wayOut(w, u) : null; if (out) return setOrder(u, out);
+  const near = BUILDINGS[done.type].accepts.map(r => nearestNode(w, u, r, far)).find(n => n !== null);
   if (near) setOrder(u, { kind: 'gather', target: near.id, resource: NODES[near.type].resource });
   else setOrder(u, u.carry ? { kind: 'return', resource: u.carry.resource, resume: null } : null);
 }

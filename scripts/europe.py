@@ -294,6 +294,10 @@ def write(ground):
         where = [(name, *(math.floor(v) for v in tile(*q))) for name, q in PLACES.items()]
         for i in range(0, len(where), 8): f.write('  ' + ' '.join("['%s', %d, %d]," % p for p in where[i:i + 8]) + '\n')
         f.write('];\n')
+        f.write('/** Names for towns across the sea and at the far end of Iberia, with their places. They came later, so towns number them from OVERSEAS_FROM on. Names may only be added at the end. */\nexport const OVERSEAS_FROM = 1000;\nexport const OVERSEAS = [\n')
+        where = [(name, *(math.floor(v) for v in tile(*q))) for name, q in OVERSEAS.items()]
+        for i in range(0, len(where), 8): f.write('  ' + ' '.join("['%s', %d, %d]," % p for p in where[i:i + 8]) + '\n')
+        f.write('] as const;\n')
     print(len(text), 'characters')
 
 
@@ -322,6 +326,19 @@ PLACES = {
     'Emona': (14.5, 46.05), 'Siscia': (16.37, 45.48), 'Salona': (16.48, 43.54), 'Carnuntum': (16.86, 48.11), 'Aquincum': (19.05, 47.56), 'Sirmium': (19.61, 44.97), 'Singidunum': (20.46, 44.82), 'Naissus': (21.9, 43.32),
     'Dyrrachium': (19.45, 41.32), 'Thessalonica': (22.94, 40.64), 'Philippi': (24.29, 41.01), 'Serdica': (23.32, 42.7), 'Philippopolis': (24.75, 42.15), 'Byzantium': (28.98, 41.01), 'Athenae': (23.73, 37.98),
     'Corinthus': (22.88, 37.91), 'Tomis': (28.65, 44.17), 'Sarmizegetusa': (22.79, 45.51), 'Napoca': (23.6, 46.77),
+}
+
+OVERSEAS = {
+    # Sicily, Sardinia, Corsica, the Balearic Islands, Crete.
+    'Messana': (15.55, 38.19), 'Tauromenium': (15.29, 37.85), 'Catana': (15.09, 37.5), 'Syracusae': (15.29, 37.07), 'Gela': (14.25, 37.07), 'Agrigentum': (13.58, 37.31), 'Henna': (14.28, 37.57), 'Lilybaeum': (12.44, 37.8), 'Panormus': (13.36, 38.12),
+    'Caralis': (9.11, 39.22), 'Sulci': (8.46, 39.07), 'Tharros': (8.44, 39.87), 'Olbia': (9.5, 40.92), 'Turris Libisonis': (8.4, 40.84), 'Aleria': (9.51, 42.11), 'Mariana': (9.5, 42.54),
+    'Palma': (2.65, 39.57), 'Pollentia': (3.12, 39.85), 'Gortyna': (24.95, 35.06), 'Cnossus': (25.16, 35.3),
+    # Africa from Cyrene to the Ocean.
+    'Cyrene': (21.86, 32.82), 'Berenice': (20.07, 32.12), 'Leptis Magna': (14.29, 32.64), 'Oea': (13.18, 32.9), 'Sabratha': (12.48, 32.79), 'Tacape': (10.1, 33.88), 'Thapsus': (11.04, 35.62), 'Hadrumetum': (10.64, 35.83),
+    'Carthago': (10.33, 36.85), 'Utica': (10.06, 37.06), 'Theveste': (8.12, 35.4), 'Hippo Regius': (7.75, 36.88), 'Cirta': (6.61, 36.37), 'Saldae': (5.08, 36.75), 'Icosium': (3.06, 36.78), 'Caesarea': (2.19, 36.61), 'Tingis': (-5.8, 35.78),
+    # Britain, and Gades.
+    'Rutupiae': (1.33, 51.29), 'Londinium': (-0.09, 51.51), 'Camulodunum': (0.9, 51.89), 'Venta Belgarum': (-1.31, 51.06), 'Isca Dumnoniorum': (-3.53, 50.72), 'Glevum': (-2.24, 51.86), 'Isca Silurum': (-2.96, 51.61), 'Ratae': (-1.13, 52.63),
+    'Lindum': (-0.54, 53.23), 'Deva': (-2.89, 53.19), 'Eboracum': (-1.08, 53.96), 'Luguvalium': (-2.94, 54.9), 'Gades': (-6.29, 36.53),
 }
 
 

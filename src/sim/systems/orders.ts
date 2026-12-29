@@ -9,6 +9,7 @@ import { gather, returnCargo } from './gathering';
 import { sight, travel } from './movement';
 import { findWork } from './production';
 import { astray, haul } from './towns';
+import { ferry, freight, waitAshore } from './crossings';
 import { board, fetch, land } from './ships';
 import { soldier } from './soldiers';
 
@@ -30,6 +31,9 @@ export function stepUnit(w: World, u: Unit): void {
     case 'board': return board(w, u, o);
     case 'fetch': return fetch(w, u, o);
     case 'land': return land(w, u, o);
+    case 'cross': return waitAshore(w, u, o);
+    case 'ferry': return ferry(w, u, o);
+    case 'freight': return freight(w, u, o);
     case 'rank': return;
     case 'move':
       if (o.to !== undefined && astray(w, u, o.to)) return;

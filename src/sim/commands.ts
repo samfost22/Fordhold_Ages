@@ -3,14 +3,15 @@ import { clamp } from './math';
 import { farmFor, nearestSource } from './systems/gathering';
 import { moorings, muster } from './ranks';
 import { directionTo, halt, march, middleOf, musters } from './systems/blocks';
-import { footway } from './routes';
+import { footway, landOf, voyage } from './routes';
+import { cross, noCargo, overseas, quay } from './systems/crossings';
 import { setOrder } from './systems/orders';
 import { landing, meet, roomOn, stow, unstow } from './systems/ships';
 import { choose, help, relocate, sendCarts } from './systems/towns';
-import { add, canAfford, census, empty, isForum, missing, pay, storeAt, storeOf, sum } from './towns';
-import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type Stock, type TechId, type Unit, type UnitType, type World } from './types';
+import { add, canAfford, census, empty, isForum, missing, pay, placeName, storeAt, storeOf, sum } from './towns';
+import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type Order, type PlayerId, type Stock, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, knows, levelOf, queueCost, techsAt } from './upgrades';
-import { addBuilding, afloat, canAttack, canPlace, clearFootprint, crowded, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity } from './world';
+import { addBuilding, afloat, canAttack, canPlace, centerX, centerY, tileOf, clearFootprint, crowded, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity } from './world';
 
 /** How many of each kind. */
 export type People = Partial<Record<UnitType, number>>;
@@ -75,14 +76,22 @@ function command(w: World, c: Command, own: (ids: number[]) => Unit[]): void {
   const mx = Math.floor(mine.reduce((n, i) => n + blocks[i]!.x, 0) / mine.length), my = Math.floor(mine.reduce((n, i) => n + blocks[i]!.y, 0) / mine.length), x = clamp(Math.floor(c.x * ONE), 0, w.size * ONE - 1), y = clamp(Math.floor(c.y * ONE), 0, w.size * ONE - 1);
   for (const i of mine) march(w, blocks[i]!, all[i]!, x + blocks[i]!.x - mx, y + blocks[i]!.y - my, heading, c.mode === 'withdraw' ? 'withdraw' : 'attack');
 }
+/** Whether goods brought to such a building would cross the sea by themselves, because the side has no town on this land. */
+function outpost(w: World, p: PlayerId, type: BuildingType, tx: number, ty: number): boolean {
+  const N = w.size, d = BUILDINGS[type]; if (!w.europe || w.players[p]!.ai || type === 'townCenter' || (!d.accepts.length && type !== 'farm') || !(tx >= 0 && ty >= 0 && tx < N && ty < N)) return false;
+  const here = landOf(w, ty * N + tx); if (here < 0) return false; for (const b of buildings(w, p)) if (isForum(b) && landOf(w, (b.ty + 2) * N + b.tx + 2) === here) return false; return true;
+}
 export function applyCommand(w: World, c: Command): void {
   const reject = (reason: string): void => { w.events.push({ type: 'rejected', owner: c.player, reason }); };
   const own = (ids: number[]): Unit[] => [...new Set(ids)].map(i => getUnit(w, i)).filter((u): u is Unit => u !== null && u.owner === c.player);
   const site = (id: number) => { const b = getBuilding(w, id); return b && b.owner === c.player ? b : null; };
   if (w.battle) return command(w, c, own);
+  /** Hands an order to everyone who can walk to (x, y). The others cross the sea first. */
+  const go = (us: readonly Unit[], x: number, y: number, order: (u: Unit) => Order): void => { const far = overseas(w, us, x, y), stop = far.length ? cross(w, far, x, y, order) : null; if (stop) reject(stop); for (const u of us) if (!far.includes(u)) setOrder(u, order(u)); };
   switch (c.type) {
     case 'move': {
-      const all = own(c.units).sort((a, b) => a.id - b.id), us = all.filter(u => !afloat(u)), ships = all.filter(afloat); if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
+      const all = own(c.units).sort((a, b) => a.id - b.id), people = all.filter(u => !afloat(u)); if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return;
+      const far = overseas(w, people, c.x, c.y), us = people.filter(u => !far.includes(u)), stop = far.length ? cross(w, far, c.x, c.y, (u, x, y, via) => ({ kind: 'move', x, y, aggressive: c.aggressive, ...via })) : null, ships = all.filter(s => afloat(s) && !(far.length && !s.aboard && !s.load)); if (stop) reject(stop); // Empty ships chosen along with people are there to fetch them.
       if (ships.length) for (const [id, [x, y]] of moorings(w, ships, c.x, c.y)) setOrder(getUnit(w, id)!, { kind: 'move', x, y, aggressive: false });
       if (!us.length) return;
       const { x, y, near, spots } = muster(w, us, c.x, c.y), via = near ? { via: { x, y, near } } : {};
@@ -100,17 +109,18 @@ export function applyCommand(w: World, c: Command): void {
         return full ? reject('That field already has 2 villagers') : undefined;
       }
       if (!n) return;
-      for (const u of own(c.units)) if (u.type === 'villager') setOrder(u, { kind: 'gather', target: n.id, resource: NODES[n.type].resource });
+      go(own(c.units).filter(u => u.type === 'villager'), n.tx, n.ty, () => ({ kind: 'gather', target: n.id, resource: NODES[n.type].resource }));
       break;
     }
     case 'attack': {
       const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player || !canAttack(t)) return;
       if (inTruce(w)) return reject('No fighting during prep time');
       const us = own(c.units).filter(u => u.type !== 'cart' && !afloat(u)); if (us.length && t.kind === 'unit' && afloat(t) && !us.some(u => UNITS[u.type].range)) return reject('Only those who shoot or throw can reach a ship');
-      for (const u of us) if (u.type !== 'ram' || t.kind === 'building') setOrder(u, { kind: 'attack', target: t.id, resume: null });
+      if (t.kind === 'unit' && afloat(t)) { for (const u of us) if (u.type !== 'ram') setOrder(u, { kind: 'attack', target: t.id, resume: null }); break; }
+      go(us.filter(u => u.type !== 'ram' || t.kind === 'building'), tileOf(centerX(t)), tileOf(centerY(t)), () => ({ kind: 'attack', target: t.id, resume: null }));
       break;
     }
-    case 'assist': if (site(c.target)) for (const u of own(c.units)) if (u.type === 'villager') setOrder(u, { kind: 'build', target: c.target }); break;
+    case 'assist': { const b = site(c.target); if (b) go(own(c.units).filter(u => u.type === 'villager'), b.tx + (b.size >> 1), b.ty + (b.size >> 1), () => ({ kind: 'build', target: b.id })); break; }
     case 'dropOff': for (const u of own(c.units)) if (u.carry) setOrder(u, { kind: 'return', resource: u.carry.resource, resume: null }); break;
     case 'stop': for (const u of own(c.units)) setOrder(u, null); break;
     case 'stance': for (const u of own(c.units)) if (UNITS[u.type].heavy) u.shield = c.shield === true; break;
@@ -118,13 +128,14 @@ export function applyCommand(w: World, c: Command): void {
       const cost = buildCost(w, c.player, c.building), us = own(c.units).filter(u => u.type === 'villager');
       if (!us.length) return;
       if (levelOf(w, c.building) > w.players[c.player].level) return reject(`Needs the ${ERAS[levelOf(w, c.building) - 1]} era`);
+      if (outpost(w, c.player, c.building, c.tx, c.ty)) return reject('First found a town on this land');
       const store = storeAt(w, c.player, c.tx, c.ty), lack = missing(store, cost); if (lack) return reject(`Not enough ${lack}`);
       if (!canPlace(w, c.building, c.tx, c.ty, c.player)) return reject(c.building === 'townCenter' && w.europe && crowded(w, c.tx, c.ty) ? 'Too close to another Forum' : 'Cannot build there');
       pay(store, cost);
       const old = w.entities.get(w.occupancy[c.ty * w.size + c.tx]!); if (old) removeEntity(w, old); // a gate replacing a wall piece
       const b = addBuilding(w, c.building, c.player, c.tx, c.ty, false);
       clearFootprint(w, b);
-      for (const u of us) setOrder(u, { kind: 'build', target: b.id });
+      go(us, b.tx + (b.size >> 1), b.ty + (b.size >> 1), () => ({ kind: 'build', target: b.id }));
       break;
     }
     case 'wall': case 'road': {
@@ -180,7 +191,11 @@ export function applyCommand(w: World, c: Command): void {
     case 'send': {
       const from = site(c.from), to = site(c.to), goods = load(c.goods); if (!from?.town || !to?.town || from === to || !from.complete || !goods) return;
       const us = c.people ? choose(census(w, c.player).towns.get(from.id)!, c.people) : []; if (!sum(goods) && !us.length) return;
-      const stop = lacks(from, goods); if (stop) return reject(stop);
+      const stop = lacks(from, goods); if (stop) return reject(stop); const N = w.size, a = (from.ty + 2) * N + from.tx + 2, b = (to.ty + 2) * N + to.tx + 2;
+      if (footway(w, a, b) === null) {
+        if (!voyage(w, c.player, a, b)) return reject('There is no way to that town'); const bad = noCargo(w, from, to); if (bad === 'ship') return reject('You need a Transport to cross the sea. A Harbor builds them');
+        if (sum(goods) && bad) return reject(`${placeName((bad === 'from' ? from : to).town!.place)} has no harbor for the goods`); if (sum(goods)) quay(w, from, to, goods); return relocate(w, us, to);
+      }
       if (sum(goods) && !sendCarts(w, from, to, goods)) return reject('The carts cannot get out of the town');
       relocate(w, us, to); break;
     }
@@ -190,14 +205,19 @@ export function applyCommand(w: World, c: Command): void {
       if (levelOf(w, 'townCenter') > w.players[c.player].level) return reject(`Needs the ${ERAS[levelOf(w, 'townCenter') - 1]} era`);
       const all = { ...goods }; add(all, cost); const stop = lacks(from, goods) ?? (missing(from.town.store, all) && `Not enough ${missing(from.town.store, all)}`); if (stop) return reject(stop);
       if (!canPlace(w, 'townCenter', c.tx, c.ty, c.player)) return reject(crowded(w, c.tx, c.ty) ? 'Too close to another Forum' : 'Cannot build there');
-      if (footway(w, (from.ty + 2) * w.size + from.tx + 2, (c.ty + 2) * w.size + c.tx + 2) === null) return reject('There is no way by land');
+      const N = w.size, a = (from.ty + 2) * N + from.tx + 2, at = (c.ty + 2) * N + c.tx + 2, sea = footway(w, a, at) === null, bad = sea ? noCargo(w, from, null) : null;
+      if (sea && !voyage(w, c.player, a, at)) return reject('There is no way to that place'); if (bad === 'ship') return reject('You need a Transport to cross the sea. A Harbor builds them'); if (bad && sum(goods)) return reject(`${placeName(from.town.place)} has no harbor for the goods`);
       pay(from.town.store, cost); const b = addBuilding(w, 'townCenter', c.player, c.tx, c.ty, false); clearFootprint(w, b);
-      for (const u of settlers) setOrder(u, { kind: 'build', target: b.id }); relocate(w, us.filter(u => u.type !== 'villager'), b);
-      if (sum(goods) && !sendCarts(w, from, b, goods)) reject('The carts cannot get out of the town'); break;
+      go(settlers, c.tx + 2, c.ty + 2, () => ({ kind: 'build', target: b.id })); relocate(w, us.filter(u => u.type !== 'villager'), b);
+      if (sum(goods) && sea) quay(w, from, b, goods, true); else if (sum(goods) && !sendCarts(w, from, b, goods)) reject('The carts cannot get out of the town'); break;
     }
     case 'keep': { const b = site(c.town), goods = load(c.goods); if (b?.town && goods && Number.isSafeInteger(c.soldiers) && c.soldiers >= 0) b.town.keep = { soldiers: Math.min(c.soldiers, 9999), goods }; break; }
     case 'help': { const b = site(c.town); if (b?.town && b.complete && !help(w, c.player, b)) reject('No free soldiers. Those left stand guard at their own towns'); break; }
-    case 'haul': { const to = site(c.to); if (to?.complete && isForum(to)) for (const u of own(c.units)) if (u.type === 'cart') setOrder(u, { kind: 'haul', to: to.id }); break; }
+    case 'haul': {
+      const to = site(c.to); if (!to?.complete || !isForum(to)) return; let bad = false;
+      for (const u of own(c.units)) if (u.type === 'cart') { if (footway(w, tileOf(u.y) * w.size + tileOf(u.x), (to.ty + 2) * w.size + to.tx + 2) === null) bad = true; else setOrder(u, { kind: 'haul', to: to.id }); }
+      if (bad) reject('Carts cannot cross the sea. Send goods from one town to the other'); break;
+    }
     case 'board': {
       const s = getUnit(w, c.ship), us = own(c.units).filter(u => !afloat(u) && u.type !== 'cart').sort((a, b) => a.id - b.id); if (!s || s.owner !== c.player || !afloat(s) || !us.length) return;
       const go = meet(w, us, s).length; if (!go) return reject(roomOn(s) < ABOARD.each ? 'No room left on board' : 'The ship cannot reach them'); if (go < us.length) reject(`Room for ${go} of ${us.length}`); break;

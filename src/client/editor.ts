@@ -4,13 +4,13 @@ import type { Renderer } from '../render/renderer';
 import { BUILDINGS, NODES, SIDE_OF, TOWNSPEOPLE, unitFor, UNITS } from '../sim/data';
 import { canPave, DEFAULT_RULES, exportScenario, fits, MAX_UNITS, problems, type Scenario, type ScenarioRules } from '../sim/scenario';
 import { Sim } from '../sim/sim';
-import { TOWN_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type NodeType, type PlayerId, type UnitType, type World } from '../sim/types';
+import { TOWN_SIZE as N, ONE, RESOURCES, Terrain, type BuildingType, type Difficulty, type Era, type TownNode, type PlayerId, type UnitType, type World } from '../sim/types';
 import { addBuilding, addNode, addUnit, buildings, lineTiles, nodes, removeEntity, tileOf, units, setRoad } from '../sim/world';
 import { blankMap, fromCode, randomMap, saveDraft, saveScenario, toCode } from './library';
 import type { Loop } from './loop';
 import { say, type ClientState } from './state';
 
-type Tool = 'pan' | 'erase' | 'grass' | 'water' | 'ford' | NodeType | BuildingType | UnitType;
+type Tool = 'pan' | 'erase' | 'grass' | 'water' | 'ford' | TownNode | BuildingType | UnitType;
 const GROUND: Partial<Record<Tool, Terrain>> = { grass: Terrain.Grass, water: Terrain.Water, ford: Terrain.Ford };
 const SWATCH: Partial<Record<Tool, string>> = { pan: '#46548a', erase: '#8d3322', grass: '#86ae5f', water: '#3f7fae', ford: '#a9c4b4', road: '#c0a477' };
 const GROUPS: [string, [Tool, string][]][] = [
@@ -20,7 +20,7 @@ const GROUPS: [string, [Tool, string][]][] = [
   ['People', TOWNSPEOPLE.map(t => [t, UNITS[t].name])],
 ];
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
-const isBuilding = (t: Tool): t is Exclude<BuildingType, 'road'> => t in BUILDINGS && t !== 'road', isUnit = (t: Tool): t is UnitType => t in UNITS, isNode = (t: Tool): t is NodeType => t in NODES;
+const isBuilding = (t: Tool): t is Exclude<BuildingType, 'road'> => t in BUILDINGS && t !== 'road', isUnit = (t: Tool): t is UnitType => t in UNITS, isNode = (t: Tool): t is TownNode => t in NODES;
 
 /**
  * Scenario builder. No match is running, so it edits its own World directly instead of going
@@ -107,7 +107,7 @@ export class Editor {
   private pick(t: Tool): void { this.tool = t; this.c.stamp = null; document.querySelectorAll<HTMLElement>('#tools button').forEach(b => { b.classList.toggle('act', b.dataset['t'] === t); b.setAttribute('aria-pressed', String(b.dataset['t'] === t)); }); }
   private tools(): void {
     const box = el('tools'); box.textContent = '';
-    for (const [title, list] of GROUPS) { const h = document.createElement('h3'), row = document.createElement('div'); h.textContent = title; row.className = 'grid'; for (const [t, name] of list) { if (isUnit(t) && unitFor(t, SIDE_OF[this.owner]) !== t) continue; const b = document.createElement('button'); b.type = 'button'; b.dataset['t'] = t; if (SWATCH[t]) { const i = document.createElement('i'); i.style.background = SWATCH[t]!; b.append(i); } else b.append(icon(t as NodeType, 0, this.owner)); const s = document.createElement('span'); s.textContent = name; b.append(s); b.onclick = () => this.pick(t); row.append(b); } box.append(h, row); }
+    for (const [title, list] of GROUPS) { const h = document.createElement('h3'), row = document.createElement('div'); h.textContent = title; row.className = 'grid'; for (const [t, name] of list) { if (isUnit(t) && unitFor(t, SIDE_OF[this.owner]) !== t) continue; const b = document.createElement('button'); b.type = 'button'; b.dataset['t'] = t; if (SWATCH[t]) { const i = document.createElement('i'); i.style.background = SWATCH[t]!; b.append(i); } else b.append(icon(t as TownNode, 0, this.owner)); const s = document.createElement('span'); s.textContent = name; b.append(s); b.onclick = () => this.pick(t); row.append(b); } box.append(h, row); }
     this.pick(isUnit(this.tool) ? unitFor(this.tool, SIDE_OF[this.owner]) : this.tool);
   }
   private fill(): void {

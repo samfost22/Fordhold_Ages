@@ -138,6 +138,7 @@ export const NODES: Record<NodeType, { name: string; resource: ResourceKind; amo
   tree: { name: 'Tree', resource: 'wood', amount: 120, ticksPerUnit: 21 },
   goldVein: { name: 'Gold vein', resource: 'gold', amount: 1000, ticksPerUnit: 23 },
   stoneOutcrop: { name: 'Stone outcrop', resource: 'stone', amount: 600, ticksPerUnit: 23 },
+  grain: { name: 'Grain field', resource: 'food', amount: 900, ticksPerUnit: 14 },
 };
 export const CARRY = 10;
 /** Goods on one cart, and carts one order can send. */
@@ -153,9 +154,14 @@ export const KEEPING = { guard: 16, alarm: 14, goods: 200, soldiers: 5, share: 5
 /**
  * At sea. Someone on board takes the room of `each` goods. People step aboard and ashore within `reach` units of the ship, one every `pace` ticks, and give up after looking for it `wait` times, a second apart.
  * Goods are loaded, and ships mended by `mend` health a second, within `dock` units of a harbor. A harbor needs `shore` tiles of open sea beside it. Ships keep `room` units apart.
- * `body`: water with fewer tiles than this is a lake.
+ * `body`: water with fewer tiles than this is a lake. `click`: how far from land one may click and still mean the shore.
  */
-export const ABOARD = { each: 50, reach: 2600, pace: 3, wait: 10, dock: 4 * 1024, mend: 8, shore: 2, room: 1600, body: 2000 };
+export const ABOARD = { each: 50, reach: 2600, pace: 3, wait: 10, dock: 4 * 1024, mend: 8, shore: 2, room: 1600, body: 2000, click: 12 };
+/**
+ * Crossing the sea without being led by hand. Seconds that people or goods wait while no ship at all is at work (`patience`), that a ship waits at the beach for the next one to come aboard (`linger`),
+ * and that it lies off a new town that is not finished (`found`). Standing orders send ships for `least` goods or more. At most `berths` ships at a time lie along the shore for one group. Boarding and landing count like `fuss` thousandths of a tile on foot.
+ */
+export const CROSSING = { patience: 120, linger: 40, found: 600, least: 200, berths: 32, fuss: 24000 };
 /** Places in a training queue, and people one order can add to it. */
 export const MAX_QUEUE = 40, MAX_BATCH = 20;
 /** Room in a Domus from each era on. There is no other limit on how many people a town may have. */

@@ -48,7 +48,7 @@ export function attack(w: World, u: Unit, o: { target: number; resume: Order | n
     const post = t.kind === 'unit' && o.resume?.kind === 'attack' ? w.entities.get(o.resume.target) : undefined;
     if (post?.kind === 'building' && distanceTo(u.x, u.y, post) > LEASH) return setOrder(u, o.resume);
     // A guard that chased too far goes home.
-    if (o.resume?.kind === 'move' && !o.resume.aggressive && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
+    if ((o.resume?.kind === 'cross' || (o.resume?.kind === 'move' && !o.resume.aggressive)) && len(u.x - o.resume.x * ONE, u.y - o.resume.y * ONE) > 11 * ONE) return setOrder(u, o.resume);
   }
   if (distanceTo(u.x, u.y, t) <= (range || (t.kind === 'building' ? MELEE_BUILDING : MELEE))) {
     return hit(w, u, t);

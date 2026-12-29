@@ -25,7 +25,7 @@ const at = (w: World, u: Unit): number => tileOf(u.y) * w.size + tileOf(u.x);
 const middle = (v: number): number => v * ONE + ONE / 2;
 
 /** Sails to a place at the beach. Once there, a ship that others push aside a little counts as lying there still. */
-function berth(w: World, s: Unit, x: number, y: number): boolean {
+export function berth(w: World, s: Unit, x: number, y: number): boolean {
   if (s.goal && s.goal.x === x && s.goal.y === y && !s.path.length && len(s.x - middle(x), s.y - middle(y)) < 1.5 * ONE) return true; return travel(w, s, { x, y, size: 0 });
 }
 /** Sends `us` and `ship` to the beach where they meet soonest. Those who find no room stay where they are, and so does everyone if there is no such beach. Says who goes. */
@@ -43,8 +43,9 @@ export function board(w: World, u: Unit, o: Of<'board'>): void {
   u.state = 'moving'; if (!travel(w, u, { x: o.x, y: o.y, size: 0 }) || --u.think > 0) return;
   u.think = 20; if (!s.path.length && ++o.wait > ABOARD.wait) setOrder(u, null);
 }
-function embark(w: World, u: Unit, s: Unit): void {
-  setOrder(u, null); u.shield = false; removeEntity(w, u); (s.aboard ??= []).push(u); s.cooldown = ABOARD.pace; w.events.push({ type: 'boarded', owner: u.owner, id: u.id, ship: s.id });
+/** Steps aboard. `then` is what to go on with ashore. */
+export function embark(w: World, u: Unit, s: Unit, then: Order | null = null): void {
+  setOrder(u, then); u.state = 'idle'; u.shield = false; removeEntity(w, u); (s.aboard ??= []).push(u); s.cooldown = ABOARD.pace; w.events.push({ type: 'boarded', owner: u.owner, id: u.id, ship: s.id });
 }
 /** One tick of a ship that takes people on board. Once nobody else is coming, it is free again. */
 export function fetch(w: World, s: Unit, o: Of<'fetch'>): void {
@@ -54,7 +55,7 @@ export function fetch(w: World, s: Unit, o: Of<'fetch'>): void {
 }
 /** The order to put everyone ashore near (x, y), or null if no ship can land there. */
 export function landing(w: World, s: Unit, x: number, y: number, aggressive: boolean): Of<'land'> | null {
-  const N = w.size, goal = ashore(w, null, x, y, 12), spot = goal === null ? null : beach(w, s.owner, goal, at(w, s)); return goal !== null && spot ? { kind: 'land', x: goal % N, y: Math.floor(goal / N), aggressive, at: spot.sea, beach: spot.land, sorted: false, wait: 0 } : null;
+  const N = w.size, goal = ashore(w, null, x, y, ABOARD.click), spot = goal === null ? null : beach(w, s.owner, goal, at(w, s)); return goal !== null && spot ? { kind: 'land', x: goal % N, y: Math.floor(goal / N), aggressive, at: spot.sea, beach: spot.land, sorted: false, wait: 0 } : null;
 }
 /** One tick of a ship that puts people ashore. */
 export function land(w: World, s: Unit, o: Of<'land'>): void {
@@ -62,7 +63,7 @@ export function land(w: World, s: Unit, o: Of<'land'>): void {
   s.state = 'moving'; if (!berth(w, s, o.at % N, Math.floor(o.at / N))) return;
   s.state = 'idle'; if (s.cooldown > 0) return;
   // Somebody built on the beach meanwhile: look for another one, but not forever.
-  if (isBlocked(w, o.beach, s.owner)) { const next = o.wait < ABOARD.wait ? landing(w, s, o.x, o.y, o.aggressive) : null; setOrder(s, next && { ...next, wait: o.wait + 1 }); if (!next) w.events.push({ type: 'rejected', owner: s.owner, reason: 'There is no room to land' }); return; }
+  if (isBlocked(w, o.beach, s.owner)) { const next = o.wait < ABOARD.wait ? landing(w, s, o.x, o.y, o.aggressive) : null; setOrder(s, next && { ...next, sorted: o.sorted, wait: o.wait + 1 }); if (!next) w.events.push({ type: 'rejected', owner: s.owner, reason: 'There is no room to land' }); return; }
   const bx = o.beach % N, by = Math.floor(o.beach / N);
   if (!o.sorted) {
     o.sorted = true; for (const u of s.aboard) { u.x = middle(bx); u.y = middle(by); }

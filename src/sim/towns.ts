@@ -1,5 +1,5 @@
 import { KEEPING } from './data';
-import { PLACES, TOWNS } from './europeMap';
+import { OVERSEAS, OVERSEAS_FROM, PLACES, TOWNS } from './europeMap';
 import { ONE, RESOURCES, Vis, type Building, type Cost, type PlayerId, type ResourceKind, type Stock, type Keep, type Town, type Unit, type World } from './types';
 import { afloat, bears, tileOf, units } from './world';
 
@@ -34,13 +34,13 @@ export const missing = (from: Stock, c: Cost): ResourceKind | null => RESOURCES.
 export const canAfford = (from: Stock, c: Cost): boolean => missing(from, c) === null;
 export function pay(from: Stock, c: Cost): void { for (const r of RESOURCES) from[r] -= c[r] ?? 0; }
 
-/** Towns carry a number instead of a name: an index into PLACES, or beyond its end for one without a known place nearby. */
-export const placeName = (place: number): string => PLACES[place]?.[0] ?? `Colonia ${place - PLACES.length + 1}`;
+/** Towns carry a number instead of a name: an index into PLACES, or from OVERSEAS_FROM on into OVERSEAS. Any other stands for a town without a known place nearby. */
+export const placeName = (place: number): string => PLACES[place]?.[0] ?? OVERSEAS[place - OVERSEAS_FROM]?.[0] ?? `Colonia ${place - PLACES.length + 1}`;
 /** The closest known place whose name is still free, at most this many tiles away. */
 const NAMED = 45;
 export function newTown(w: World, tx: number, ty: number): Town {
   const taken = new Set<number>(); for (const b of w.sites.values()) if (b.town) taken.add(b.town.place);
-  let place = -1, bd = NAMED * NAMED; PLACES.forEach(([, x, y], i) => { const d = (x - tx - 2) * (x - tx - 2) + (y - ty - 2) * (y - ty - 2); if (d < bd && !taken.has(i)) { bd = d; place = i; } });
+  let place = -1, bd = NAMED * NAMED; for (const [list, from] of [[PLACES, 0], [OVERSEAS, OVERSEAS_FROM]] as const) list.forEach(([, x, y], k) => { const i = from + k; const d = (x - tx - 2) * (x - tx - 2) + (y - ty - 2) * (y - ty - 2); if (d < bd && !taken.has(i)) { bd = d; place = i; } });
   if (place < 0) for (place = PLACES.length; taken.has(place);) place++;
   return { place, store: empty(), keep: noKeep(), wary: 0 };
 }
@@ -57,7 +57,9 @@ export const walkSeconds = (way: number, speed: number): number => Math.round(((
 /** Who lives in a town, and what is on its way there. */
 export interface Folk { villagers: Unit[]; /** Soldiers around the Forum. */ guards: Unit[]; /** People under way to it. */ coming: Unit[]; /** Goods on carts bound for it. */ goods: Stock }
 /** The order to walk somewhere that someone has, or goes back to after a fight. */
-const walk = (u: Unit): Extract<Unit['order'], { kind: 'move' }> | null => { const o = u.order?.kind === 'attack' ? u.order.resume : u.order; return o?.kind === 'move' ? o : null; };
+const walk = (u: Unit): Extract<Unit['order'], { kind: 'move' }> | null => { const now = u.order?.kind === 'attack' ? u.order.resume : u.order, o = now?.kind === 'cross' ? now.then : now; return o?.kind === 'move' ? o : null; };
+/** The town that someone moves to over the sea, or is going to build there. */
+const bound = (u: Unit): number | undefined => { const o = u.order?.kind === 'cross' ? u.order.then : u.order; return o?.kind === 'build' ? o.target : walk(u)?.to; };
 /**
  * Everyone of a side by town. A villager belongs to the closest one, a soldier to the one he stands guard at, and whoever is on the way to where he goes.
  * Soldiers further out are in the `field`: an army at war is nobody's to give away.
@@ -67,11 +69,15 @@ export function census(w: World, p: PlayerId): { towns: Map<number, Folk>; field
   const home = (x: number, y: number, reach = Infinity): number | null => { let best: number | null = null, bd = reach * reach; for (const b of all) { const d = far(b, x, y); if (d < bd) { bd = d; best = b.id; } } return best; };
   for (const u of units(w, p)) {
     if (u.type === 'cart') { const f = u.order?.kind === 'haul' && towns.get(u.order.to); if (f) add(f.goods, u.load!); continue; }
-    if (afloat(u)) continue;
+    if (afloat(u)) { // Whoever and whatever is on board counts where it is going.
+      if (u.order?.kind === 'freight' && u.load) { const f = towns.get(u.order.to); if (f) add(f.goods, u.load); } for (const v of u.aboard ?? []) towns.get(bound(v) ?? -1)?.coming.push(v); continue;
+    }
+    if (u.order?.kind === 'cross') { const f = towns.get(bound(u) ?? -1); if (f) f.coming.push(u); else if (bears(u)) field.push(u); continue; }
     const go = walk(u), to = go?.to === undefined ? undefined : towns.get(go.to), x = tileOf(u.x), y = tileOf(u.y); if (to) { to.coming.push(u); continue; }
     if (!bears(u)) { const t = home(x, y); if (t !== null) towns.get(t)!.villagers.push(u); continue; }
     const at = go ? home(go.x, go.y, KEEPING.guard) : home(x, y, KEEPING.guard); if (at === null) field.push(u); else if (go && home(x, y, KEEPING.guard) !== at) towns.get(at)!.coming.push(u); else towns.get(at)!.guards.push(u);
   }
+  for (const b of all) for (const c of b.town!.quay ?? []) { const f = towns.get(c.to); if (f) add(f.goods, c.goods); }
   return { towns, field };
 }
 /** Enemy soldiers close to each Forum of a side, as far as that side can see them. */

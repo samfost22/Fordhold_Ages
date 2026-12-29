@@ -1,9 +1,10 @@
-import { EUROPE_GROUND, EUROPE_SIZE, GATHERINGS, TOWNS } from './europeMap';
+import { EUROPE_GROUND, EUROPE_SIZE, GATHERINGS, OVERSEAS, TOWNS } from './europeMap';
 import { emptyWorld, newPlayer, type WorldOptions } from './mapgen';
 import { AI_LEVELS, WARBAND } from './data';
 import { clamp, nextRandom, randInt, valueNoise } from './math';
 import { findPath, type PathGrid } from './pathfind';
 import { chooseRivals } from './rivals';
+import { ashore, landOf } from './routes';
 import { ONE, Terrain, type Difficulty, type NodeType, type SideId, type World } from './types';
 import { chartTowns } from './towns';
 import { startInEra } from './upgrades';
@@ -23,6 +24,14 @@ export const nameOfPeople = (id: string): string => PEOPLES.find(p => p.id === i
 export const sideName = (w: World, p: number): string => (w.europe ? (p === 0 ? 'Rome' : p === w.europe.warband.side ? 'Gallic raiders' : nameOfPeople(w.europe.peoples[p - 1] ?? '')) : 'Enemy');
 
 type P = [number, number];
+/** Reasons to cross the sea: what lies near a place there, and how many heaps of it. */
+const FINDS: readonly (readonly [NodeType, (typeof OVERSEAS)[number][0], number])[] = [
+  ['grain', 'Henna', 2], ['grain', 'Catana', 2], ['grain', 'Agrigentum', 2], ['grain', 'Lilybaeum', 1], ['stoneOutcrop', 'Syracusae', 1], ['goldVein', 'Panormus', 1], ['tree', 'Catana', 4],
+  ['goldVein', 'Sulci', 3], ['goldVein', 'Tharros', 2], ['stoneOutcrop', 'Caralis', 2], ['stoneOutcrop', 'Olbia', 2], ['grain', 'Tharros', 1], ['berries', 'Caralis', 1], ['goldVein', 'Aleria', 1], ['stoneOutcrop', 'Aleria', 1],
+  ['grain', 'Carthago', 2], ['grain', 'Hadrumetum', 2], ['grain', 'Hippo Regius', 2], ['grain', 'Cirta', 2], ['grain', 'Leptis Magna', 1], ['grain', 'Cyrene', 2], ['stoneOutcrop', 'Hippo Regius', 2], ['stoneOutcrop', 'Utica', 1], ['stoneOutcrop', 'Hadrumetum', 1], ['stoneOutcrop', 'Leptis Magna', 2], ['stoneOutcrop', 'Cyrene', 1],
+  ['goldVein', 'Carthago', 1], ['goldVein', 'Cirta', 2], ['goldVein', 'Hadrumetum', 1], ['goldVein', 'Tingis', 2], ['grain', 'Caesarea', 1], ['stoneOutcrop', 'Caesarea', 2], ['goldVein', 'Icosium', 1], ['grain', 'Icosium', 1],
+  ['goldVein', 'Isca Silurum', 2], ['goldVein', 'Deva', 1], ['grain', 'Londinium', 1], ['grain', 'Camulodunum', 1], ['stoneOutcrop', 'Glevum', 1], ['grain', 'Gortyna', 1], ['stoneOutcrop', 'Cnossus', 1],
+];
 /** The ground as the map script wrote it down: a letter, then how many more tiles of the same kind follow. */
 function readGround(terrain: Uint8Array): void {
   let at = 0; for (const [, kind, more] of EUROPE_GROUND.matchAll(/([GWFR])([0-9a-z]*)/g)) { const n = 1 + (more ? parseInt(more, 36) : 0); terrain.fill('GWFR'.indexOf(kind!), at, at + n); at += n; }
@@ -68,7 +77,14 @@ export function createEurope(o: WorldOptions): World {
     if ((x + y) / (2 * N) > 0.74 || HEAP.some(([a, b]) => !grass(x + a, y + b) || kept[(y + b) * N + x + a]) || towns.some(t => apart([x, y], [t[0] + 2, t[1] + 2]) < 260)) continue;
     for (let j = -1; j <= 3; j++) for (let i = -1; i <= 3; i++) fell(w, x + i, y + j); cluster(kind, [x, y], n);
   }
+  const over = new Map(OVERSEAS.map(([name, x, y]) => [name, ashore(w, null, x, y, 12)]));
+  for (const [kind, name, heaps] of FINDS) for (let i = 0; i < heaps; i++) {
+    const at = over.get(name); if (at === null || at === undefined) continue; const land = landOf(w, at), all: P[] = [];
+    for (let y = Math.floor(at / N) - 12; y <= Math.floor(at / N) + 12; y++) for (let x = (at % N) - 12; x <= (at % N) + 12; x++) if (apart([x, y], [at % N, Math.floor(at / N)]) <= 144 && HEAP.every(([a, b]) => { const e = grass(x + a, y + b) && !kept[(y + b) * N + x + a] ? w.entities.get(w.occupancy[(y + b) * N + x + a]!) : null; return e === undefined || (e?.kind === 'node' && e.type === 'tree'); }) && landOf(w, y * N + x) === land) all.push([x, y]);
+    if (!all.length) continue; const [x, y] = all[randInt(w, all.length)]!; for (let j = -1; j <= 3; j++) for (let k = -1; k <= 3; k++) fell(w, x + k, y + j); cluster(kind, [x, y], 7);
+  }
   trails(w, towns); clearings(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1);
+  const cleared = new Set([landOf(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1)]); for (const at of over.values()) if (at !== null && !cleared.has(landOf(w, at))) { cleared.add(landOf(w, at)); clearings(w, at); }
   // Where trees made the way to something too long after all, there is more of it on the near side.
   // What is added can stand in the way of something else, hence the second look.
   for (const at of [...towns, ...towns]) {

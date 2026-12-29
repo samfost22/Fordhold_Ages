@@ -3,7 +3,8 @@ import { applyCommand, type Command } from './commands';
 import { commandBattle } from './battleAi';
 import { hashWorld } from './math';
 import { sortUnits } from './near';
-import { inLegs, rough } from './routes';
+import { forgetVoyages, inLegs, rough } from './routes';
+import { conduct } from './systems/crossings';
 import { worldFromBattle, type Battlefield } from './battlefield';
 import { createEurope } from './europe';
 import { readSnapshot } from './snapshot';
@@ -51,11 +52,12 @@ export class Sim {
     const w = this.world;
     w.events = [];
     if (w.winner !== null) return;
+    if (w.europe) forgetVoyages(w);
     if (w.truceUntil > 0 && w.tick === w.truceUntil) w.events.push({ type: 'truceOver' });
     for (const command of commands) { this.log.push({ tick: w.tick, command }); applyCommand(w, command); }
     if (w.battle) return this.fight();
     for (const [p, { ai, out }] of w.players.entries()) if (ai && !out) { const every = AI_LEVELS[ai.difficulty].thinkEvery; if (w.tick % every === (p * 7) % every) for (const c of think(w, p)) applyCommand(w, c); }
-    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); if (w.tick % KEEPING.every === 50) refill(w); regrow(w); }
+    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); if (w.tick % KEEPING.every === 50) refill(w); if (w.tick % 20 === 5) conduct(w); regrow(w); }
     sortUnits(w);
     for (const e of [...w.actors.values()]) {
       if (!w.entities.has(e.id)) continue;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { len } from '../src/sim/math';
-import { closePairs, nearestFoe, sortUnits } from '../src/sim/near';
+import { closePairs, nearestFoe, sortUnits, workersAt } from '../src/sim/near';
+import { setOrder } from '../src/sim/systems/orders';
 import { TOWN_SIZE, ONE, type Unit, type World } from '../src/sim/types';
 import { addUnit, removeEntity, units } from '../src/sim/world';
 import { field } from './helpers';
@@ -20,6 +21,12 @@ describe('looking only at neighbors', () => {
       const w = crowd(n, spread); sortUnits(w);
       for (const u of units(w)) for (const tiles of [1, 5, 9, 90]) expect(nearestFoe(w, u, tiles)?.id, `${n} ${tiles}`).toBe(plain(w, u, tiles)?.id);
     }
+  });
+  it('counts the workers of a field like a look at everyone, also after orders within the same tick', () => {
+    const w = crowd(120, 20 * ONE), other = crowd(120, 20 * ONE), all = [...units(w)], hire = (v: World): void => { const u = [...units(v)][dice([...units(v)].length)]!, at = 900 + dice(4); setOrder(u, [null, { kind: 'gather', target: at, resource: 'food' }, { kind: 'return', resource: 'food', resume: at }, { kind: 'return', resource: 'food', resume: null }, { kind: 'move', x: 5, y: 5, aggressive: false }][dice(5)] as Unit['order']); };
+    const slow = (u: Unit, id: number): number => [...units(w, u.owner)].filter(v => v !== u && ((v.order?.kind === 'gather' && v.order.target === id) || (v.order?.kind === 'return' && v.order.resume === id))).length;
+    let most = 0; const agree = (): void => { for (const u of all.slice(0, 30)) for (let id = 900; id < 905; id++) { const n = slow(u, id); most = Math.max(most, n); expect(workersAt(w, u, id)).toBe(n); } };
+    for (let i = 0; i < 80; i++) hire(w); agree(); sortUnits(w); agree(); for (let round = 0; round < 6; round++) { for (let i = 0; i < 25; i++) hire(w); removeEntity(w, all[60 + round]!); agree(); if (round === 3) { sortUnits(other); hire(other); agree(); } if (round === 4) sortUnits(w); } expect(most).toBeGreaterThan(5);
   });
   it('takes the older of two equally close enemies', () => {
     const w = crowd(250, 16 * ONE, 2 * ONE); let ties = 0; sortUnits(w);

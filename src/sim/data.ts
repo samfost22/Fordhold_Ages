@@ -140,6 +140,12 @@ export const CARRY = 10;
 export const CART = { load: 250, most: 20 };
 /** Living Europe: the era from which further Forums can be founded, how far they must be from any other (tiles from middle to middle), and the health a captured one keeps, in percent. */
 export const FOUNDING = { level: 2, apart: 24, left: 30 };
+/**
+ * Living Europe, how towns look after each other. Soldiers within `guard` tiles of a Forum belong to that town, and enemy soldiers within `alarm` tiles threaten it.
+ * No town gives away its last `goods` of a kind or its last `soldiers` by itself, nor anything below its own target. Goods set out once a `share` (one in so many) of the target is missing,
+ * looked at every so many ticks. After a robbery carts stay at home for `wary` ticks. A call for help brings `help` soldiers or more.
+ */
+export const KEEPING = { guard: 16, alarm: 14, goods: 200, soldiers: 5, share: 5, every: 100, wary: 2400, help: 5 };
 /** Places in a training queue, and people one order can add to it. */
 export const MAX_QUEUE = 40, MAX_BATCH = 20;
 /** Room in a Domus from each era on. There is no other limit on how many people a town may have. */
@@ -154,8 +160,11 @@ export const AI_LEVELS: readonly [AiLevel, AiLevel, AiLevel] = [
 /**
  * How the computer leads the peoples of the living Europe. `foes`: how many may go for the same side at a time. `share`: each of them raids Rome this many times more rarely than a lone enemy would. `growth`: villagers a town adds over time,
  * and `every` how many of its thoughts it takes for one. `pause`: raids between two peoples are this many times rarer than raids on Rome. `stay`: ticks before such a raid turns back.
+ * `worn`: a people with fewer buildings than this is left in peace until it has half an army again.
  */
-export const PEOPLE = { foes: 2, share: 2, growth: 25, every: 60, pause: 3, stay: 75 * 20 };
+export const PEOPLE = { foes: 2, share: 2, growth: 25, every: 60, pause: 3, stay: 75 * 20, worn: 14 };
+/** Woods of the living Europe grow back: `regrow` ticks after a tree was felled (32 minutes, two of its years), at least `room` tiles away from people and whatever they built, and no more than `atOnce` in a tick. */
+export const WOODS = { regrow: 32 * 60 * 20, room: 3, atOnce: 4 };
 /** Gauls from beyond the Alps: `first` and `gap` in raids of the computer, the time they take to gather, how long they stay away from home, and their numbers. */
 export const WARBAND = { first: 2, gap: 5, gather: 90 * 20, away: 300 * 20, least: 6, perPeople: 6, perGoods: 400, most: 250 };
 /** Breathing room between the end of the truce and the first raid. */

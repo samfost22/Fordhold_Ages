@@ -53,12 +53,29 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - **Towns:** every Forum of the living Europe has `Building.town` with its own store, and the closest finished Forum pays. Elsewhere `Player.stock` is the one store of a side. Never read either directly: ask `storeAt`, `storeOf`, `larder` or `wealth` in `sim/towns.ts`.
 - `sim/systems/towns.ts` moves goods (carts, robbers, Forums that change hands). Goods only ever change places there, `tests/towns.test.ts` counts them. A Forum that a person beats down is taken over, computer sides raze it.
 - A cart is a unit that nobody trains. It is no person and no soldier: ask `bears` for everyone who fights, never `type !== 'villager'`.
+- **Standing orders:** `Town.keep` is what a town should always have. `refill` in `sim/systems/towns.ts` sends it every 5 seconds from the closest towns that can spare it. Nobody gives below its own target, the reserve in `KEEPING`, or while enemies are at the gate, and what is on its way counts. Only for sides that a person leads.
+- Someone who moves to a town has `to` in the move order, and `census` counts them there. If the town is lost, `astray` sends them to the closest one left. Carts wait beside a Forum that is still being built.
+- `render/empireMap.ts` draws all of Europe, `client/empire.ts` is the view around it, `client/movePanel.ts` the panel for people and goods. What they tell a person (needs, rates, safety of a way) is worked out in `client/realm.ts`, without page code. It may tell only what that person can see: pass `sees`.
+- Numbers in these panels change in place (`put` in `client/dom.ts`), so that a click never lands on a button that was just replaced. Orders that wait in `loop.queue` while the game is paused count as given.
+- `flow` events say what is gathered and eaten in each town. The rates come from them. They never reach the sim.
 - Names of towns are an index into `PLACES`, which `scripts/europe.py` writes.
 - `sim/rivals.ts` chooses whom each people goes for: the nearest, at most `PEOPLE.foes` at one side. Ask `prey` (which buildings), `spares` (villagers) and `minding` (guards) in `world.ts` before anyone strikes unasked. Peoples never raze each other's Forum, and a raid between them ends (`ai.recall`). Rome gets no such mercy.
 - Computer sides build, gather and answer alarms on their own land only (`abroad`). Without it neighbors fight from the first minute and Rome loses its villagers.
 - `sim/warbands.ts` leads the Gauls from beyond the Alps, side `World.europe.warband.side`. They have no Forum, no `vis` and never fall. They are the only soldiers nobody pays for, so their number must follow the wealth of Rome (`bandSize`), and `gathering` must warn ahead.
-- It is saved in `client/vault.ts` (IndexedDB) with the save before it. `Sim.restart` begins the order log again at each save, and a replay starts from there.
+- **A people that is worn down is left in peace** (`worth` in `sim/rivals.ts`) until it has half an army again. Without that it rebuilds and burns until its land holds no more wood, and stands idle for good. Rome gets no such mercy.
+- Every search for a way in Europe needs a limit (`effort` in `sim/routes.ts`). Someone cut off by water would otherwise look at the whole continent.
+- Who works where comes from `workersAt` in `near.ts`, so every new order must go through `setOrder`.
+- **Saves:** `client/worldCopy.ts` says which saves are kept (`Shelf`: the last, one 5 to 10 minutes earlier, the world set aside) and checks copies from files. `client/vault.ts` puts them into IndexedDB. The save on closing the page (`keepAtOnce`) must write from memory without reading first, because the page is gone before a read answers. `Sim.restart` begins the order log again at each save, and a replay starts from there.
+- Seasons and weather are looks, for every match but the famous battles: see below.
 - Drawing looks only at tiles in view (`tilesIn`), and the ground is painted in pieces (`render/terrain.ts`). Never loop over all tiles or trees for a picture.
+
+## Seasons and nature
+- `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask. A rule that depends on winter would need its own state in the sim, and the user's word first.
+- `client.look` (`all`, `calm`, `summer`) is what a person chose. Battles and the builder always show `SUMMER`.
+- The year moves in `STEPS`. `Ground.turn` starts a step, paints the new pieces one at a time and shows them all at once, so that no edges appear.
+- `render/nature.ts` paints trees, mines, stumps, logs and trodden earth. Each picture is made once for each kind, shape and stage. Keep stages few: a stage more for snow or leaves multiplies all trees. Which tree stands where follows from climate and tile (`treeAt`).
+- `World.stumps` lists where trees were felled and `World.felled` when, always the same length. In the living Europe `systems/woods.ts` lets the wood grow back there after `WOODS.regrow`, so both are hashed for it. A tree never comes back where it would close a way or stand beside people and buildings. Without this rule central Italy had no tree left after an hour and a half.
+- Look at pictures of all four seasons, north and south, after any change here.
 
 ## Eras and saves
 - `ERAS` names seven eras, `LAST_ERA` marks the last one with units, art and balance. `UnitDef.level` says when a unit appears, `World.maxEra` caps the climb.

@@ -50,7 +50,7 @@ export function hashWorld(w: World): number {
     if (!o) return add(0);
     text(o.kind);
     switch (o.kind) {
-      case 'move': add(o.x); add(o.y); add(o.aggressive ? 1 : 0); if (o.via) { add(o.via.x); add(o.via.y); add(o.via.near); } break;
+      case 'move': add(o.x); add(o.y); add(o.aggressive ? 1 : 0); if (o.via) { add(o.via.x); add(o.via.y); add(o.via.near); } if (o.to !== undefined) add(o.to); break;
       case 'gather': add(o.target); text(o.resource); break;
       case 'return': text(o.resource); add(o.resume ?? -1); break;
       case 'build': add(o.target); break;
@@ -79,12 +79,12 @@ export function hashWorld(w: World): number {
     } else if (e.kind === 'building') {
       add(e.owner); add(e.tx); add(e.ty); add(e.hp); add(e.built); add(e.complete ? 1 : 0); add(e.cooldown); add(e.seenBy);
       for (const q of e.queue) { text(q.type); add(q.progress); }
-      if (e.town) { add(e.town.place); for (const r of RESOURCES) add(e.town.store[r]); }
+      if (e.town) { add(e.town.place); add(e.town.wary); add(e.town.keep.soldiers); for (const r of RESOURCES) { add(e.town.store[r]); add(e.town.keep.goods[r]); } }
       if (e.rally) { add(e.rally.x); add(e.rally.y); add(e.rally.target ?? -1); }
     } else { add(e.tx); add(e.ty); add(e.amount); }
   }
   for (const p of w.projectiles) { add(p.x); add(p.y); add(p.target); add(p.source); add(p.damage); add(p.age); add(p.life); text(p.look); }
-  if (w.europe) { const { peoples, rivals, warband: { side, gap, next, band } } = w.europe; text(peoples.join()); for (const r of rivals) add(r ?? -1); for (const n of [side, gap, next, ...(band ? [band.x, band.y, band.size, band.leave, band.until] : [])]) add(n); }
+  if (w.europe) { const { peoples, rivals, warband: { side, gap, next, band } } = w.europe; text(peoples.join()); for (const r of rivals) add(r ?? -1); for (const n of [side, gap, next, ...(band ? [band.x, band.y, band.size, band.leave, band.until] : [])]) add(n); w.stumps.forEach((t, i) => { add(t); add(w.felled[i]!); }); }
   if (w.battle) {
     text(w.battle.id); add(w.battle.breaks[0]); add(w.battle.breaks[1]); add(w.battle.start[0]); add(w.battle.start[1]);
     for (const m of w.battle.minds) { add(m.step); add(m.due ?? -1); }

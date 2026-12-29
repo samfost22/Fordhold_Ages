@@ -1,7 +1,7 @@
 import type { LoggedCommand, SimConfig } from './sim';
 import { MAX_SIDES, RESOURCES, type Entity, type NodeType, type Player, type World } from './types';
 import { peoplesOf } from './europe';
-import { chartTowns } from './towns';
+import { chartTowns, noKeep } from './towns';
 import { occupy } from './world';
 
 type Derived = 'paved' | 'occupancy' | 'fields' | 'actors' | 'sites' | 'events';
@@ -33,7 +33,10 @@ export function readSnapshot(raw: unknown): { config: SimConfig; log: LoggedComm
     all.sort((a, b) => a.id - b.id);
     const w: World = { ...rest, terrain, roads, paved, occupancy: new Int32Array(n), fields: new Int32Array(n), entities: new Map(all.map(e => [e.id, e])), actors: new Map(), sites: new Map(), players, events: [] };
     for (const e of all) { if (e.kind !== 'unit') occupy(w, e, e.id); if (e.kind !== 'node') w.actors.set(e.id, e); if (e.kind === 'building') w.sites.set(e.id, e); }
+    w.stumps ??= []; if (!w.stumps.every(t => Number.isInteger(t) && t >= 0 && t < n)) return null; // Saved before felled trees left stumps.
+    w.felled ??= w.stumps.map(() => w.tick); if (w.felled.length !== w.stumps.length || !w.felled.every(t => Number.isInteger(t) && t >= 0 && t <= w.tick)) return null; // Saved before woods grew back.
     if (w.europe) { if (!w.europe.rivals) peoplesOf(w, s.config.difficulty ?? 1); else if (![...w.sites.values()].some(b => b.town)) chartTowns(w); } // Saved before the peoples had rivals, or before towns had stores.
+    for (const b of w.sites.values()) if (b.town) { b.town.keep ??= noKeep(); b.town.wary ??= 0; const { keep, wary } = b.town; if (![wary, keep.soldiers, ...RESOURCES.map(r => keep.goods[r])].every(n => Number.isSafeInteger(n) && n >= 0)) return null; } // Saved before towns had targets.
     for (const e of w.actors.values()) { const goods = e.kind === 'unit' ? e.load : e.town?.store; if ((goods && !RESOURCES.every(r => Number.isSafeInteger(goods[r]) && goods[r] >= 0)) || (e.kind === 'building' && e.town && !(Number.isSafeInteger(e.town.place) && e.town.place >= 0)) || (e.type === 'cart' && !goods) || (w.europe && e.type === 'townCenter' && !goods)) return null; }
     return { config: s.config, log: s.log, world: w };
   } catch { return null; }

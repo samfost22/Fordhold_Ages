@@ -4,7 +4,6 @@ import { BUILDINGS, CART, FOUNDING, TECHS, UNITS } from '../src/sim/data';
 import { PEOPLES } from '../src/sim/europe';
 import { PLACES, TOWNS } from '../src/sim/europeMap';
 import { hashWorld } from '../src/sim/math';
-import { footway } from '../src/sim/routes';
 import { Sim } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { damage } from '../src/sim/systems/combat';
@@ -12,30 +11,10 @@ import { forums, placeName, storeAt, storeOf, sum, townOf, wealth } from '../src
 import { ONE, RESOURCES, type Building, type PlayerId, type Stock, type Unit, type World } from '../src/sim/types';
 import { maxHp } from '../src/sim/upgrades';
 import { addBuilding, addUnit, buildings, canPlace, distanceTo, population, removeEntity, units } from '../src/sim/world';
-import { field, mid, run } from './helpers';
+import { all, arrive, carts, europe, field, forum, goods, mid, run, second, spot, store } from './helpers';
 
-/** The living Europe with nobody in it but the towns, so that every single thing can be counted. */
-function europe(seed = 1): Sim {
-  const s = new Sim({ seed, ai: [false, ...PEOPLES.map(() => true)], europe: true }), w = s.world; for (const u of [...units(w)]) removeEntity(w, u); for (const p of w.players) { p.ai = null; p.vis.fill(1); } w.europe!.warband.next = 1e9; return s;
-}
 /** The name of the chief town of a side. */
 const chief = (w: World, p: PlayerId): string => PLACES[Object.keys(TOWNS).indexOf(p ? w.europe!.peoples[p - 1]! : 'rome')]![0];
-const goods = (food: number, wood = 0, gold = 0, stone = 0): Stock => ({ food, wood, gold, stone });
-const forum = (w: World, p: PlayerId): Building => forums(w, p).next().value!;
-const store = (b: Building): Stock => b.town!.store;
-/** A spot for a further Forum on the land around `a`, at least `far` tiles away on foot. */
-function spot(w: World, a: Building, far: number, p = 0): [number, number] {
-  for (let r = FOUNDING.apart; r < 120; r++) for (let y = a.ty - r; y <= a.ty + r; y++) for (let x = a.tx - r; x <= a.tx + r; x += Math.abs(y - a.ty) === r ? 1 : 2 * r) {
-    const way = canPlace(w, 'townCenter', x, y, p) ? footway(w, (a.ty + 4) * w.size + a.tx + 1, (y + 4) * w.size + x + 1) : null; if (way !== null && way >= far * 1000 && way < (far + 60) * 1000) return [x, y];
-  }
-  throw new Error('no room');
-}
-const second = (w: World, far = 30): Building => addBuilding(w, 'townCenter', 0, ...spot(w, forum(w, 0), far), true);
-/** Everything there is: in all stores, and on all carts. */
-const all = (w: World): number => w.players.reduce((n, _, p) => n + sum(wealth(w, p)), 0) + [...units(w)].reduce((n, u) => n + (u.load ? sum(u.load) : 0), 0);
-const carts = (w: World): Unit[] => [...units(w)].filter(u => u.type === 'cart');
-/** Runs until nobody has a cart any more and says whether anything was ever gained or lost on the way. */
-function arrive(s: Sim, most = 6000): boolean { const n = all(s.world); let ok = true; for (let i = 0; i < most && carts(s.world).length; i++) { s.tick(); ok &&= all(s.world) === n; } return ok && !carts(s.world).length; }
 const events = (s: Sim, commands: Command[] = []): string[] => { s.tick(commands); return s.world.events.map(e => (e.type === 'rejected' ? e.reason : e.type)); };
 
 describe('every town has a store of its own', { timeout: 60000 }, () => {

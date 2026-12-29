@@ -1,15 +1,16 @@
 import { sum, wealth } from '../src/sim/towns';
 import { describe, expect, it } from 'vitest';
 import { companions, fresh } from '../src/client/campaign';
-import { PEOPLE, UNITS } from '../src/sim/data';
+import { AI_LEVELS, PEOPLE, UNITS } from '../src/sim/data';
 import { PEOPLES, sideName } from '../src/sim/europe';
 import { nearestFoe } from '../src/sim/near';
 import { chooseRivals } from '../src/sim/rivals';
 import { close } from '../src/sim/routes';
 import { Sim } from '../src/sim/sim';
+import { damage } from '../src/sim/systems/combat';
 import { ONE, type Building, type PlayerId, type SideId, type Unit, type UnitType, type World } from '../src/sim/types';
 import { canTrain, knows } from '../src/sim/upgrades';
-import { abroad, addBuilding, addUnit, buildings, defeat, prey, tileOf, units } from '../src/sim/world';
+import { abroad, addBuilding, addUnit, bears, buildings, defeat, prey, removeEntity, tileOf, units } from '../src/sim/world';
 import { field } from './helpers';
 
 const europe = (seed: number, more = {}): Sim => new Sim({ seed, ai: [false, ...PEOPLES.map(() => true)], europe: true, ...more });
@@ -46,6 +47,19 @@ describe('the peoples of Europe', { timeout: 60000 }, () => {
     const w = europe(1).world, a = forum(w, 0); [side('latins'), side('greeks'), side('gauls'), side('germans')].forEach((p, i) => { const f = forum(w, p); f.tx = a.tx + (i % 2 ? -1 : 1) * (18 + i); f.ty = a.ty + (i > 1 ? 1 : -1) * (18 + i); });
     chooseRivals(w); const r = w.europe!.rivals, all = [...w.players.keys()].slice(0, 11), nearest = (p: PlayerId): PlayerId => all.filter(t => t !== p).sort((x, y) => far(forum(w, p), forum(w, x)) - far(forum(w, p), forum(w, y)))[0]!;
     expect(all.filter(p => p && nearest(p) === 0).length).toBeGreaterThan(PEOPLE.foes); expect(all.filter(p => r[p] === 0).length).toBe(PEOPLE.foes); expect(r[side('latins')]).toBe(0); for (const p of all) if (p) expect(r[p]).not.toBeNull();
+  });
+  it('a people that is worn down has peace until it has an army again, but Rome does not', () => {
+    const w = europe(1).world, r = (): (PlayerId | null)[] => { chooseRivals(w); return w.europe!.rivals; }, from = side('samnites'), to = r()[from]!, f = forum(w, to); expect(to).toBeGreaterThan(0);
+    w.players[to]!.stats.lost = 5; w.europe!.rivals[from] = to; expect(r()).not.toContain(to);
+    // Half an army brings the rivals back. Then they stay until most of the town lies in ruins.
+    for (const u of [...units(w, to)]) if (bears(u)) removeEntity(w, u); // Some start with guards.
+    const need = Math.ceil(AI_LEVELS[w.players[to]!.ai!.difficulty].army / 2), men = Array.from({ length: need }, (_, i) => put(w, 'militia', to, f.tx - 6 + (i % 12), f.ty + 6 + Math.floor(i / 12))); removeEntity(w, men[0]!); expect(r()).not.toContain(to); put(w, 'militia', to, f.tx, f.ty + 9); expect(r()[from]).toBe(to);
+    const homes = Array.from({ length: PEOPLE.worn }, (_, i) => addBuilding(w, 'house', to, f.tx - 14 + 2 * (i % 14), f.ty - 9 - 2 * Math.floor(i / 14), true)); for (const u of [...units(w, to)]) removeEntity(w, u); expect(r()[from]).toBe(to);
+    for (const h of homes) removeEntity(w, h); expect(r()).not.toContain(to); w.players[0]!.stats.lost = 5; expect(r().slice(0, 11)).toContain(0); w.players[0]!.ai = structuredClone(w.players[to]!.ai); for (const u of [...units(w, 0)]) if (bears(u)) removeEntity(w, u); w.europe!.rivals.fill(null); expect(r().slice(0, 11)).toContain(0);
+  });
+  it('nobody strikes back at the Forum of another people, or cuts a way through it', () => {
+    const s = europe(2), w = s.world, e = side('etruscans'), l = side('latins'), f = forum(w, l); w.europe!.rivals[e] = l; const u = put(w, 'militia', e, f.tx + 1, f.ty + 6), hp = f.hp;
+    damage(w, u, 1, f.id); expect(u.order).toBeNull(); w.europe!.rivals[e] = 0; const r = forum(w, 0), v = put(w, 'militia', e, r.tx + 1, r.ty + 6); damage(w, v, 1, r.id); expect(v.order).toMatchObject({ kind: 'attack', target: r.id }); expect(f.hp).toBe(hp);
   });
   it('a side falls only once', () => { const w = europe(1).world; w.events = []; defeat(w, 4); defeat(w, 4); expect(w.events.filter(e => e.type === 'fallen')).toEqual([{ type: 'fallen', owner: 4 }]); });
   it('leave the villagers and the Forum of another people alone, but not those of Rome', () => {

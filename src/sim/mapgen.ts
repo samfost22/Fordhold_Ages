@@ -25,7 +25,7 @@ export function emptyWorld(o: WorldOptions, rng: number, size = N): World {
   const truceUntil = o.prepSeconds * TICK_RATE;
   const nextWave = Math.max(AI_LEVELS[o.difficulty].firstWave, truceUntil ? truceUntil + RAID_AFTER_TRUCE : 0);
   const player = (id: PlayerId): Player => ({ ...newPlayer(SIDE_OF[Math.min(id, 1)]!, size, !(o.ai[id] && size > N)), boons: [...(id === 0 ? o.campaign?.boons ?? [] : [])], known: [...(id === 0 ? o.campaign?.known ?? [] : [])], lessons: [...(id === 0 ? o.campaign?.lessons ?? [] : [])], ai: o.ai[id] ? { difficulty: o.difficulty, nextWave, waves: 0, alarm: null, staging: null, recall: null } : null });
-  return { seed: o.seed, rng, tick: 0, truceUntil, maxEra: Math.max(o.startEra, o.maxEra), nextId: 1, size, terrain: new Uint8Array(size * size), occupancy: new Int32Array(size * size), fields: new Int32Array(size * size), roads: new Uint8Array(size * size), paved: o.ai.map(() => 0), entities: new Map(), actors: new Map(), sites: new Map(), projectiles: [], battle: null, europe: null, players: o.ai.map((_, id) => player(id)), winner: null, events: [] };
+  return { seed: o.seed, rng, tick: 0, truceUntil, maxEra: Math.max(o.startEra, o.maxEra), nextId: 1, size, terrain: new Uint8Array(size * size), occupancy: new Int32Array(size * size), fields: new Int32Array(size * size), roads: new Uint8Array(size * size), paved: o.ai.map(() => 0), entities: new Map(), actors: new Map(), sites: new Map(), projectiles: [], stumps: [], felled: [], battle: null, europe: null, players: o.ai.map((_, id) => player(id)), winner: null, events: [] };
 }
 /** Mirrored across the river so both sides get the same start. Retries until the bases are connected. */
 export function createWorld(o: WorldOptions): World {

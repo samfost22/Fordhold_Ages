@@ -7,6 +7,7 @@ import type { Difficulty, TechId, UnitType, World } from '../sim/types';
 import { eraOf } from '../sim/upgrades';
 import { afterWin, available, clearCampaign, configFor, earlierCampaign, fromProgressCode, loadCampaign, lessonsOf, progressCode, provinceOf, restoreCampaign, saveCampaign, survivors, type Progress } from './campaign';
 import { clearMatch, loadMatch, staleMatch } from './library';
+import { download } from './dom';
 import { persist } from './storage';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -38,7 +39,7 @@ export class CampaignScreen {
     el('camp').hidden = false; el('panel').hidden = true; this.draw();
   }
   close(): void { el('camp').hidden = true; }
-  private toFile(): void { const a = make('a'), url = URL.createObjectURL(new Blob([progressCode(this.progress) + '\n'], { type: 'text/plain' })); a.href = url; a.download = `fordhold-campaign-${this.progress.won.length}-provinces.txt`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000); }
+  private toFile(): void { download(`fordhold-campaign-${this.progress.won.length}-provinces.txt`, progressCode(this.progress) + '\n', 'text/plain'); }
   private restore(text: string): void {
     const p = fromProgressCode(text); if (!p) { el('ckept').textContent = 'This is not a copy of a campaign. Nothing was changed.'; return; }
     const kept = restoreCampaign(p); this.open(); el('ckept').textContent = `${p.won.length} of ${ITALY.length} provinces loaded.${kept ? '' : ' This browser does not store data, so keep your copy.'}`;

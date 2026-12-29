@@ -39,5 +39,5 @@ export function feed(w: World, u: Unit): void {
   const meal = (w.tick + u.id * 7) % MEAL_TICKS === 0;
   if (!meal && !(u.hungry && w.tick % 20 === 0)) return;
   if (inSupply(w, u)) u.hungry = false;
-  else { const store = larder(w, u.owner, tileOf(u.x), tileOf(u.y)); if (store.food > 0) { store.food--; u.hungry = false; } else u.hungry = true; }
+  else { const { store, town } = larder(w, u.owner, tileOf(u.x), tileOf(u.y)); if (store.food > 0) { store.food--; u.hungry = false; if (town !== null) w.events.push({ type: 'flow', owner: u.owner, town, resource: 'food', amount: -1 }); } else u.hungry = true; }
 }

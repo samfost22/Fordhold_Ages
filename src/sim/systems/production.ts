@@ -53,10 +53,11 @@ function autoTrain(w: World, b: Building): void {
     pay(store, cost); b.queue.push({ type: t, progress: 0 }); return;
   }
 }
-/** New villagers without a rally point join whichever basic resource is shortest of hands. */
-function findWork(w: World, u: Unit): void {
+/** New villagers without a rally point, and those who have moved to a town, join whichever basic resource is shortest of hands. In the living Europe only hands nearby count. */
+export function findWork(w: World, u: Unit): void {
   const hands: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 }, share: [ResourceKind, number][] = [['food', 5], ['wood', 4], ['gold', 2]];
-  for (const v of units(w, u.owner)) if (v.order?.kind === 'gather' || v.order?.kind === 'return') hands[v.order.resource]++;
+  const near = (v: Unit): boolean => !w.europe || Math.max(Math.abs(v.x - u.x), Math.abs(v.y - u.y)) < 20 * ONE;
+  for (const v of units(w, u.owner)) if ((v.order?.kind === 'gather' || v.order?.kind === 'return') && near(v)) hands[v.order.resource]++;
   share.sort((a, b) => hands[a[0]] * b[1] - hands[b[0]] * a[1] || b[1] - a[1]);
   for (const [r] of share) { const n = nearestSource(w, u, r, 16); if (n) return setOrder(u, { kind: 'gather', target: n.id, resource: r }); }
 }

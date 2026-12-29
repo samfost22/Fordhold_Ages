@@ -1,12 +1,14 @@
-import { UNITS } from './data';
+import { KEEPING } from './data';
 import { PLACES, TOWNS } from './europeMap';
-import { ONE, RESOURCES, type Building, type Cost, type PlayerId, type ResourceKind, type Stock, type Town, type World } from './types';
+import { ONE, RESOURCES, Vis, type Building, type Cost, type PlayerId, type ResourceKind, type Stock, type Keep, type Town, type Unit, type World } from './types';
+import { bears, tileOf, units } from './world';
 
 /**
  * Who pays for what. In the living Europe every Forum is a town with a store of its own, and whatever stands or happens somewhere belongs to the closest one.
  * Everywhere else a side has a single store, `Player.stock`. Systems ask here and never read either of them directly.
  */
 export const empty = (): Stock => ({ food: 0, wood: 0, gold: 0, stone: 0 });
+export const noKeep = (): Keep => ({ soldiers: 0, goods: empty() });
 export const isForum = (b: Building): boolean => b.type === 'townCenter';
 /** The finished Forums of a side, oldest first. */
 export function* forums(w: World, p: PlayerId): Generator<Building> { for (const b of w.sites.values()) if (b.owner === p && b.complete && isForum(b)) yield b; }
@@ -22,7 +24,7 @@ export const storeAt = (w: World, p: PlayerId, x: number, y: number): Stock => (
 export const townOf = (w: World, b: Building): Building | null => (isForum(b) && b.complete ? b : townAt(w, b.owner, b.tx + (b.size >> 1), b.ty + (b.size >> 1)));
 export const storeOf = (w: World, b: Building): Stock => (w.europe && townOf(w, b)?.town?.store) || w.players[b.owner]!.stock;
 /** Where a soldier at (x, y) gets bread from: the closest town that has any, so that a new one with an empty store starves nobody. */
-export const larder = (w: World, p: PlayerId, x: number, y: number): Stock => (w.europe && townAt(w, p, x, y, b => (b.town?.store.food ?? 0) > 0)?.town?.store) || w.players[p]!.stock;
+export const larder = (w: World, p: PlayerId, x: number, y: number): { store: Stock; town: number | null } => { const b = w.europe ? townAt(w, p, x, y, b => (b.town?.store.food ?? 0) > 0) : null; return { store: b?.town?.store ?? w.players[p]!.stock, town: b?.id ?? null }; };
 /** Everything that lies in the stores of a side. What is on carts does not count. */
 export function wealth(w: World, p: PlayerId): Stock { const all = { ...w.players[p]!.stock }; for (const b of w.sites.values()) if (b.owner === p && b.town) add(all, b.town.store); return all; }
 
@@ -40,14 +42,40 @@ export function newTown(w: World, tx: number, ty: number): Town {
   const taken = new Set<number>(); for (const b of w.sites.values()) if (b.town) taken.add(b.town.place);
   let place = -1, bd = NAMED * NAMED; PLACES.forEach(([, x, y], i) => { const d = (x - tx - 2) * (x - tx - 2) + (y - ty - 2) * (y - ty - 2); if (d < bd && !taken.has(i)) { bd = d; place = i; } });
   if (place < 0) for (place = PLACES.length; taken.has(place);) place++;
-  return { place, store: empty() };
+  return { place, store: empty(), keep: noKeep(), wary: 0 };
 }
 /** Makes every Forum a town. The goods of each side go to its oldest one. For new worlds, and for those saved when a side still had a single store. */
 export function chartTowns(w: World): void {
   const chief = Object.keys(TOWNS); w.players.forEach((p, i) => {
     const own = [...w.sites.values()].filter(b => b.owner === i && isForum(b) && !b.town), first = own.find(b => b.complete); if (!first) return;
-    const home = chief.indexOf(i ? w.europe!.peoples[i - 1] ?? '' : 'rome'); first.town = { place: home, store: p.stock }; p.stock = empty(); for (const b of own) b.town ??= newTown(w, b.tx, b.ty);
+    const home = chief.indexOf(i ? w.europe!.peoples[i - 1] ?? '' : 'rome'); first.town = { place: home, store: p.stock, keep: noKeep(), wary: 0 }; p.stock = empty(); for (const b of own) b.town ??= newTown(w, b.tx, b.ty);
   });
 }
-/** Seconds a cart needs for so many thousandths of a tile without any road. */
-export const cartSeconds = (way: number): number => Math.round(((way / 1000) * ONE) / UNITS.cart.speed / 20);
+/** Seconds for so many thousandths of a tile at `speed`, without any road. */
+export const walkSeconds = (way: number, speed: number): number => Math.round(((way / 1000) * ONE) / speed / 20);
+
+/** Who lives in a town, and what is on its way there. */
+export interface Folk { villagers: Unit[]; /** Soldiers around the Forum. */ guards: Unit[]; /** People under way to it. */ coming: Unit[]; /** Goods on carts bound for it. */ goods: Stock }
+/** The order to walk somewhere that someone has, or goes back to after a fight. */
+const walk = (u: Unit): Extract<Unit['order'], { kind: 'move' }> | null => { const o = u.order?.kind === 'attack' ? u.order.resume : u.order; return o?.kind === 'move' ? o : null; };
+/**
+ * Everyone of a side by town. A villager belongs to the closest one, a soldier to the one he stands guard at, and whoever is on the way to where he goes.
+ * Soldiers further out are in the `field`: an army at war is nobody's to give away.
+ */
+export function census(w: World, p: PlayerId): { towns: Map<number, Folk>; field: Unit[] } {
+  const all = [...forums(w, p)], towns = new Map<number, Folk>(), field: Unit[] = []; for (const b of w.sites.values()) if (b.owner === p && b.town) towns.set(b.id, { villagers: [], guards: [], coming: [], goods: empty() });
+  const home = (x: number, y: number, reach = Infinity): number | null => { let best: number | null = null, bd = reach * reach; for (const b of all) { const d = far(b, x, y); if (d < bd) { bd = d; best = b.id; } } return best; };
+  for (const u of units(w, p)) {
+    if (u.type === 'cart') { const f = u.order?.kind === 'haul' && towns.get(u.order.to); if (f) add(f.goods, u.load!); continue; }
+    const go = walk(u), to = go?.to === undefined ? undefined : towns.get(go.to), x = tileOf(u.x), y = tileOf(u.y); if (to) { to.coming.push(u); continue; }
+    if (!bears(u)) { const t = home(x, y); if (t !== null) towns.get(t)!.villagers.push(u); continue; }
+    const at = go ? home(go.x, go.y, KEEPING.guard) : home(x, y, KEEPING.guard); if (at === null) field.push(u); else if (go && home(x, y, KEEPING.guard) !== at) towns.get(at)!.coming.push(u); else towns.get(at)!.guards.push(u);
+  }
+  return { towns, field };
+}
+/** Enemy soldiers close to each Forum of a side, as far as that side can see them. */
+export function threats(w: World, p: PlayerId): Map<number, number> {
+  const all = [...forums(w, p)], out = new Map(all.map(b => [b.id, 0])), { vis } = w.players[p]!;
+  for (const u of units(w)) if (u.owner !== p && bears(u)) { const x = tileOf(u.x), y = tileOf(u.y); if (vis.length && vis[y * w.size + x] !== Vis.Visible) continue; for (const b of all) if (far(b, x, y) < KEEPING.alarm * KEEPING.alarm) out.set(b.id, out.get(b.id)! + 1); }
+  return out;
+}

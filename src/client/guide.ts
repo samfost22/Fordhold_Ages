@@ -1,7 +1,7 @@
 import { BUILDINGS, FOUNDING, TECHS } from '../sim/data';
 import type { Sim } from '../sim/sim';
 import { RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type World } from '../sim/types';
-import { forums, wealth } from '../sim/towns';
+import { forums, sum, wealth } from '../sim/towns';
 import { bears, buildings, centerX, centerY, units } from '../sim/world';
 
 type Text = string | ((w: World, me: PlayerId) => string);
@@ -34,7 +34,8 @@ const STEPS: readonly Step[] = [
   { title: 'Lay a road', text: 'Select a villager, press Z and drag from your Forum toward the enemy. Everyone walks 40% faster on it. Needs the Kingdom era, 1 wood and 1 stone per piece.', done: (w, me) => w.roads.includes(me + 1) },
   { title: 'Feed your army', text: 'Far from home, each soldier eats 1 food every 15 seconds. Near a road that starts at your Forum, or near a Granary or Castra, they eat nothing. Click a soldier to see the land you can feed.', done: (w, me) => [...units(w, me)].filter(bears).length >= 8 && w.roads.filter(r => r === me + 1).length >= 8 },
   { title: 'Found a second town', text: `Select a villager, press F and click good land at least ${FOUNDING.apart} tiles from any other Forum. The closest town pays, ${bill(BUILDINGS.townCenter.cost)}. A new town has a store of its own, and that starts empty. You can also take the Forum of another people: beat it down and it is yours.`, done: europe((w, me) => [...forums(w, me)].length >= 2) },
-  { title: 'Send goods', text: 'Click a Forum and press N to load carts for another town. They are faster on roads. Whoever strikes a cart down drives off with the load, so guard the way.', done: europe((w, me) => [...units(w, me)].some(u => u.type === 'cart')) },
+  { title: 'Send people and goods', text: 'Click a Forum and press N. Choose villagers, soldiers and goods for another town. Everyone is faster on roads. Whoever strikes a cart down drives off with the load, so guard the way.', done: europe((w, me) => [...units(w, me)].some(u => u.type === 'cart')) },
+  { title: 'Look at your empire', text: 'Press M, or zoom all the way out. Click a town and set under Keep what it should always have. Your other towns send whatever is missing by themselves.', done: europe((w, me) => [...forums(w, me)].some(b => b.town!.keep.soldiers || sum(b.town!.keep.goods))) },
   { title: 'Upgrade your sites', text: 'Click a Granary, Lumber Camp, Mining Camp or Castra to research its upgrades.', done: (w, me) => w.players[me].techs.length >= 4 },
   { title: 'Enter the Early Republic', text: `Costs ${price('era3')}. It unlocks the three battle lines, Rams and the best gear.`, done: (w, me) => w.players[me].level >= w.maxEra },
   { title: 'Raise the shield wall', text: 'Select Hastati, Principes or Triarii and press X. Missiles from the front do 30% of their damage, but from behind 150%, and they walk at half speed. Press X again to lower shields.', done: (w, me) => [...units(w, me)].some(u => u.shield) },

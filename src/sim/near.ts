@@ -1,5 +1,5 @@
 import { len } from './math';
-import { ONE, type Unit, type World } from './types';
+import { ONE, type Order, type Unit, type World } from './types';
 import { hostile, minding, spares, units } from './world';
 
 /**
@@ -7,17 +7,30 @@ import { hostile, minding, spares, units } from './world';
  * positions and rebuilt every tick, so it is not part of World and never hashed or saved.
  * It must give the same answer as looking at everyone in id order.
  */
-interface Squares { tick: number; nextId: number; side: number; cells: (Unit[] | undefined)[]; used: Unit[][] }
+interface Squares { tick: number; nextId: number; side: number; cells: (Unit[] | undefined)[]; used: Unit[][]; /** Who gathered where when this was sorted, by id of the place. Good as long as `turn` is the last one. */ work: Map<number, Unit[]>; turn: number }
 const CELL = 2 * ONE, squares = new WeakMap<World, Squares>();
 const cellOf = (v: number, side: number): number => Math.max(0, Math.min(side - 1, Math.floor(v / CELL)));
 
 /** Call once a tick, before anyone moves. */
 export function sortUnits(w: World): Squares {
   let s = squares.get(w);
-  if (s) { for (const c of s.used) c.length = 0; s.used.length = 0; } else { const side = Math.ceil(w.size / 2); s = { tick: 0, nextId: 0, side, cells: new Array<Unit[] | undefined>(side * side).fill(undefined), used: [] }; squares.set(w, s); }
-  s.tick = w.tick; s.nextId = w.nextId;
-  for (const u of units(w)) { const c = (s.cells[cellOf(u.y, s.side) * s.side + cellOf(u.x, s.side)] ??= []); if (!c.length) s.used.push(c); c.push(u); }
+  if (s) { for (const c of s.used) c.length = 0; s.used.length = 0; } else { const side = Math.ceil(w.size / 2); s = { tick: 0, nextId: 0, side, cells: new Array<Unit[] | undefined>(side * side).fill(undefined), used: [], work: new Map(), turn: 0 }; squares.set(w, s); }
+  s.tick = w.tick; s.nextId = w.nextId; s.work.clear(); s.turn = ++turn; hired.length = 0;
+  for (const u of units(w)) { const at = place(u.order); if (at !== null) { const all = s.work.get(at); if (all) all.push(u); else s.work.set(at, [u]); } const c = (s.cells[cellOf(u.y, s.side) * s.side + cellOf(u.x, s.side)] ??= []); if (!c.length) s.used.push(c); c.push(u); }
   return s;
+}
+/** Where someone gathers, or will go on gathering after bringing the load home. */
+const place = (o: Order | null): number | null => (o?.kind === 'gather' ? o.target : o?.kind === 'return' ? o.resume : null);
+/** Everyone sent to gather since the last sorting, in whichever world that was. */
+let turn = 0; const hired: Unit[] = [];
+/** Has to hear of every new order, so that `workersAt` stays right within a tick. */
+export function noteOrder(u: Unit, o: Order | null): void { if (place(o) !== null) hired.push(u); }
+/** How many of this side besides `u` gather at the place with this id. */
+export function workersAt(w: World, u: Unit, id: number): number {
+  const s = squares.get(w), counts = (v: Unit): boolean => v.id !== u.id && v.owner === u.owner && place(v.order) === id && w.actors.get(v.id) === v; let n = 0;
+  if (!s || s.tick !== w.tick || s.turn !== turn) { for (const v of units(w, u.owner)) if (counts(v)) n++; return n; }
+  const sorted = s.work.get(id) ?? []; for (const v of sorted) if (counts(v)) n++;
+  hired.forEach((v, i) => { if (counts(v) && !sorted.includes(v) && hired.indexOf(v) === i) n++; }); return n;
 }
 /** The closest enemy less than this many tiles away. Of two equally close ones, the older. */
 export function nearestFoe(w: World, u: Unit, tiles: number, guard = false): Unit | null {

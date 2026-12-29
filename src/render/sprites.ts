@@ -1,5 +1,5 @@
 import { BUILDINGS } from '../sim/data';
-import type { BuildingType, NodeType, PlayerId, ResourceKind } from '../sim/types';
+import type { BuildingType, PlayerId, ResourceKind } from '../sim/types';
 import { iso, type Pt } from './camera';
 import { Pen, type Tones } from './pen';
 
@@ -21,7 +21,7 @@ const TIMBER: Tones = ['#b98d60', '#825f41', '#a37a52'], WATTLE: Tones = ['#cdb0
 
 export interface Sprite { canvas: HTMLCanvasElement; width: number; height: number; ox: number; oy: number; bounds: [number, number, number, number] }
 const cache = new Map<string, Sprite>();
-function sprite(key: string, width: number, height: number, ox: number, oy: number, draw: (p: Pen) => void): Sprite {
+export function sprite(key: string, width: number, height: number, ox: number, oy: number, draw: (p: Pen) => void): Sprite {
   const hit = cache.get(key); if (hit) return hit;
   const canvas = document.createElement('canvas'); canvas.width = width * 2; canvas.height = height * 2;
   const g = canvas.getContext('2d', { willReadFrequently: true })!; g.scale(2, 2); g.translate(ox, oy); draw(new Pen(g));
@@ -118,8 +118,13 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     for (const [x, y] of [[0.3, 0.32], [0.62, 0.28], [0.45, 0.6], [0.72, 0.66]] as const) { const [a, b] = iso(x, y); if (e > 1) p.dot(a, b, 5.5, '#a79f8e', 2.8); else p.dot(a, b, 2.6, '#a08860', 1.5); }
   },
   farm(p, t, e) {
-    p.tile(0.05, 0.05, 2.9, 2.9, '#8a6643'); if (e) p.line([iso(0.05, 1.5), iso(2.95, 1.5)], '#5b8fa8', 4);
-    for (let i = 0; i < 8; i++) { const y = 0.32 + i * 0.34; p.line([iso(0.2, y), iso(2.8, y)], '#694b30', 4); for (let k = 0; k < 13; k++) { const [a, b] = iso(0.3 + k * 0.2, y - 0.05); p.line([[a, b], [a - 1, b - 8]], i % 4 === 3 ? '#5f9a55' : '#d6b545', 2); p.dot(a - 1, b - 9, 1.9, i % 4 === 3 ? '#a6cf6a' : '#f6de7c', 2.6); } }
+    p.tile(0.05, 0.05, 2.9, 2.9, '#80603f'); if (e) p.line([iso(0.05, 1.5), iso(2.95, 1.5)], '#5b8fa8', 4);
+    // Shoots in spring, gold in summer, stubble with sheaves in autumn, bare furrows in winter. The harvest itself is the same all year.
+    const { crop, snow } = p; for (let i = 0; i < 8; i++) {
+      const y = 0.32 + i * 0.34, bean = i % 4 === 3; p.line([iso(0.2, y), iso(2.8, y)], '#694b30', 4); p.line([iso(0.2, y - 0.09), iso(2.8, y - 0.09)], '#9b7850', 1.4); if (crop === 3) { if (snow) for (let k = 0; k < (snow > 1 ? 13 : 7); k++) { const [a, b] = iso(0.3 + ((k * 7 + i * 3) % 13) * 0.2, y - 0.14); p.dot(a + ((k * 5 + i) % 4) * 1.6, b, 4 + ((k * 3 + i * 5) % 5) * 1.5, '#f1f5fa', 1.8 + ((k + i) % 3) * 0.6); } continue; }
+      for (let k = 0; k < 17; k++) { const [a, b] = iso(0.26 + k * 0.155, y - 0.05), j = ((k * 5 + i * 3) % 4) - 1.5; if (crop === 0) { p.line([[a - 1.8, b - 4 - j * 0.6], [a, b], [a + 1.8, b - 4.4]], bean ? '#4f8f45' : '#86b84e', 1.6); continue; } if (crop === 2 && !bean) { p.line([[a, b], [a + j * 0.5, b - 3]], '#c7a55a', 1.7); continue; } p.line([[a, b], [a - 1 + j, b - 9 - j]], bean ? '#5f9a55' : '#c9a238', 1.8); p.line([[a - 1 + j, b - 8 - j], [a - 0.4 + j * 1.4, b - 13 - j]], bean ? '#a6cf6a' : '#f3d874', bean ? 3.4 : 2.7); }
+    }
+    if (crop === 2) for (const [x, y] of [[0.8, 0.75], [2.1, 1.05], [1.3, 1.9], [2.4, 2.35]] as const) { const [a, b] = iso(x, y); p.dot(a + 3, b + 1, 8, '#1b233a40', 3); p.poly([[a - 6, b + 1], [a - 2, b - 9], [a - 6, b - 17], [a + 6, b - 17], [a + 2, b - 9], [a + 6, b + 1]], '#e0b84e'); p.line([[a - 3, b - 9], [a + 3, b - 9]], '#8a6428', 2.4); p.line([[a - 3, b - 1], [a - 1, b - 8]], '#f6dc84', 1.5); }
     for (const [x, y] of [[0.1, 2.9], [2.9, 2.9], [2.9, 0.1]] as const) { const [a, b] = iso(x, y); p.line([[a, b], [a, b - 13]], e > 1 ? '#c2ad86' : '#6d4f36', e > 1 ? 4 : 3); p.dot(a, b - 14, 2.6, t.base); }
   },
   barracks(p, t, e) {
@@ -135,32 +140,16 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     for (let i = 0; i < 9; i++) { if (i < 3 || i > 5) stake(p, 0.2 + i * 0.33, 2.9, 11); stake(p, 2.9, 0.2 + i * 0.33, 11); } flag(p, t, 2.6, 2.55, 0, 58);
   },
 };
-export const buildingSprite = (type: BuildingType, owner: PlayerId, era = 0, badges = 0): Sprite => { const s = BUILDINGS[type].size; return sprite(`${type}/${owner}/${era}/${badges}`, s * 64 + 80, s * 32 + 150, s * 32 + 16, 138, p => { if (s > 1 && type !== 'farm') p.poly([iso(0.2, s - 0.1), iso(s, s), iso(s + s * 0.22, s * 0.45), iso(s * 0.75 + 0.4, -0.2), iso(0.2, 0.2)], '#1b233a45'); PAINT[type](p, TEAMS[owner], era); for (let i = 0; i < badges; i++) { const [a, b] = iso(s - 0.1, s - 0.12 - i * 0.4); p.line([[a, b], [a, b - 26]], '#4d3b30', 2.2); p.dot(a, b - 28, 5.5, '#8a5f12'); p.dot(a, b - 28, 4.2, '#f0b92e'); p.dot(a - 1.2, b - 29.2, 1.4, '#ffe9b0'); }; }); };
-
-export const nodeSprite = (type: NodeType, variant: number): Sprite => sprite(`${type}${variant}`, 90, 100, 40, 80, p => {
-  p.dot(9, 2, 21, '#1b233a40', 9);
-  if (type === 'tree') {
-    p.line([[0, 3], [0, -24]], '#5d4330', 6);
-    const c = [['#2f6e4e', '#439062', '#6bb377'], ['#3d7a3f', '#5c9b4b', '#8cbd62'], ['#2c6a5d', '#3f8c76', '#66b094']][variant % 3]!;
-    if (variant < 2) for (const [x, y, r, k] of [[9, -30, 17, 0], [-9, -32, 17, 1], [2, -48, 16, 1], [-4, -53, 9, 2]] as const) p.dot(x, y, r, c[k]!);
-    else for (const [y, r] of [[-8, 21], [-26, 16], [-42, 11]] as const) { p.poly([[-r, y], [0, y - 28], [r, y], [0, y + 7]], c[1]!); p.poly([[0, y - 28], [r, y], [0, y + 7]], c[0]!); }
-  } else if (type === 'berries') {
-    for (const [x, y, r, c] of [[8, -7, 13, '#356f45'], [-8, -7, 13, '#4d9450'], [0, -14, 12, '#69ae5c']] as const) p.dot(x, y, r, c);
-    for (let i = 0; i < 11; i++) { const q = i * 2.4, x = Math.cos(q) * (4 + i * 1.2), y = -11 + Math.sin(q) * (3 + i * 0.7); p.dot(x, y, 2.8, '#d8375f'); p.dot(x - 0.9, y - 0.9, 0.9, '#ffc4d2'); }
-  } else {
-    const gold = type === 'goldVein', L = gold ? '#8f8576' : '#c3c7d0', D = gold ? '#5f584e' : '#8a8e9c';
-    for (const [x, y, w, h] of [[8, -3, 15, 24], [-9, -1, 16, 18], [2, 4, 14, 13]] as const) { p.poly([[x - w, y], [x - w * 0.6, y - h * 0.8], [x, y - h], [x + w * 0.2, y + 3]], L); p.poly([[x, y - h], [x + w * 0.7, y - h * 0.6], [x + w, y], [x + w * 0.2, y + 3]], D); }
-    if (gold) for (const [x, y] of [[-11, -7], [4, -17], [12, -9], [1, -1], [-3, -11]] as const) { p.poly([[x - 4, y], [x, y - 6], [x + 5, y - 1], [x + 1, y + 4]], '#f0b92e'); p.poly([[x - 4, y], [x, y - 6], [x, y]], '#ffe39a'); }
-  }
-});
+export const buildingSprite = (type: BuildingType, owner: PlayerId, era = 0, badges = 0, snow = 0, crop = 1): Sprite => { const s = BUILDINGS[type].size; return sprite(`${type}/${owner}/${era}/${badges}/${snow}/${type === 'farm' ? crop : ''}`, s * 64 + 80, s * 32 + 150, s * 32 + 16, 138, p => { p.snow = snow; p.crop = crop; if (s > 1 && type !== 'farm') p.poly([iso(0.2, s - 0.1), iso(s, s), iso(s + s * 0.22, s * 0.45), iso(s * 0.75 + 0.4, -0.2), iso(0.2, 0.2)], '#1b233a45'); PAINT[type](p, TEAMS[owner], era); for (let i = 0; i < badges; i++) { const [a, b] = iso(s - 0.1, s - 0.12 - i * 0.4); p.line([[a, b], [a, b - 26]], '#4d3b30', 2.2); p.dot(a, b - 28, 5.5, '#8a5f12'); p.dot(a, b - 28, 4.2, '#f0b92e'); p.dot(a - 1.2, b - 29.2, 1.4, '#ffe9b0'); }; }); };
 
 /** A mountain top. `size` 0 is a boulder at the foot, 2 a peak in the middle of a range, and `snow` caps it. */
-export const peakSprite = (size: number, variant: number, snow: boolean): Sprite => sprite(`peak${size}/${variant}/${snow}`, 170, 140, 80, 105, p => {
+export const peakSprite = (size: number, variant: number, snow: number): Sprite => sprite(`peak${size}/${variant}/${snow}`, 170, 140, 80, 105, p => {
   const h = [17, 42, 72][size]! + variant * [2, 6, 9][size]!, w = [19, 46, 70][size]!, lean = [-0.16, 0.1, 0.24, -0.04][variant]! * w, foot = w * 0.42;
   p.dot(5, 3, w * 1.02, '#1b233a33', foot);
   const top: Pt = [lean, -h], left: Pt = [-w, 0], right: Pt = [w, 0], low: Pt = [w * 0.12, foot], mid: Pt = [lean * 0.4 + w * 0.05, -h * 0.42];
   p.poly([left, [-w * 0.55, -h * 0.5], top, mid, low], '#a39a8a'); p.poly([top, [w * 0.5 + lean * 0.5, -h * 0.55], right, low, mid], '#6f685e');
   p.poly([left, [-w * 0.55, -h * 0.5], [-w * 0.3, -h * 0.36], [-w * 0.42, foot * 0.4]], '#b8af9d'); p.poly([[w * 0.5 + lean * 0.5, -h * 0.55], right, [w * 0.45, foot * 0.35], [w * 0.36, -h * 0.25]], '#5b554d');
   if (size) { p.line([[-w * 0.2, -h * 0.3], [-w * 0.12, foot * 0.5]], '#8a8274', 1.6); p.line([[w * 0.3, -h * 0.3], [w * 0.28, foot * 0.2]], '#4f4a43', 1.6); }
-  if (snow && size) { p.poly([top, [lean - w * 0.3, -h * 0.7], [lean - w * 0.16, -h * 0.63], [lean - w * 0.05, -h * 0.72], [lean * 0.7, -h * 0.6]], '#f7fafd'); p.poly([top, [lean * 0.7, -h * 0.6], [lean + w * 0.1, -h * 0.7], [lean + w * 0.22, -h * 0.72]], '#c9d6e6'); }
+  if (snow > 1) { p.poly([top, [lean * 0.2 - w * 0.52, -h * 0.42], [-w * 0.74, -h * 0.16], [-w * 0.44, -h * 0.26], [-w * 0.3, -h * 0.02], [-w * 0.14, -h * 0.3], [w * 0.04, -h * 0.08], mid], '#f3f7fb'); p.poly([top, mid, [w * 0.16, -h * 0.18], [w * 0.3, -h * 0.36], [w * 0.46, -h * 0.2], [w * 0.52 + lean * 0.4, -h * 0.5]], '#c3d1e2'); }
+  else if (snow && size) { p.poly([top, [lean - w * 0.3, -h * 0.7], [lean - w * 0.16, -h * 0.63], [lean - w * 0.05, -h * 0.72], [lean * 0.7, -h * 0.6]], '#f7fafd'); p.poly([top, [lean * 0.7, -h * 0.6], [lean + w * 0.1, -h * 0.7], [lean + w * 0.22, -h * 0.72]], '#c9d6e6'); }
 });

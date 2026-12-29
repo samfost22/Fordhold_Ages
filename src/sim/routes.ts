@@ -122,6 +122,12 @@ export function ashore(w: World, start: number, x: number, y: number, reach = w.
 }
 /** Length of the way on foot by the rough plan, in thousandths of a tile, or null if there is none. */
 export function footway(w: World, from: number, to: number): number | null { const r = rough(w), a = r.piece[from]!, b = r.piece[to]!; return a < 0 || b < 0 || r.land[a] !== r.land[b] ? null : planTo(r, b)[a]!; }
+/** Tiles along that way, one in each piece of land it crosses, or null if there is none. For drawing it and for judging what lies beside it. */
+export function wayOf(w: World, from: number, to: number): number[] | null {
+  const r = rough(w), a = r.piece[from]!, b = r.piece[to]!; if (footway(w, from, to) === null) return null;
+  const d = planTo(r, b), out = [from]; for (let p = a; p !== b;) { let best = -1; for (const [q, cost] of r.next[p]!) if (d[q]! + cost === d[p]! && (best < 0 || q < best)) best = q; p = best; if (p !== b) out.push(r.mid[p]!); }
+  out.push(to); return out;
+}
 /** Where to head for first when the goal is far off, or null if it is close enough to search for directly. */
 function waypoint(w: World, start: number, goal: PathGoal, owner: PlayerId): PathGoal | null {
   const N = w.size; if (N <= BIG || goalDistance(start % N, Math.floor(start / N), goal) < LEG) return null;

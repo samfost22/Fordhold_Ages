@@ -102,7 +102,29 @@ The passages on the Gauls below were read in Paton's translation of [Polybius, b
 | Taking a town with its people | The same article: settlers got part of the conquered land, usually a third, and the inhabitants "retained the rest of their lands, and lived together with the new settlers" | A simplification: here everything changes hands at once |
 | Names of towns | Roman towns and colonies at the places where they lay, in `scripts/europe.py`. Written down from general knowledge, not looked up one by one. A new town takes the closest name still free | Fair for the names. Most are far younger than the eras of the game: Colonia Agrippina became a colony only in the 1st century AD |
 | Ox Cart | [Smith's Dictionary, Plaustrum](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/secondary/SMIGRA*/Plaustrum.html), read there: "commonly two wheels", solid like a drum, slow and creaking, used for stone, timber and wine | Good for the cart. That article names no animal, so the two oxen are an assumption. Load and speed are game rules |
+| Towns that send each other soldiers and goods by themselves | Nothing. News crosses Europe at once here, and nobody has to carry an order | A game rule, so that many towns stay playable |
+| Seasons, snow and rain | Nothing was looked up. Snow lies in the north and on mountains, a little of it around Rome. A year of 16 minutes has nothing to do with the centuries an era stands for | A look, not a rule: weather changes nothing in the game |
+| Which trees grow where | Spruce, fir, birch and beech in the north, oak in between, pine, cypress and olive in the south. Written down from general knowledge | Fair. The olive is the doubtful one: Fenestella, in [Pliny 15.1](https://penelope.uchicago.edu/Thayer/L/Roman/Texts/Pliny_the_Elder/15*.html), says there were none in Italy under Tarquinius Priscus. Take the ones in the woods for wild ones. Nobody farms them here |
+| Woods that grow back | Romans kept woods for regular felling, *silva caedua*, that grew again from the stump. Ancient passages named in a [study of Roman forestry](https://traj.openlibhums.org/article/3898/galley/5486/download): Columella 4.33.4, Pliny 16.134, Virgil, Georgics 2.17. Taken from a search summary, not read in full | The practice is good. That a tree stands again after 32 minutes, two years of the game, is ours. No source gave us a number, and a full-grown tree takes far longer |
 | Whom each people goes for, and that they never wipe each other out | Nothing. The real Latins, Samnites and Gauls all met their end as free peoples | A game rule, so that the world stays alive |
+
+### The ten peoples and their chief towns
+The facts below come from summaries of these pages. The pages were not read in full.
+
+| People | Chief town here | Basis | Sure? |
+|---|---|---|---|
+| Latins | Circeii | Roman colony under Tarquinius Superbus by tradition, then in the hands of the Volsci, regained in about 393 BC ([Circeii](https://en.wikipedia.org/wiki/Circeii)) | The weakest choice: a town on the Latin coast, never their capital. The Latins were a league of towns |
+| Etruscans | Clusium | A powerful city, home of Lars Porsena, whom tradition sends against Rome in 508 BC ([wars](https://en.wikipedia.org/wiki/Roman%E2%80%93Etruscan_Wars)) | Good for the city. The Etruscans were many city states |
+| Samnites | Malventum | Counted as Samnite or as belonging to the Hirpini, one of their peoples. A Latin colony called Beneventum from 268 BC ([Benevento](https://en.wikipedia.org/wiki/Benevento)) | Good for the town, not as a capital |
+| Greeks | Tarentum | Founded from Sparta, in 706 BC according to Eusebius ([Livius](https://www.livius.org/articles/place/tarentum/)) | Good. It stands for all Greek cities of Italy |
+| Gauls | Mediolanum | Founded by Bellovesus in the land of the Insubres according to [Livy 5.34](https://cts.perseids.org/read/latinLit/phi0914/phi001/perseus-eng3/5.34.5-5.34.9), taken by Rome in 222 BC ([Mediolanum](https://en.wikipedia.org/wiki/Mediolanum)) | Good for the town. The founding story is a legend, dated to about 600 BC |
+| Illyrians | Scodra | Seat of Gentius, the last king, in the 2nd century BC ([Gentius](https://en.wikipedia.org/wiki/Gentius)) | Good, but centuries later than the eras here |
+| Macedonians | Pella | Capital in place of Aigai since Archelaus, at the end of the 5th or the start of the 4th century BC ([Livius](https://www.livius.org/articles/place/pella/)) | Good |
+| Iberians | Segontia | Cato attacked a Seguntia of the Celtiberians in vain in 195 BC. Usually taken for today's Siguenza ([Arevaci](https://en.wikipedia.org/wiki/Arevaci)) | Fair. It was a town of Celtiberians, and the game uses "Iberians" for everyone in Spain |
+| Thracians | Seuthopolis | Founded by Seuthes III as his capital, about 325 to 315 BC ([Seuthopolis](https://en.wikipedia.org/wiki/Seuthopolis)) | Good for the town and the place, later than the first eras here |
+| Germans | Mattium | Chief place of the Chatti, burned by Germanicus in AD 15 ([Tacitus, Annals 1.56](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Tacitus/Annals/1D*.html)) | Its site has not been found, somewhere near Fritzlar. The name is known only from the time of the emperors |
+
+How strong each people is, and which land belongs to it, are game rules. The nearest are weak so that a young Rome can live beside them.
 
 **Rome gets here far too early.** It reached most of these lands long after the eras built so far. The living Europe is a "what if", not a chronicle.
 

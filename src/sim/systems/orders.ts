@@ -1,7 +1,7 @@
 import { UNITS } from '../data';
 import { len } from '../math';
 import { noteOrder } from '../near';
-import { tileOf } from '../world';
+import { afloat, tileOf } from '../world';
 import type { Order, Unit, World } from '../types';
 import { acquire, attack, idle } from './combat';
 import { construct } from './construction';
@@ -10,6 +10,7 @@ import { sight, travel } from './movement';
 import { findWork } from './production';
 import { astray, haul } from './towns';
 import { ferry, freight, waitAshore } from './crossings';
+import { escort, patrol } from './seafight';
 import { board, fetch, land } from './ships';
 import { soldier } from './soldiers';
 
@@ -34,12 +35,14 @@ export function stepUnit(w: World, u: Unit): void {
     case 'cross': return waitAshore(w, u, o);
     case 'ferry': return ferry(w, u, o);
     case 'freight': return freight(w, u, o);
+    case 'patrol': return patrol(w, u, o);
+    case 'escort': return escort(w, u, o);
     case 'rank': return;
     case 'move':
       if (o.to !== undefined && astray(w, u, o.to)) return;
       if (o.aggressive && --u.think <= 0) {
         u.think = 8;
-        const t = acquire(w, u, UNITS[u.type].sight, true);
+        const t = acquire(w, u, UNITS[u.type].sight, !afloat(u));
         if (t) return setOrder(u, { kind: 'attack', target: t.id, resume: o });
       }
       u.state = 'moving';

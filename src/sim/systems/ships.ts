@@ -89,9 +89,9 @@ export function unstow(w: World, s: Unit): string | null {
   const b = dockOf(w, s); if (!b) return 'Goods can only be brought ashore at one of your harbors'; if (!s.load) return null;
   add(storeOf(w, b), s.load); const town = townOf(w, b)?.town; if (town) w.events.push({ type: 'delivered', owner: s.owner, place: town.place, goods: sum(s.load) }); delete s.load; return null;
 }
-/** A harbor mends the ships of its side that lie still beside it. Called once a second. */
+/** A harbor mends the ships of its side that lie still beside it, and fills up their marines. Called once a second. */
 export function mend(w: World, b: Building): void {
-  for (const s of units(w, b.owner)) if (afloat(s) && !s.order && distanceTo(s.x, s.y, b) <= ABOARD.dock) s.hp = Math.max(s.hp, Math.min(maxUnitHp(w, s), s.hp + ABOARD.mend));
+  for (const s of units(w, b.owner)) if (afloat(s) && !s.order && distanceTo(s.x, s.y, b) <= ABOARD.dock) { s.hp = Math.max(s.hp, Math.min(maxUnitHp(w, s), s.hp + ABOARD.mend)); if (s.marines !== undefined) s.marines = Math.min(UNITS[s.type].marines!, s.marines + 1); }
 }
 /** A ship goes down with everyone and everything on it. */
 export function sink(w: World, s: Unit): void {

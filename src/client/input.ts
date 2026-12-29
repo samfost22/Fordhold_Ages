@@ -1,8 +1,8 @@
-import { BUILDINGS } from '../sim/data';
+import { BUILDINGS, UNITS } from '../sim/data';
 import { ONE } from '../sim/types';
 import { maxHp } from '../sim/upgrades';
 import { isForum } from '../sim/towns';
-import { afloat, bears, buildings, inMap, isSea, lineTiles, units } from '../sim/world';
+import { afloat, bears, buildings, inMap, isSea, lineTiles, units, warship } from '../sim/world';
 import type { Loop } from './loop';
 import { mine } from './battleHud';
 import { headingOf } from '../sim/math';
@@ -47,10 +47,10 @@ export class Input {
     const { c } = this, x = e.clientX, y = e.clientY, touch = e.pointerType === 'touch'; c.pointer = { x, y, inside: true }; try { this.canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events have no active pointer */ }
     if (touch) { this.touches.set(e.pointerId, [x, y]); if (this.touches.size === 2) { this.drag = null; this.pinch = this.spread(); return; } }
     if (!touch && this.loop.sim.world.battle && (e.button === 2 || (e.button === 0 && e.ctrlKey))) { if (c.blocks.length) c.aim = { x0: x, y0: y, x1: x, y1: y }; return; }
-    if (!touch && (e.button === 2 || (e.button === 0 && e.ctrlKey))) { if (c.placing || c.attackMove) { c.placing = null; c.wallFrom = null; c.attackMove = false; } else this.order(x, y, false); return; }
+    if (!touch && (e.button === 2 || (e.button === 0 && e.ctrlKey))) { if (c.placing || c.attackMove || c.patrol) { c.placing = null; c.wallFrom = null; c.attackMove = c.patrol = false; } else this.order(x, y, false); return; }
     if (!touch && e.button === 0 && isRun(c.placing)) { c.wallFrom = this.view.ghost(); return; }
     if (!touch && e.button === 0 && c.placing) return this.place(e.shiftKey);
-    if (!touch && e.button === 0 && c.attackMove) { this.order(x, y, true); c.attackMove = false; return; }
+    if (!touch && e.button === 0 && (c.attackMove || c.patrol)) { this.order(x, y, true); c.attackMove = c.patrol = false; return; }
     if (e.button === 1) e.preventDefault();
     this.drag = { x0: x, y0: y, pan: touch || e.button === 1, moved: false, camX: this.cam.x, camY: this.cam.y, add: e.shiftKey, touch };
   }
@@ -70,7 +70,7 @@ export class Input {
     if (box) { let us = unitsInBox(this.loop.sim, this.view, this.cam, c.me, box); if (this.loop.sim.world.battle) { const hit = us.map(u => u.block!); c.blocks = [...new Set([...(d.add ? c.blocks : []), ...hit])].sort((a, b) => a - b); return; } if (us.some(bears)) us = us.filter(bears); const ids = us.map(u => u.id); c.selection = d.add ? [...new Set([...myUnits(c, this.loop.sim.world).map(u => u.id), ...ids])] : ids; return; }
     if (d.moved || e.button === 1) return;
     if (this.loop.sim.world.battle) return this.tap(d.x0, d.y0, d.add, d.touch);
-    if (d.touch) { if (c.placing) return this.place(false); const h = pick(this.loop.sim, this.view, this.cam, d.x0, d.y0); if (c.attackMove || (myUnits(c, this.loop.sim.world).length && !(h && h.kind !== 'node' && h.owner === c.me && (h.kind === 'unit' || (h.complete && h.type !== 'farm'))))) { this.order(d.x0, d.y0, c.attackMove); c.attackMove = false; return; } }
+    if (d.touch) { if (c.placing) return this.place(false); const h = pick(this.loop.sim, this.view, this.cam, d.x0, d.y0); if (c.attackMove || c.patrol || (myUnits(c, this.loop.sim.world).length && !(h && h.kind !== 'node' && h.owner === c.me && (h.kind === 'unit' || (h.complete && h.type !== 'farm'))))) { this.order(d.x0, d.y0, c.attackMove); c.attackMove = c.patrol = false; return; } }
     this.click(d.x0, d.y0, d.add);
   }
   /** Battles: a click chooses a block. With a finger, a tap elsewhere also gives the order. */
@@ -98,9 +98,15 @@ export class Input {
   private order(sx: number, sy: number, aggressive: boolean): void {
     const { c } = this, w = this.loop.sim.world, us = myUnits(c, w), ids = us.map(u => u.id), [x, y] = this.cam.toTile(sx, sy), onSea = inMap(w, Math.floor(x), Math.floor(y)) && isSea(w, Math.floor(y) * w.size + Math.floor(x)), t = pick(this.loop.sim, this.view, this.cam, sx, sy), ships = us.filter(afloat);
     // A click on a ship of yours takes the others on board. A click ashore lands whoever is on the ships.
-    if (t?.kind === 'unit' && t.owner === c.me && afloat(t) && ships.length < us.length) { c.send({ type: 'board', units: us.filter(u => !afloat(u)).map(u => u.id), ship: t.id }); return this.view.mark(x, y, '#8fb4f5'); }
+    if (t?.kind === 'unit' && t.owner === c.me && UNITS[t.type].hold && ships.length < us.length) { c.send({ type: 'board', units: us.filter(u => !afloat(u)).map(u => u.id), ship: t.id }); return this.view.mark(x, y, '#8fb4f5'); }
+    const war = ships.filter(warship).map(s => s.id), mine = ids.filter(i => !war.includes(i));
+    if (c.patrol) { if (war.length) c.send({ type: 'patrol', units: war, x, y }); return this.view.mark(x, y, '#ff6a4a'); }
+    if (war.length && ships.length === us.length && t?.kind === 'unit' && afloat(t) && !(aggressive && t.owner === c.me)) {
+      if (t.owner !== c.me) c.send({ type: 'attack', units: war, target: t.id }); else if (UNITS[t.type].hold) { c.send({ type: 'escort', units: war, ship: t.id }); say(c, 'They escort this ship'); }
+      if (t.owner !== c.me || UNITS[t.type].hold) { if (t.owner === c.me && mine.length && !mine.includes(t.id)) c.send({ type: 'move', units: mine, x, y, aggressive: false }); return this.view.mark(x, y, t.owner === c.me ? '#8fb4f5' : '#ff6a4a'); }
+    }
     if (ships.length && ships.length === us.length) {
-      const full = ships.filter(s => s.aboard).map(s => s.id), rest = ships.filter(s => !s.aboard || onSea).map(s => s.id); if (full.length && !onSea) c.send({ type: 'land', units: full, x, y, aggressive }); if (rest.length) c.send({ type: 'move', units: rest, x, y, aggressive: false });
+      const full = ships.filter(s => s.aboard).map(s => s.id), rest = ships.filter(s => !s.aboard || onSea).map(s => s.id); if (full.length && !onSea) c.send({ type: 'land', units: full, x, y, aggressive }); if (rest.length) c.send({ type: 'move', units: rest, x, y, aggressive });
       return this.view.mark(x, y, aggressive ? '#ff6a4a' : '#ffffff');
     }
     if (!us.length) { const b = selected(c, w)[0]; if (b?.kind === 'building' && b.owner === c.me && BUILDINGS[b.type].trains.length) { c.send({ type: 'rally', building: b.id, x, y, target: t && (t.kind === 'node' || (t.kind === 'building' && t.type === 'farm' && t.owner === c.me)) ? t.id : null }); this.view.mark(x, y, '#ffffff'); } return; }
@@ -135,7 +141,7 @@ export class Input {
     if (code === 'KeyP') return this.hooks.togglePause(); if (code === 'Space') { e.preventDefault(); return this.hooks.lastNews(); } if (this.hooks.empireKey(code)) return; if (code === 'KeyY') { if (!w.battle) this.hooks.autoTrain(); return; } if (w.battle && code === 'Escape') { c.aim = null; c.blocks = []; return; } if (e.key === '.') { if (!w.battle) this.nextIdle(); return; }
     if (code === 'KeyH' && w.battle) { const all = mine(w, c.me).map(i => w.battle!.blocks[i]!); this.cam.lookAt(all.reduce((n, b) => n + b.x, 0) / all.length / ONE, all.reduce((n, b) => n + b.y, 0) / all.length / ONE); return; }
     if (code === 'KeyH') return this.nextTown();
-    if (code === 'Escape') { if (c.placing || c.attackMove) { c.placing = null; c.wallFrom = null; c.attackMove = false; } else c.selection = []; return; }
+    if (code === 'Escape') { if (c.placing || c.attackMove || c.patrol) { c.placing = null; c.wallFrom = null; c.attackMove = c.patrol = false; } else c.selection = []; return; }
     if (c.debug && code === 'KeyN') { c.paused = true; this.loop.step(); return; } if (c.debug && code === 'KeyV') return this.hooks.verifyReplay();
     if (code.startsWith('Key')) this.hooks.hotkey(code.slice(3));
   }

@@ -10,18 +10,20 @@ import { createEurope } from './europe';
 import { readSnapshot } from './snapshot';
 import { createWorld } from './mapgen';
 import { broken, stepBlocks } from './systems/blocks';
-import { defeat, units } from './world';
+import { defeat, offshore, units } from './world';
 import { projectiles, towers } from './systems/combat';
 import { separate } from './systems/movement';
 import { stepUnit } from './systems/orders';
 import { produce, stranded } from './systems/production';
 import { mend } from './systems/ships';
+import { wear } from './systems/seafight';
 import { feed, feedCrew, updateSupply } from './systems/supply';
 import { updateVision } from './systems/vision';
 import { chooseRivals } from './rivals';
 import { regrow } from './systems/woods';
 import { leadWarband } from './warbands';
-import { AI_LEVELS, KEEPING, LAST_ERA } from './data';
+import { dayOf, WINTER_DAY } from './calendar';
+import { AI_LEVELS, KEEPING, LAST_ERA, WINTER } from './data';
 import { refill } from './systems/towns';
 import { arrive, type Campaign } from './veterans';
 import { worldFromScenario, type Scenario } from './scenario';
@@ -34,6 +36,8 @@ export interface SimConfig { seed: number; /** One entry for each side: does the
 export interface LoggedCommand { tick: number; command: Command }
 export interface Replay { config: SimConfig; /** Saved match the log begins with, or none for a log from the very start. */ from?: string; ticks: number; log: LoggedCommand[] }
 
+/** Winter changes something for ships, so everyone hears of it in time. */
+function tellSeason(w: World): void { const d = dayOf(w.tick); if (d === WINTER_DAY - WINTER.warn || d === WINTER_DAY || d === 0) w.events.push({ type: 'winter', phase: d === 0 ? 'over' : d === WINTER_DAY ? 'here' : 'near' }); }
 /** Headless engine. Same config + same commands on the same ticks = same hash, on any machine. */
 export class Sim {
   readonly world: World;
@@ -46,7 +50,7 @@ export class Sim {
     this.world = config.europe ? createEurope(o) : config.scenario ? worldFromScenario(config.scenario, o) : createWorld(o); if (config.campaign) arrive(this.world, config.campaign); updateVision(this.world); updateSupply(this.world); this.chart();
   }
   /** Big maps are looked over once at the start, so that the first long way does not take a moment longer. */
-  private chart(): void { if (inLegs(this.world)) rough(this.world); if (this.world.europe) rough(this.world, true); }
+  private chart(): void { if (inLegs(this.world)) rough(this.world); if (this.world.europe) { rough(this.world, true); offshore(this.world); } }
 
   tick(commands: readonly Command[] = []): void {
     const w = this.world;
@@ -57,7 +61,7 @@ export class Sim {
     for (const command of commands) { this.log.push({ tick: w.tick, command }); applyCommand(w, command); }
     if (w.battle) return this.fight();
     for (const [p, { ai, out }] of w.players.entries()) if (ai && !out) { const every = AI_LEVELS[ai.difficulty].thinkEvery; if (w.tick % every === (p * 7) % every) for (const c of think(w, p)) applyCommand(w, c); }
-    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); if (w.tick % KEEPING.every === 50) refill(w); if (w.tick % 20 === 5) conduct(w); regrow(w); }
+    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); if (w.tick % KEEPING.every === 50) refill(w); if (w.tick % 20 === 5) conduct(w); if (w.tick % 20 === 15) wear(w); tellSeason(w); regrow(w); }
     sortUnits(w);
     for (const e of [...w.actors.values()]) {
       if (!w.entities.has(e.id)) continue;

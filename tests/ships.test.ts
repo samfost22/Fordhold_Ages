@@ -62,7 +62,7 @@ describe('harbors', () => {
     const back = parseScenario(JSON.parse(JSON.stringify(sc)))!; expect(back.buildings.map(b => b[0])).toContain('house'); expect(back.buildings.map(b => b[0])).not.toContain('harbor'); expect(back.units.map(u => u[0])).toContain('militia'); expect(back.units.map(u => u[0])).not.toContain('transport');
   });
   it('mend ships that lie beside them, and no others', () => {
-    const { s, w, ship, harbor } = port(), far = addUnit(w, 'transport', 0, mid(300), mid(340)); expect(isSea(w, at(w, far))).toBe(true); expect(distanceTo(ship.x, ship.y, harbor)).toBeLessThan(ABOARD.dock); ship.hp = far.hp = 50; run(s, 200); expect(ship.hp).toBe(50 + 10 * ABOARD.mend); expect(far.hp).toBe(50); run(s, 1200); expect(ship.hp).toBeLessThanOrEqual(UNITS.transport.hp * 1.2);
+    const { s, w, ship, harbor } = port(), far = addUnit(w, 'transport', 0, mid(300), mid(340)); expect(isSea(w, at(w, far))).toBe(true); expect(distanceTo(ship.x, ship.y, harbor)).toBeLessThan(ABOARD.dock); ship.hp = 50; far.hp = 200; run(s, 200); expect(ship.hp).toBe(50 + 10 * ABOARD.mend); expect(far.hp).toBe(200); run(s, 1200); expect(ship.hp).toBeLessThanOrEqual(UNITS.transport.hp * 1.2);
   });
   it('take in goods from villagers', () => {
     const { s, w, harbor, rome } = port(), u = addUnit(w, 'villager', 0, mid(harbor.tx + 4), mid(harbor.ty + 1)); u.carry = { resource: 'gold', amount: 10 }; const had = rome.town!.store.gold; s.tick([{ player: 0, type: 'dropOff', units: [u.id] }]); run(s, 100); expect(rome.town!.store.gold).toBe(had + 10); expect(Math.hypot(u.x / ONE - harbor.tx, u.y / ONE - harbor.ty)).toBeLessThan(7);

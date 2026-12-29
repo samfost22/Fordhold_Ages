@@ -7,7 +7,7 @@ import { badgesOf, buildTicks, hasTech, maxHp, maxUnitHp, tierOf, unitReload } f
 import { HEADINGS, headingOf, valueNoise } from '../sim/math';
 import { musters } from '../sim/systems/blocks';
 import { inSupply } from '../sim/systems/supply';
-import { bears, canPlace, centerX, centerY, inCover, isFlat, lineTiles } from '../sim/world';
+import { afloat, bears, canPlace, centerX, centerY, getUnit, inCover, isFlat, lineTiles, warship } from '../sim/world';
 import { HX, HY, iso, tilesIn, type Camera, type Pt } from './camera';
 import { drawDebugWorld } from './debug';
 import { Fog } from './fog';
@@ -27,7 +27,7 @@ const BIG = new Set(Object.keys(GIRTH) as UnitType[]);
 const scatter = (t: number): number => { let n = Math.imul(t ^ (t >>> 9), 2654435761); n = Math.imul(n ^ (n >>> 15), 2246822519); return (n ^ (n >>> 13)) >>> 0; };
 /** Milliseconds for new pictures of trees while one frame is drawn. */
 const NEW = 5;
-interface Effect { kind: 'fall' | 'rubble' | 'order'; x: number; y: number; size: number; color: string; age: number; life: number }
+interface Effect { kind: 'fall' | 'rubble' | 'order' | 'splash'; x: number; y: number; size: number; color: string; age: number; life: number }
 
 /** What there is most of on a cart. */
 const most = (load: Stock): ResourceKind => RESOURCES.reduce((a, b) => (load[b] > load[a] ? b : a));
@@ -47,6 +47,7 @@ export class Renderer {
   consume(events: SimEvent[], now: number): void {
     for (const e of events) {
       if (e.type === 'hit') this.hurt.set(e.id, now);
+      if (e.type === 'rammed' || e.type === 'sunk') this.effects.push({ kind: 'splash', x: e.x / ONE, y: e.y / ONE, size: e.type === 'sunk' ? 3 : e.hard ? 2 : 1, color: '#6b4a2e', age: 0, life: e.type === 'sunk' ? 4 : 1.1 });
       if (e.type === 'death') this.effects.push({ kind: e.size ? 'rubble' : 'fall', x: e.x / ONE, y: e.y / ONE, size: e.size, color: e.owner === null ? '#888' : TEAMS[e.owner].dark, age: 0, life: e.size ? 9 : 2.5 });
     }
   }
@@ -99,7 +100,7 @@ export class Renderer {
       const ship = e.kind === 'unit' && isShip(e.type); if (device !== (e.kind !== 'building' && !ship)) { device = !device; if (device) g.setTransform(1, 0, 0, 1, 0, 0); else g.setTransform(world); }
       if (e.kind === 'building') this.building(e, now);
       else if (e.kind === 'node') this.node(e);
-      else if (ship) this.ship(e, now);
+      else if (ship) { this.ship(e, now); this.boarding(e); }
       else this.unit(e, now);
     }
     g.setTransform(world); while (next < peaks.length) this.peak(peaks[next++]!);
@@ -107,6 +108,9 @@ export class Renderer {
       const q = iso(f.x, f.y), k = f.age / f.life;
       if (f.kind === 'order') { g.globalAlpha = 1 - k; g.strokeStyle = f.color; g.lineWidth = 2.5; g.beginPath(); g.ellipse(q[0], q[1], 18 * (1 - k), 9 * (1 - k), 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
       if (f.kind === 'fall') { g.save(); g.globalAlpha = 1 - k; g.translate(q[0], q[1]); g.rotate(-1.45 * Math.min(1, f.age * 4)); p.line([[0, -3], [0, -15]], f.color, 8); p.dot(0, -21, 4, '#eab98f'); g.restore(); }
+      if (f.kind === 'splash') { // Water thrown up, and planks that drift away.
+        const n = f.size * 5; for (let i = 0; i < n; i++) { const a = i * 2.4, d = (0.25 + k * 0.7) * (1 + f.size * 0.25), [x, y] = iso(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d); g.globalAlpha = 1 - k; if (f.size > 1 && i % 3 === 0) p.line([[x - 7, y], [x + 6, y - 3]], i % 2 ? f.color : '#a87a4c', 3.5); else p.dot(x, y - Math.sin(Math.min(1, f.age * 1.6) * Math.PI) * 26 * ((i % 4) / 4 + 0.4), 3 + (i % 3), '#e8f6ff'); } g.globalAlpha = 1;
+      }
       f.age += dt;
     }
     this.effects = this.effects.filter(f => f.age < f.life);
@@ -180,10 +184,15 @@ export class Renderer {
   /** Ships keep the heading in which they last moved. */
   private readonly courses = new Map<number, number>();
   private ship(u: Unit, now: number): void {
-    const { g, pen: p } = this, q = this.loop.previous.get(u.id), dx = q ? u.x - q.x : 0, dy = q ? u.y - q.y : 0, sails = Math.abs(dx) + Math.abs(dy) > 60, old = this.courses.get(u.id) ?? 0, heading = sails ? headingOf(dx, dy) : old; if (sails) this.courses.set(u.id, heading);
+    const { g, pen: p } = this, q = this.loop.previous.get(u.id), dx = q ? u.x - q.x : 0, dy = q ? u.y - q.y : 0, war = warship(u), sails = Math.abs(dx) + Math.abs(dy) > 60, old = this.courses.get(u.id) ?? 0, heading = war ? u.heading : sails ? headingOf(dx, dy) : old; if (sails) this.courses.set(u.id, heading);
     const [x, y] = iso(...this.position(u)), full = (u.aboard?.length ?? 0) / ((UNITS[u.type].hold ?? 1) / ABOARD.each), bob = Math.sin(now / 700 + u.id) * 1.3;
     if (sails) { const [hx, hy] = HEADINGS[heading]!, k = hx && hy ? 0.707 : 1, at = (a: number, b: number): Pt => { const [i, j] = iso(hx * k * a - hy * k * b, hy * k * a + hx * k * b); return [x + i, y + j]; }; for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const t = (now / 700 + i / 3) % 1; g.globalAlpha = 0.5 * (1 - t); p.line([at(0.5 - t * 2, s * (0.3 + t * 0.5)), at(0.15 - t * 2, s * (0.38 + t * 0.5))], '#e8f6ff', 2); } g.globalAlpha = 1; }
-    this.blit(shipSprite(u.type as ShipType, u.owner, { heading, sail: sails, people: u.aboard ? Math.max(1, Math.round(full * 3)) : 0, goods: u.load ? most(u.load) : null }), [x, y + bob], 1);
+    this.blit(shipSprite(u.type as ShipType, u.owner, { heading, sail: sails && (!war || (u.state !== 'chasing' && u.state !== 'attacking')), people: war ? Math.ceil(((u.marines ?? 0) / UNITS[u.type].marines!) * 3) : u.aboard ? Math.max(1, Math.round(full * 3)) : 0, goods: u.load ? most(u.load) : null, ...(war && sails && { oars: 1 + (Math.floor(now / 150 + u.id) % 4) }) }), [x, y + bob], 1);
+  }
+  /** Planks and ropes between two ships whose crews are fighting. */
+  private boarding(u: Unit): void {
+    const t = u.order?.kind === 'attack' && u.work > 0 ? getUnit(this.loop.sim.world, u.order.target) : null; if (!t || u.state !== 'attacking' || !afloat(u)) return; const [ax, ay] = this.position(u), [bx, by] = this.position(t), dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1;
+    for (const s of [-0.5, 0, 0.5]) { const ox = (-dy / d) * s, oy = (dx / d) * s; this.pen.line([iso(ax + dx * 0.14 + ox, ay + dy * 0.14 + oy, 12), iso(bx - dx * 0.14 + ox, by - dy * 0.14 + oy, 12)], s ? '#d8c08a' : '#7b5a3c', s ? 1.4 : 5); }
   }
   /** In a block people follow their place, not a path of their own, so what counts is whether they really move. */
   private walks(u: Unit): boolean { const q = this.loop.previous.get(u.id); return !!q && Math.abs(q.x - u.x) + Math.abs(q.y - u.y) > 20; }

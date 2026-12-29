@@ -33,11 +33,11 @@ function standing(w: World, u: Unit, x: number, y: number): { x: number; y: numb
 }
 /**
  * True for a side that lost all its people and can never train anyone again. Without this rule such a match has no end.
- * A cart on its way counts as somebody, because what it carries can pay for new villagers. An empty transport does not.
+ * A cart on its way counts as somebody, because what it carries can pay for new villagers. An empty ship does not.
  * A side that never lost anybody is exempt, so a scenario can still hold an empty town that has to be razed.
  */
 export function stranded(w: World, p: PlayerId): boolean {
-  if (p === w.europe?.warband.side || !w.players[p].stats.lost) return false; for (const u of units(w, p)) if (u.type !== 'transport' || u.aboard || u.load) return false;
+  if (p === w.europe?.warband.side || !w.players[p].stats.lost) return false; for (const u of units(w, p)) if (!afloat(u) || u.aboard || u.load) return false;
   return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(storeOf(w, b), queueCost(w, p, t)))));
 }
 /** Carries out the town's standing orders. Builds whichever chosen soldier there are fewest of, so a mix stays even. */

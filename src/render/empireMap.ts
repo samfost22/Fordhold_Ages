@@ -3,7 +3,7 @@ import { BUILDINGS, FOUNDING } from '../sim/data';
 import { wayOf } from '../sim/routes';
 import { placeName } from '../sim/towns';
 import { ONE, Terrain, type Building, type PlayerId, type Unit, type World } from '../sim/types';
-import { afloat, bears, buildings, getBuilding, tileOf, units } from '../sim/world';
+import { afloat, bears, buildings, getBuilding, tileOf, units, warship } from '../sim/world';
 import { Camera, HX, HY, iso, type Pt } from './camera';
 import type { Minimap } from './minimap';
 import { Pen, type Ctx } from './pen';
@@ -22,10 +22,10 @@ export interface Marks {
 /** Soldiers of one side who stand close together on the screen, or carts, or ships. `to` is the tile they are bound for, as far as the viewer may know. */
 export interface Band { owner: PlayerId; units: Unit[]; x: number; y: number; carts: boolean; ships: boolean; to: number | null }
 /** Where a ship of one's own is going, or where someone who crosses waits for one. For drawing the way there. */
-const heading = (w: World, u: Unit): number | null => { const o = u.order; return !o ? null : o.kind === 'cross' ? o.land : !afloat(u) ? null : o.kind === 'land' ? o.at : o.kind === 'ferry' ? o.sea : o.kind === 'freight' ? (o.at < 0 ? null : o.at) : o.kind === 'move' || o.kind === 'fetch' ? o.y * w.size + o.x : null; };
+const heading = (w: World, u: Unit): number | null => { const o = u.order; return !o ? null : o.kind === 'cross' ? o.land : !afloat(u) ? null : o.kind === 'land' ? o.at : o.kind === 'ferry' ? o.sea : o.kind === 'freight' ? (o.at < 0 ? null : o.at) : o.kind === 'move' || o.kind === 'fetch' ? o.y * w.size + o.x : o.kind === 'patrol' ? (o.back ? o.ay * w.size + o.ax : o.y * w.size + o.x) : null; };
 /** What to call such a group. */
 export function bandName(b: Band): string {
-  const n = b.units.length, some = (k: number, what: string): string => `${k} ${what}${k > 1 ? 's' : ''}`, on = b.units.reduce((k, u) => k + (u.aboard?.length ?? 0), 0); return b.ships ? `${some(n, 'ship')}${on ? ` with ${on} people` : ''}` : some(n, b.carts ? 'cart' : 'soldier');
+  const n = b.units.length, some = (k: number, what: string): string => `${k} ${what}${k > 1 ? 's' : ''}`, on = b.units.reduce((k, u) => k + (u.aboard?.length ?? 0), 0); const war = b.units.filter(warship).length; return b.ships ? `${war ? `${some(war, 'warship')}${n > war ? ` and ${some(n - war, 'transport')}` : ''}` : some(n, 'ship')}${on ? ` with ${on} people` : ''}` : some(n, b.carts ? 'cart' : 'soldier');
 }
 /** Screen pixels between two mountains, and within which soldiers count as one band. */
 const PEAKS = 17, NEAR = 30;

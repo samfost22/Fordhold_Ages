@@ -7,18 +7,18 @@ import type { Pen, Tones } from './pen';
 import { RESOURCE_COLOR, sprite, TEAMS, type Sprite, type Team } from './sprites';
 
 /** Ships are painted from a simple model: a hull seen along its keel, turned into one of the 8 headings. */
-export type ShipType = Extract<UnitType, 'transport'>;
-export const isShip = (t: UnitType): t is ShipType => t === 'transport';
+export type ShipType = Extract<UnitType, 'transport' | 'trireme'>;
+export const isShip = (t: UnitType): t is ShipType => t in HULLS;
 /** Half the length and half the width in tiles, and the height of the side amidships in pixels. */
 interface Hull { long: number; wide: number; high: number; /** How much bow and stern rise. */ rise: number; /** 1 for a lens, larger for a fuller hull. */ full: number }
-const HULLS: Record<ShipType, Hull> = { transport: { long: 1.12, wide: 0.36, high: 13, rise: 15, full: 3 } };
+const HULLS: Record<ShipType, Hull> = { transport: { long: 1.12, wide: 0.36, high: 13, rise: 15, full: 3 }, trireme: { long: 1.32, wide: 0.19, high: 11, rise: 9, full: 2.4 } };
 /** What a ship looks like at the moment. `people` 0 to 3 is how full the deck is. */
-export interface Rig { heading: number; sail: boolean; people: number; goods: ResourceKind | null }
+export interface Rig { heading: number; sail: boolean; people: number; goods: ResourceKind | null; /** Where the oars of a warship are in their stroke, 1 to 4, or 0 when they rest. */ oars?: number }
 
 const PLANK: Tones = ['#b57f4e', '#7b4f2e', '#c99a66'], WALE = '#4b2f1c', PITCH = '#3a2a22', DECK = '#c8a06c', CANVAS: Tones = ['#f3e8cf', '#cdbd99', '#fff8e6'];
 
 function paint(p: Pen, type: ShipType, t: Team, r: Rig): void {
-  const h = HULLS[type], [hx, hy] = HEADINGS[r.heading]!, k = hx && hy ? Math.SQRT1_2 : 1, fx = hx * k, fy = hy * k;
+  const war = type === 'trireme', h = HULLS[type], [hx, hy] = HEADINGS[r.heading]!, k = hx && hy ? Math.SQRT1_2 : 1, fx = hx * k, fy = hy * k;
   /** A point `a` tiles toward the bow, `b` tiles to the right of the keel and `z` pixels up. */
   const at = (a: number, b: number, z: number): Pt => iso(fx * a - fy * b, fy * a + fx * b, z);
   const N = 14, beam = (s: number): number => h.wide * (1 - Math.abs(s) ** h.full), top = (s: number): number => h.high + h.rise * Math.abs(s) ** 3 * (s < 0 ? 1.25 : 1), steps = Array.from({ length: N + 1 }, (_, i) => (i / N) * 2 - 1);
@@ -27,17 +27,25 @@ function paint(p: Pen, type: ShipType, t: Team, r: Rig): void {
   const right = fx - fy >= 0 ? 1 : -1, lit = (side: number): boolean => (-fy * side) - (fx * side) < 0;
   p.poly([...edge(1, () => -2, 1.25), ...edge(-1, () => -2, 1.25).reverse()], '#12324a55');
   // Far side from within, deck, load, near side from without.
-  const far = -right; p.poly([...edge(far, top), ...edge(far, () => 0, 0.8).reverse()], lit(far) ? PLANK[0] : PLANK[1]);
+  /** A row of oars on one side. */
+  const oars = (side: number): void => { if (!war) return; const go = [0, -0.12, 0, 0.12, 0][r.oars ?? 0]!, dip = r.oars === 2 ? 4 : r.oars ? -1 : 2, out = r.oars ? 0.42 : 0.26; for (let i = 0; i < 13; i++) { const s = -0.72 + i * 0.105, root = at(s * h.long, side * beam(s), h.high * 0.62), tip = at(s * h.long + go * 1.5, side * (h.wide + out), dip); p.line([root, tip], '#e2c793', 1.5); p.dot(tip[0], tip[1], 1.7, '#f0dcb0', 0.9); } };
+  const far = -right; oars(far); p.poly([...edge(far, top), ...edge(far, () => 0, 0.8).reverse()], lit(far) ? PLANK[0] : PLANK[1]);
   p.poly([...edge(1, s => top(s) - 5), ...edge(-1, s => top(s) - 5).reverse()], DECK); for (const s of [-0.55, -0.3, -0.05, 0.2, 0.45]) p.line([at(s * h.long, -beam(s) * 0.9, top(s) - 5), at(s * h.long, beam(s) * 0.9, top(s) - 5)], '#9c7545', 1.2);
   p.line(edge(far, top), WALE, 2.4);
-  const deck = h.high - 5, spots: Pt[] = []; for (const a of [0.6, 0.38, -0.28, -0.5]) for (const b of [0.2, 0, -0.2]) spots.push(at(a * h.long, b, deck)); spots.sort((x, y) => x[1] - y[1]);
+  const deck = h.high - 5, spots: Pt[] = []; for (const a of [0.6, 0.38, -0.28, -0.5]) for (const b of war ? [0.07, 0, -0.07] : [0.2, 0, -0.2]) spots.push(at(a * h.long + b * (war ? 1.6 : 0), b, deck)); spots.sort((x, y) => x[1] - y[1]);
   if (r.goods) for (const [i, [x, y]] of spots.entries()) if (i % 3 !== 1) { if (r.goods === 'wood') p.line([[x - 6, y - 3], [x + 6, y - 5]], i % 2 ? '#8d6642' : '#a87a4c', 5); else if (r.goods === 'food') { p.poly([[x - 3.4, y], [x - 4.6, y - 7], [x - 1.6, y - 11], [x + 1.6, y - 11], [x + 4.6, y - 7], [x + 3.4, y]], i % 2 ? '#c4693f' : '#a9552f'); p.dot(x, y - 11, 2, '#e9b08a', 1.2); } else p.poly([[x - 6, y], [x - 4, y - 7], [x + 3, y - 8], [x + 6, y]], RESOURCE_COLOR[r.goods], '#4a361a'); }
   const many = [0, 4, 8, 12][r.people]!; for (const [i, [x, y]] of spots.entries()) if ((i * 7) % 12 < many) { p.poly([[x - 3.4, y], [x + 3.4, y], [x + 2.8, y - 9], [x - 2.8, y - 9]], i % 2 ? t.base : t.dark); p.dot(x, y - 11.6, 3, '#e3ae86'); p.dot(x, y - 13, 3, '#8a6a3a', 1.8); }
   const near = right, side = lit(near) ? PLANK[0] : PLANK[1], low = lit(near) ? PLANK[1] : '#59371f'; p.poly([...edge(near, top), ...edge(near, () => 0, 0.8).reverse()], side); p.poly([...edge(near, s => top(s) * 0.45, 0.9), ...edge(near, () => 0, 0.8).reverse()], low);
   p.line(edge(near, s => top(s) * 0.7, 0.97), WALE, 1.8); p.line(edge(near, top), t.base, 3); p.line(edge(near, s => top(s) + 1.4), t.light, 1);
+  oars(near);
+  if (war) { // The bronze ram at the waterline, and an eye on the bow.
+    p.poly([at(h.long * 0.9, 0, 9), at(h.long * 1.2, 0, 3), at(h.long * 1.2, 0, -1), at(h.long * 0.9, 0, -1)], '#b9822f', '#6b4417'); p.line([at(h.long * 0.95, 0, 6), at(h.long * 1.18, 0, 2)], '#f3cd7a', 1.6); const [ex, ey] = at(h.long * 0.8, near * beam(0.8), h.high * 0.85); p.dot(ex, ey, 2.7, '#fbf6e8'); p.dot(ex, ey, 1.2, '#1d2233');
+  }
   // Stern post, curled forward over the helmsman, and the straight post at the bow.
   const [sx, sy] = at(-h.long, 0, top(-1)), [ix, iy] = at(-h.long * 0.8, 0, top(-1) + 13); p.line([at(-h.long, 0, 4), [sx, sy], [sx + (ix - sx) * 0.35, iy + 1], [ix, iy]], PITCH, 3.4); p.dot(ix, iy, 2.6, t.light); p.line([at(h.long, 0, 3), at(h.long, 0, top(1) + 5)], PITCH, 3.4);
   for (const b of [near]) p.line([at(-h.long * 0.72, b * h.wide * 0.75, top(-0.7) + 3), at(-h.long * 0.98, b * h.wide * 1.1, -3)], '#6d4f36', 2.6);
+  // Before a fight a warship takes down its mast and flies its colors at the stern.
+  if (war && !r.sail) return p.banner(-fx * h.long * 0.72, -fy * h.long * 0.72, 40, 13, t.base, t.light, t.square);
   // Mast and yard. The sail hangs across the ship and bellies toward the bow.
   const foot = at(0.05, 0, deck), mast = at(0.05, 0, 66), yard = (b: number, a = 0.05): Pt => at(a, b, 58); p.line([foot, mast], '#6d4f36', 3.4);
   const w = 0.52; if (r.sail) {
@@ -48,7 +56,7 @@ function paint(p: Pen, type: ShipType, t: Team, r: Rig): void {
   p.line([yard(-w * 1.06), yard(w * 1.06)], '#6d4f36', 3); for (const a of [-0.95, 0.95]) p.line([mast, at(a * h.long, 0, top(a))], '#5b463288', 1);
   p.banner(fx * 0.05, fy * 0.05, 58, 15, t.base, t.light, t.square);
 }
-export const shipSprite = (type: ShipType, owner: PlayerId, r: Rig): Sprite => sprite(`${type}/${owner}/${r.heading}/${r.sail ? 1 : 0}/${r.people}/${r.goods ?? ''}`, 190, 160, 95, 112, p => paint(p, type, TEAMS[owner], r));
+export const shipSprite = (type: ShipType, owner: PlayerId, r: Rig): Sprite => sprite(`${type}/${owner}/${r.heading}/${r.sail ? 1 : 0}/${r.people}/${r.goods ?? ''}/${r.oars ?? 0}`, 190, 160, 95, 112, p => paint(p, type, TEAMS[owner], r));
 
 /** Where a harbor reaches out over the water: for each side with open sea the first tile, and the way out. */
 type Jetty = readonly [x: number, y: number, dx: number, dy: number];

@@ -1,6 +1,6 @@
-import { BATTLE, BUILDINGS, DOMUS_ROOM, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS } from './data';
+import { BATTLE, BUILDINGS, DOMUS_ROOM, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS, WINTER } from './data';
 import { HEADINGS } from './math';
-import { bears, inCover } from './world';
+import { afloat, bears, inCover, stormy } from './world';
 import { ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
@@ -86,7 +86,10 @@ export const unitArmor = (w: World, u: Unit): number => UNITS[u.type].armor + (u
 export const roomIn = (w: World, b: { type: BuildingType; owner: PlayerId }): number => (b.type === 'house' ? DOMUS_ROOM[Math.min(w.players[b.owner]!.level, DOMUS_ROOM.length) - 1]! + (hasTech(w, b.owner, 'aqueduct') ? 5 : 0) : BUILDINGS[b.type].pop);
 /** Travel on a road compared with open ground, in percent. It depends on who laid the road, not on who walks it. */
 export const roadPercent = (w: World, builder: PlayerId): number => (hasTech(w, builder, 'pavedRoads') ? 160 : 140);
+/** Lashed to an enemy ship, so it cannot get away. */
+export const gripped = (w: World, u: Unit): boolean => u.held !== undefined && u.held.until >= w.tick;
 export function unitSpeed(w: World, u: Unit): number {
+  if (afloat(u)) return gripped(w, u) ? 0 : stormy(w) ? Math.floor((UNITS[u.type].speed * WINTER.pace) / 100) : UNITS[u.type].speed;
   const road = w.roads[Math.floor(u.y / ONE) * w.size + Math.floor(u.x / ONE)]!, speed = UNITS[u.type].speed;
   const pace = fed(u, road ? Math.floor((speed * roadPercent(w, (road - 1) as PlayerId)) / 100) : speed);
   return u.shield ? Math.floor((pace * SHIELD_WALL.speed) / 100) : pace;

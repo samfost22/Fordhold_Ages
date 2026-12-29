@@ -1,4 +1,5 @@
-import { ABOARD, BUILDINGS, FOREST, FOUNDING, NODES, UNITS } from './data';
+import { winterAt } from './calendar';
+import { ABOARD, BUILDINGS, FOREST, FOUNDING, NODES, UNITS, WINTER } from './data';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
 import { newTown } from './towns';
@@ -21,7 +22,19 @@ export function seaOf(w: World): Uint8Array {
   seas.set(w, sea); return sea;
 }
 export const isSea = (w: World, tile: number): boolean => seaOf(w)[tile] === 1;
+const open = new WeakMap<World, Uint8Array>();
+/** 1 for every tile of water with no land close by, where winter wears ships down. */
+export function offshore(w: World): Uint8Array {
+  const known = open.get(w); if (known) return known; const N = w.size, R = WINTER.coast, row = new Uint8Array(N * N), out = new Uint8Array(N * N);
+  // First along the rows, then along the columns: `gap` counts the tiles since the last land.
+  const sweep = (from: (t: number) => boolean, to: Uint8Array, step: number, line: number): void => { for (let a = 0; a < N; a++) { let gap = R; const seen = new Uint8Array(N); for (let i = 0; i < N; i++) { gap = from(a * line + i * step) ? 0 : gap + 1; if (gap <= R) seen[i] = 1; } gap = R; for (let i = N - 1; i >= 0; i--) { gap = from(a * line + i * step) ? 0 : gap + 1; if (gap <= R) seen[i] = 1; to[a * line + i * step] = seen[i]!; } } };
+  sweep(t => w.terrain[t] !== Terrain.Water, row, 1, N); sweep(t => row[t] === 1, out, N, 1); for (let t = 0; t < N * N; t++) out[t] = out[t] ? 0 : 1; open.set(w, out); return out;
+}
+/** Winter, which counts only for ships. */
+export const stormy = (w: World): boolean => w.europe !== null && winterAt(w.tick);
 export const afloat = (u: { type: UnitType }): boolean => UNITS[u.type].sea === true;
+/** Ships that fight. They are no soldiers: `bears` says no. */
+export const warship = (u: { type: UnitType }): boolean => UNITS[u.type].marines !== undefined;
 /** Pass `mover` to let that player's units through their own finished gates. */
 export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
   if (closed(w, tile) || (!w.battle && isEdge(w, tile))) return true;
@@ -73,7 +86,7 @@ export const prey = (w: World, me: PlayerId, b: Building): boolean => !w.europe 
 /** Everyone who fights on land. Villagers, carts and ships do not. */
 export const bears = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'cart' && !afloat(u);
 /** Raiders of one people let the villagers of another work on. Rome neither gives nor gets that mercy. */
-export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && !bears(u);
+export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && !bears(u) && !warship(u);
 /** Guards of a computer side leave everyone alone who stays on their own land, unless they are struck themselves. Only raiders, who march, go there. */
 export const minding = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && w.players[me]!.ai !== null && nearestForum(w, tileOf(u.x), tileOf(u.y)) === u.owner;
 /** Whose Forum lies closest to a tile. Beaten sides do not count. */
@@ -113,7 +126,7 @@ export function occupy(w: World, e: Building | ResourceNode, value: number): voi
   for (let j = 0; j < e.size; j++) for (let i = 0; i < e.size; i++) grid[(e.ty + j) * w.size + e.tx + i] = value;
 }
 export function addUnit(w: World, type: UnitType, owner: PlayerId, x: number, y: number): Unit {
-  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, heading: owner === 0 ? 7 : 3, shield: false, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, hungry: false, carry: null };
+  const u: Unit = { kind: 'unit', id: w.nextId++, owner, type, x, y, hp: maxUnitHp(w, { type, owner }), facing: owner === 0 ? 1 : -1, heading: owner === 0 ? 7 : 3, shield: false, state: 'idle', order: null, path: [], goal: null, cooldown: 0, think: w.nextId % 8, work: 0, volley: 0, hungry: false, carry: null, ...(UNITS[type].marines && { marines: UNITS[type].marines }) };
   w.entities.set(u.id, u); w.actors.set(u.id, u); return u;
 }
 export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: number, ty: number, complete: boolean): Building {

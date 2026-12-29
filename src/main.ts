@@ -21,7 +21,7 @@ import { Minimap } from './render/minimap';
 import { Renderer } from './render/renderer';
 import type { Look } from './render/season';
 import { download } from './client/dom';
-import { AI_LEVELS, ERAS, TECHS } from './sim/data';
+import { AI_LEVELS, ERAS, TECHS, UNITS } from './sim/data';
 import { PEOPLES, sideName } from './sim/europe';
 import { scenarioProblems, type Scenario } from './sim/scenario';
 import { Sim, type Replay, type SimConfig } from './sim/sim';
@@ -29,7 +29,7 @@ import { readSnapshot, takeSnapshot } from './sim/snapshot';
 import { forums, placeName } from './sim/towns';
 import { eraOf } from './sim/upgrades';
 import { ONE, type Difficulty, type Era, type SimEvent } from './sim/types';
-import { buildings, centerX, centerY, getUnit, units } from './sim/world';
+import { afloat, buildings, centerX, centerY, getUnit, stormy, units } from './sim/world';
 
 /** Where the browser remembers whether someone wants seasons and weather. */
 const NATURE = 'fordhold.nature';
@@ -67,8 +67,10 @@ function boot(saved: Saved): void {
     if (e.type === 'taken') { const town = placeName(e.place), mine = e.owner === client.me, f = [...buildings(loop.sim.world)].find(b => b.town?.place === e.place), at: [number, number] | null = f ? [f.tx + 2, f.ty + 2] : null; if (e.by === client.me) tell(`${town} is yours, with its stores${e.people ? ` and ${e.people} people` : ''}`, at); else if (mine) tell(`${town} is lost. The ${sideName(loop.sim.world, e.by)} carry off its stores`, at, true); }
     if (e.type === 'robbed') { const at: [number, number] = [e.x / ONE, e.y / ONE]; if (e.owner === client.me) tell(`The ${sideName(loop.sim.world, e.by)} have robbed a cart with ${e.goods} goods`, at, true); else if (e.by === client.me) tell(`You have taken a cart with ${e.goods} goods`, at); }
     if (e.type === 'delivered' && e.owner === client.me) say(client, `${e.goods} goods have reached ${placeName(e.place)}`);
-    if (e.type === 'crossing' && e.owner === client.me) say(client, `${e.people} ${e.people > 1 ? 'people go' : 'person goes'} to the shore. ${e.ships ? 'Ships come for them' : 'They wait for a free ship'}`);
+    if (e.type === 'crossing' && e.owner === client.me) say(client, `${e.people} ${e.people > 1 ? 'people go' : 'person goes'} to the shore. ${e.ships ? 'Ships come for them' : 'They wait for a free ship'}${stormy(loop.sim.world) ? '. In winter ships are slower and wear down out at sea' : ''}`);
     if (e.type === 'quayed' && e.owner === client.me) say(client, `${e.goods} goods wait at the harbor of ${placeName(e.place)} for a ship`);
+    if (e.type === 'captured') { const at: [number, number] = [e.x / ONE, e.y / ONE], what = `a ${UNITS[e.ship].name}${e.people || e.goods ? ` with ${[e.people ? `${e.people} people` : '', e.goods ? `${e.goods} goods` : ''].filter(Boolean).join(' and ')}` : ''}`; if (e.by === client.me) tell(`You have taken ${what} from the ${sideName(loop.sim.world, e.owner)}`, at); else if (e.owner === client.me) tell(`The ${sideName(loop.sim.world, e.by)} have taken ${what} from you`, at, true); }
+    if (e.type === 'winter' && [...units(loop.sim.world, client.me)].some(afloat)) tell({ near: 'Winter comes in a minute. Bring your ships near the coast or into a harbor', here: 'Winter at sea: ships are a quarter slower and wear down away from the coast. The sea alone sinks none', over: 'Winter is over, the sea is calm again' }[e.phase], null, e.phase !== 'over');
     if (e.type === 'sunk') { const at: [number, number] = [e.x / ONE, e.y / ONE], lost = [e.people ? `${e.people} people` : '', e.goods ? `${e.goods} goods` : ''].filter(Boolean).join(' and '); if (e.owner === client.me) tell(`A ship has sunk${lost ? ` with ${lost}` : ''}`, at, true); }
     if (e.type === 'boarded' && e.owner === client.me && client.selection.includes(e.id)) { riders.add(e.id); client.selection = [...new Set(client.selection.map(i => (i === e.id ? e.ship : i)))]; }
     if (e.type === 'landed' && e.owner === client.me) {
@@ -78,7 +80,7 @@ function boot(saved: Saved): void {
     if (e.type === 'rejected' && e.owner === client.me) say(client, e.reason);
     if (e.type === 'hit' && e.owner === client.me && !loop.sim.world.battle) {
       const w = loop.sim.world, o = w.entities.get(e.id); if (!o || o.kind === 'node') return; const x = centerX(o), y = centerY(o), town = w.europe && townNear(w, client.me, x, y, o.kind === 'unit' ? GATE : 20), key = town ? town.id : 0; if (now - (lastWarn.get(key) ?? -Infinity) < (w.europe && !town ? 45000 : 14000)) return; lastWarn.set(key, now);
-      if (w.europe) tell(town ? `${placeName(town.town!.place)} is under attack` : 'Your people in the field are under attack', [x / ONE, y / ONE], true); else say(client, 'You are under attack', [x / ONE, y / ONE]);
+      if (w.europe) tell(town ? `${placeName(town.town!.place)} is under attack` : o.kind === 'unit' && afloat(o) ? 'Your ships are under attack' : 'Your people in the field are under attack', [x / ONE, y / ONE], true); else say(client, 'You are under attack', [x / ONE, y / ONE]);
     }
   }
   hud.eaten = id => empire.food(id);
@@ -87,7 +89,7 @@ function boot(saved: Saved): void {
   const home = (): void => { const own = loop.sim.world.battle ? [...units(loop.sim.world, client.me)] : []; if (own.length) { cam.zoom = Math.max(0.5, Math.min(1, innerWidth / 2300)); return cam.lookAt(own.reduce((n, u) => n + u.x, 0) / own.length / ONE, own.reduce((n, u) => n + u.y, 0) / own.length / ONE); } const tc = [...buildings(loop.sim.world, client.me)].find(b => b.type === 'townCenter'); if (tc) cam.lookAt(tc.tx + 2.5, tc.ty + 4); };
   const mode = (m: 'menu' | 'play' | 'edit'): void => {
     empire.close();
-    client.mode = m; client.selection = []; client.placing = null; client.wallFrom = null; client.attackMove = false; client.stamp = null; client.blocks = []; client.aim = null; client.message = ''; el('toast').textContent = '';
+    client.mode = m; client.selection = []; client.placing = null; client.wallFrom = null; client.attackMove = client.patrol = false; client.stamp = null; client.blocks = []; client.aim = null; client.message = ''; el('toast').textContent = '';
     for (const id of ['top', 'dock']) el(id).hidden = m !== 'play'; for (const id of ['guide', 'dbg', 'truce', 'auto', 'send']) if (m !== 'play') el(id).hidden = true; el('edit').hidden = m !== 'edit'; if (m !== 'play') client.debug = false; client.paused = m !== 'play'; resize();
   };
   /** The living world goes to the large store. Its log starts again at each save. */

@@ -81,10 +81,14 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - Ships of one group lie side by side (`alongShore`). When all of them met at one tile, 2,000 people crowded there and a tick took three times as long.
 - Goods for another land leave the store at once and lie in `Town.quay` until a ship takes them. `census` counts them as on their way, `clearQuay` gives them back when a town falls. Whatever takes in goods needs a Forum on the same land (`outpost`), or goods would jump over the sea.
 - `voyage` is the exact way over the sea, kept for one tick (`forgetVoyages`). `overWater` and `reach` are rough and cheap, for comparing many.
+- **Warships** (`warship`, `UnitDef.marines`) are led by `sim/systems/seafight.ts`: ram, board, watch, patrol, escort. They are `afloat` but no `bears`, so armies, `census` and standing orders do not count them. `capture` is the only place where a ship changes sides: people on board, goods and orders must follow.
+- A warship on watch stays within `SEAFIGHT.guard` of its post, and twice that while an enemy is `close`. When it broke off in the middle of a fight, it was struck from behind and the side that stood further west won 6 of 10 duels.
+- After any change to `SEAFIGHT` or a warship, play a few hundred duels with swapped sides, different ids and different places in the rhythm of `think`. The same ships must win half of them, and ramming and boarding must stay about equal.
+- **Winter counts at sea and nowhere else.** `sim/calendar.ts` is the clock of the year, for the sim and `render/season.ts`. In the sim only ships ask for it, through `stormy`. `wear` never takes the last `WINTER.least` percent.
 - Harbors and ships must never get into a scenario or the campaign (`TOWNSPEOPLE`, `placeable`, `knows`).
 
 ## Seasons and nature
-- `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask. A rule that depends on winter would need its own state in the sim, and the user's word first.
+- `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask it. The length of the year comes from `sim/calendar.ts`. Winter as a rule exists only at sea, see above. Any other needs the user's word first.
 - `client.look` (`all`, `calm`, `summer`) is what a person chose. Battles and the builder always show `SUMMER`.
 - The year moves in `STEPS`. `Ground.turn` starts a step, paints the new pieces one at a time and shows them all at once, so that no edges appear.
 - `render/nature.ts` paints trees, mines, stumps, logs and trodden earth. Each picture is made once for each kind, shape and stage. Keep stages few: a stage more for snow or leaves multiplies all trees. Which tree stands where follows from climate and tile (`treeAt`).

@@ -4,11 +4,12 @@ import { nearestFoe } from '../near';
 import { findPath } from '../pathfind';
 import { ONE, type Building, type Order, type PathGoal, type PlayerId, type Unit, type World } from '../types';
 import { effort } from '../routes';
-import { afloat, bears, blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units } from '../world';
+import { afloat, bears, blockedAt, buildings, canAttack, centerX, centerY, defeat, distanceTo, foeBuildings, foes, hostile, inTruce, pathGrid, prey, removeEntity, spares, tileOf, units, warship } from '../world';
 import { buildingDamage, fromBehind, isSoldier, missileDamage, projectileLook, strike, unitArmor, unitRange, unitReload, volleyDamage, volleyTicks } from '../upgrades';
 import { filesOf } from './blocks';
 import { face, travel } from './movement';
 import { setOrder } from './orders';
+import { engage, lookout } from './seafight';
 import { sink } from './ships';
 import { rob, seize } from './towns';
 
@@ -30,13 +31,14 @@ export function acquire(w: World, u: Unit, tiles: number, includeBuildings: bool
 }
 const isWall = (b: Building): boolean => b.type === 'wall' || b.type === 'gate';
 export function idle(w: World, u: Unit): void {
-  u.state = 'idle';
+  u.state = 'idle'; if (warship(u)) { lookout(w, u, { kind: 'move', x: tileOf(u.x), y: tileOf(u.y), aggressive: false }); return; }
   if (!bears(u) || --u.think > 0) return;
   u.think = 10;
   const t = acquire(w, u, UNITS[u.type].sight, u.type === 'ram', true);
   if (t) setOrder(u, { kind: 'attack', target: t.id, resume: { kind: 'move', x: tileOf(u.x), y: tileOf(u.y), aggressive: false } });
 }
-export function attack(w: World, u: Unit, o: { target: number; resume: Order | null }): void {
+export function attack(w: World, u: Unit, o: Extract<Order, { kind: 'attack' }>): void {
+  if (afloat(u)) return engage(w, u, o);
   const t = w.entities.get(o.target), d = UNITS[u.type], range = unitRange(w, u);
   if (!t || t.kind === 'node' || t.owner === u.owner || inTruce(w) || (u.type === 'ram' && t.kind === 'unit')) { u.think = 0; return setOrder(u, o.resume); }
   if (--u.think <= 0) {
@@ -148,7 +150,7 @@ export function damage(w: World, t: Target, amount: number, source: number): voi
   const ai = w.players[t.owner].ai;
   if (ai && (t.kind === 'building' || t.type === 'villager')) ai.alarm = { x: centerX(t), y: centerY(t), tick: w.tick };
   // Nobody strikes back at a Forum that his people spares.
-  const hitter = w.entities.get(source); if (t.kind === 'unit' && isSoldier(t) && !t.order && hitter && (hitter.kind !== 'building' || prey(w, t.owner, hitter))) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
+  const hitter = w.entities.get(source); if (t.kind === 'unit' && (isSoldier(t) || (warship(t) && hitter?.kind === 'unit' && afloat(hitter))) && !t.order && hitter && (hitter.kind !== 'building' || prey(w, t.owner, hitter))) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
   if (t.hp > 0 || (w.europe && (t.type === 'cart' ? rob(w, t, culprit(w, t, source)) : t.kind === 'building' && t.type === 'townCenter' && t.complete && seize(w, t, culprit(w, t, source))))) return;
   if (t.kind === 'unit' && afloat(t)) sink(w, t); else w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
   removeEntity(w, t);

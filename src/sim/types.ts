@@ -14,7 +14,7 @@ export type Stock = Record<ResourceKind, number>;
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
   /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian'
   /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart'
-  /* Ships of the living Europe. */ | 'transport';
+  /* Ships of the living Europe. */ | 'transport' | 'trireme';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe. */ | 'harbor';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
@@ -57,9 +57,15 @@ export type Order =
   | { kind: 'ferry'; land: number; sea: number; gx: number; gy: number; wait: number }
   /** Ships: take goods from the quay of the Forum `from` to the Forum `to`. `at` is the tile to lie at, or -1. With `found` they may go ashore on the beach beside a new town, once it stands. */
   | { kind: 'freight'; from: number; to: number; at: number; found: boolean; wait: number }
+  /** Warships: sail to and fro between (ax, ay) and (x, y), and fight whoever comes close. */
+  | { kind: 'patrol'; x: number; y: number; ax: number; ay: number; back: boolean }
+  /** Warships: stay with this ship and fight whoever comes close to it. */
+  | { kind: 'escort'; ship: number }
   /** Battles only: be where the block wants you, and fight whoever comes close. */
   | { kind: 'rank' };
 
+/** Two ways to fight at sea. */
+export type Tactic = 'ram' | 'board';
 export interface Unit {
   kind: 'unit'; id: number; owner: PlayerId; type: UnitType;
   x: number; y: number; hp: number; facing: 1 | -1;
@@ -78,6 +84,8 @@ export interface Unit {
   carry: { resource: ResourceKind; amount: number } | null;
   /** Carts and ships: the goods on it. */ load?: Stock;
   /** Ships only: who is on board. They are out of `World.entities` until they land, and then get a new id. */ aboard?: Unit[];
+  /** Warships: men on board who fight. */ marines?: number; /** Warships: how to fight. Without it the captain decides, see `boards`. */ tactic?: Tactic;
+  /** Ships only: lashed to an enemy ship up to this tick. `by` is the one that came first. */ held?: { by: number; until: number };
   /** Battles only: index into Battle.blocks, and the place in that block, counted along the ranks from the front. */
   block?: number; slot?: number;
 }
@@ -155,6 +163,9 @@ export type SimEvent =
   /** People go to the shore to be fetched by ships. */ | { type: 'crossing'; owner: PlayerId; people: number; ships: number }
   /** Goods wait at the harbor of a town for a ship. */ | { type: 'quayed'; owner: PlayerId; place: number; goods: number }
   | { type: 'sunk'; owner: PlayerId; x: number; y: number; people: number; goods: number }
+  /** A warship has struck another ship, `hard` if not against the bow. */ | { type: 'rammed'; x: number; y: number; hard: boolean }
+  /** A ship now belongs to `by`, with everyone on board who cannot fight and all goods. */ | { type: 'captured'; owner: PlayerId; by: PlayerId; x: number; y: number; ship: UnitType; people: number; goods: number }
+  /** Living Europe: winter at sea comes in a minute, begins, or is over. */ | { type: 'winter'; phase: 'near' | 'here' | 'over' }
   /** A side is beaten. */ | { type: 'fallen'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 

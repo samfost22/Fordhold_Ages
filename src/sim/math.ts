@@ -62,6 +62,8 @@ export function hashWorld(w: World): number {
       case 'cross': add(o.x); add(o.y); add(o.land); add(o.sea); add(o.gx); add(o.gy); add(o.ship); add(o.wait); order(o.then); if (o.via) { add(o.via.x); add(o.via.y); add(o.via.near); } break;
       case 'ferry': add(o.land); add(o.sea); add(o.gx); add(o.gy); add(o.wait); break;
       case 'freight': add(o.from); add(o.to); add(o.at); add(o.found ? 1 : 0); add(o.wait); break;
+      case 'patrol': add(o.x); add(o.y); add(o.ax); add(o.ay); add(o.back ? 1 : 0); break;
+      case 'escort': add(o.ship); break;
       case 'rank': break;
     }
   };
@@ -76,6 +78,7 @@ export function hashWorld(w: World): number {
   const person = (e: Unit): void => {
       add(e.owner); add(e.x); add(e.y); add(e.hp); add(e.cooldown); add(e.think); add(e.work); add(e.volley); add((e.hungry ? 1 : 0) + (e.shield ? 2 : 0) + e.heading * 4); text(e.state); order(e.order);
       if (e.block !== undefined) { add(e.block); add(e.slot!); }
+      if (e.marines !== undefined) { add(e.marines); text(e.tactic ?? ''); } if (e.held) { add(e.held.by); add(e.held.until); }
       if (e.carry) { text(e.carry.resource); add(e.carry.amount); }
       if (e.load) for (const r of RESOURCES) add(e.load[r]);
       if (e.goal) { add(e.goal.x); add(e.goal.y); add(e.goal.size); }

@@ -4,12 +4,13 @@ import { muster } from '../ranks';
 import { ashore, beach, footway, landOf, overWater, alongShore, voyage } from '../routes';
 import { add, empty, forums, sum, townOf } from '../towns';
 import { ONE, RESOURCES, type Building, type Order, type PlayerId, type Stock, type Unit, type UnitType, type World } from '../types';
+import { maxUnitHp } from '../upgrades';
 import { afloat, bears, buildings, distanceTo, getBuilding, getUnit, tileOf, units } from '../world';
 import { acquire } from './combat';
 import { sight, travel } from './movement';
 import { setOrder } from './orders';
 import { exit } from './production';
-import { berth, embark, fitsOn, landing, placesOf, roomOn } from './ships';
+import { berth, dockOf, embark, fitsOn, landing, placesOf, roomOn } from './ships';
 
 /**
  * Crossing the sea without being led by hand, for sides that a person leads. People get the order `cross` and walk to the beach. Once a second `conduct` sends free transports to them, and to goods that wait at a quay.
@@ -97,7 +98,7 @@ export function clearQuay(b: Building): void { const t = b.town; if (!t?.quay) r
 /** The spot at a harbor for this ship. */
 function mooring(w: World, s: Unit, h: Building): number { const at = exit(w, h, { x: tileOf(s.x), y: tileOf(s.y), target: null }, true); return at ? at[1] * w.size + at[0] : -1; }
 /** A ship whose goods have lost their goal brings them to the closest harbor that is left. Without any it waits with its load. */
-function homeward(w: World, s: Unit): void {
+export function homeward(w: World, s: Unit): void {
   let best: Building | null = null, bd = Infinity; for (const h of buildings(w, s.owner)) if (h.type === 'harbor' && h.complete) { const t = townOf(w, h), m = t?.town ? mooring(w, s, h) : -1, d = m < 0 ? null : footway(w, tile(w, s), m, true); if (t && d !== null && d < bd) { bd = d; best = t; } }
   setOrder(s, best && { kind: 'freight', from: 0, to: best.id, at: -1, found: false, wait: 0 }); if (!best) w.events.push({ type: 'rejected', owner: s.owner, reason: 'A ship with goods finds no harbor of yours' });
 }
@@ -121,6 +122,11 @@ export function freight(w: World, s: Unit, o: Of<'freight'>): void {
 /** Sets sail for a tile, or gives up if it is no place for a ship. If it keeps being pushed away from there, it waits a moment before it tries again. */
 function head(w: World, s: Unit, o: Of<'freight'>, at: number): void { if (at < 0) { if (s.load) homeward(w, s); else setOrder(s, null); return; } if (o.at === at) s.cooldown = 20; o.at = at; }
 
+/** A transport that has nothing to do and is badly worn goes to the closest harbor to be mended. */
+function tend(w: World, s: Unit): void {
+  if (s.hp * 100 >= maxUnitHp(w, s) * CROSSING.worn || dockOf(w, s)) return; let best = -1, bd = Infinity;
+  for (const h of buildings(w, s.owner)) if (h.type === 'harbor' && h.complete) { const m = mooring(w, s, h), d = m < 0 ? null : footway(w, tile(w, s), m, true); if (d !== null && d < bd) { bd = d; best = m; } } if (best >= 0) setOrder(s, { kind: 'move', x: best % w.size, y: Math.floor(best / w.size), aggressive: false });
+}
 /** Once a second: free transports are sent to people who wait, then to goods. */
 export function conduct(w: World): void {
   const N = w.size;
@@ -130,7 +136,7 @@ export function conduct(w: World): void {
       const o = u.order; if (UNITS[u.type].hold) { ships++; if (o) working = true; if (o?.kind === 'ferry') taken.add(o.sea); if (!o && !u.aboard && !u.load) free.push(u); else if (o?.kind === 'freight' && !u.load) { const k = `${o.from}>${o.to}`; fetching.set(k, (fetching.get(k) ?? 0) + 1); } continue; }
       if (o?.kind === 'cross' && !o.ship) { const k = `${o.land}/${o.gx}/${o.gy}`, g = groups.get(k); if (g) g.push(u); else groups.set(k, [u]); }
     }
-    if (!groups.size && ![...forums(w, p)].some(b => b.town!.quay)) continue; if (!ships) ships = fleetOf(w, p).coming;
+    if (!groups.size && ![...forums(w, p)].some(b => b.town!.quay)) { for (const s of free) tend(w, s); continue; } if (!ships) ships = fleetOf(w, p).coming;
     /** The free ship that is there first. */ const call = (at: number): Unit | null => { let best = -1, bd = Infinity; free.forEach((s, i) => { const d = footway(w, tile(w, s), at, true); if (d !== null && d < bd) { bd = d; best = i; } }); return best < 0 ? null : free.splice(best, 1)[0]!; };
     for (const g of groups.values()) {
       const first = g[0]!.order as Of<'cross'>, bx = middle(first.land % N), by = middle(Math.floor(first.land / N)), far = new Map(g.map(u => [u, len(u.x - bx, u.y - by)])); let left = g.sort((a, b) => far.get(a)! - far.get(b)! || a.id - b.id);

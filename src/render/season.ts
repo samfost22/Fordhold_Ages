@@ -1,25 +1,25 @@
 import { valueNoise } from '../sim/math';
-import { TICK_RATE, type World } from '../sim/types';
+import { dayOf, SEASONS, YEAR } from '../sim/calendar';
+import type { World } from '../sim/types';
 
-/** Seasons and weather change how the world looks and nothing else. Both follow from the clock of the match, so nothing here is saved, and the sim never asks. */
+/** Seasons and weather change how the world looks and nothing else. Both follow from the clock of the match (`sim/calendar.ts`), so nothing here is saved, and the sim never asks for anything in this file. */
 
 /** What a person wants to see: seasons and weather, seasons without weather, or summer all year. */
 export type Look = 'all' | 'calm' | 'summer';
-/** Ticks from one spring to the next, in how many steps the land changes, and the part of the year at which a match begins, with the snow just gone. */
-export const YEAR = 16 * 60 * TICK_RATE, STEPS = 96;
-const START = 0.085;
-const NAMES = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
+/** In how many steps the land changes in a year. */
+export const STEPS = 96;
+export { YEAR };
 export const clamp = (v: number): number => Math.max(0, Math.min(1, v));
 const ramp = (a: number, b: number, v: number): number => { const k = clamp((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 
 /** `year` runs from 0 to 1. `winter`, `spring` and `autumn` say how strongly the land shows each of them, 0 to 1. */
-export interface Season { step: number; year: number; name: (typeof NAMES)[number]; winter: number; spring: number; autumn: number }
+export interface Season { step: number; year: number; name: (typeof SEASONS)[number]; winter: number; spring: number; autumn: number }
 function at(step: number): Season {
-  const year = (step + 0.5) / STEPS; return { step, year, name: NAMES[Math.floor(year * 4)]!, winter: year < 0.5 ? 1 - ramp(0, 0.08, year) : ramp(0.72, 0.84, year), spring: ramp(0.02, 0.08, year) * (1 - ramp(0.2, 0.34, year)), autumn: ramp(0.47, 0.6, year) * (1 - ramp(0.75, 0.84, year)) };
+  const year = (step + 0.5) / STEPS; return { step, year, name: SEASONS[Math.floor(year * 4)]!, winter: year < 0.5 ? 1 - ramp(0, 0.08, year) : ramp(0.72, 0.84, year), spring: ramp(0.02, 0.08, year) * (1 - ramp(0.2, 0.34, year)), autumn: ramp(0.47, 0.6, year) * (1 - ramp(0.75, 0.84, year)) };
 }
 const ALL = Array.from({ length: STEPS }, (_, i) => at(i));
 export const SUMMER = ALL[Math.floor(STEPS * 0.38)]!;
-export const seasonAt = (tick: number): Season => ALL[Math.floor((tick / YEAR + START) * STEPS) % STEPS]!;
+export const seasonAt = (tick: number): Season => ALL[Math.floor((dayOf(tick) * STEPS) / YEAR)]!;
 /** Battles were fought in summer, and the builder shows its map as it is. */
 export const seasonOf = (w: World, look: Look, editing = false): Season => (look === 'summer' || w.battle || editing ? SUMMER : seasonAt(w.tick));
 

@@ -3,7 +3,7 @@ import { BUILDINGS, FOUNDING, TECHS } from '../sim/data';
 import type { Sim } from '../sim/sim';
 import { RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type World } from '../sim/types';
 import { forums, sum, wealth } from '../sim/towns';
-import { bears, buildings, centerX, centerY, units } from '../sim/world';
+import { bears, buildings, centerX, centerY, units, warship } from '../sim/world';
 
 type Text = string | ((w: World, me: PlayerId) => string);
 interface Step { title: string; text: Text; done(w: World, me: PlayerId): boolean }
@@ -38,6 +38,7 @@ const STEPS: readonly Step[] = [
   { title: 'Send people and goods', text: 'Click a Forum and press N. Choose villagers, soldiers and goods for another town. Everyone is faster on roads. Whoever strikes a cart down drives off with the load, so guard the way.', done: europe((w, me) => [...units(w, me)].some(u => u.type === 'cart')) },
   { title: 'Build a harbor', text: `Select a villager, press U and click flat ground on the shore, where the open sea is. It costs ${bill(BUILDINGS.harbor.cost)}. Ships do not sail on rivers.`, done: europe(has('harbor')) },
   { title: 'Cross the sea', text: 'Click the Harbor and press Q for a Transport. Then select people and right-click a far shore, such as Sicily to the south. They walk to the beach, free ships fetch them, 30 at a time, and they go on to where you clicked. You can also lead a ship yourself: right-click it with people chosen, then the sea or a shore.', done: europe((w, me) => [...units(w, me)].some(u => u.aboard || u.load && u.type !== 'cart')) },
+  { title: 'Guard your ships', text: 'In the Early Republic a Harbor builds Triremes. Right-click a Transport with one to escort it, or press V and click the sea to patrol. Strike from the side or behind: that hurts three times as much. In winter ships are slower and wear down out at sea.', done: europe((w, me) => [...units(w, me)].some(warship)) },
   { title: 'Settle overseas', text: 'Sicily has grain, Sardinia gold and stone, but both have little wood. Press M, click Rome, then Found a town, and click land across the sea that you have seen. The settlers bring their goods along. After that, goods need a Harbor in both towns.', done: europe((w, me) => { const [a, ...more] = [...forums(w, me)]; return a !== undefined && more.some(b => landOf(w, (b.ty + 2) * w.size + b.tx + 2) !== landOf(w, (a.ty + 2) * w.size + a.tx + 2)); }) },
   { title: 'Look at your empire', text: 'Press M, or zoom all the way out. Click a town and set under Keep what it should always have. Your other towns send whatever is missing by themselves.', done: europe((w, me) => [...forums(w, me)].some(b => b.town!.keep.soldiers || sum(b.town!.keep.goods))) },
   { title: 'Upgrade your sites', text: 'Click a Granary, Lumber Camp, Mining Camp or Castra to research its upgrades.', done: (w, me) => w.players[me].techs.length >= 4 },

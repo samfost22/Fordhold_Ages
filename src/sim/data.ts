@@ -11,7 +11,7 @@ export interface UnitDef { name: string; hp: number; attack: number; vsBuilding:
   /** Hits this far away in melee, in units. */ pike?: number;
   /** Each blow also does this percent of its damage to every other enemy beside the target. */ sweep?: number;
   /** Animals in one figure, for those that are not counted in men. */ beasts?: number;
-  /** Sails, and never comes ashore. */ sea?: true; /** Room on board, see `ABOARD`. */ hold?: number;
+  /** Sails, and never comes ashore. */ sea?: true; /** Room on board, see `ABOARD`. */ hold?: number; /** Men who fight when ships lie side by side. */ marines?: number;
   /** Places it takes on board, if more than one. */ places?: number;
   /** Damage in percent against particular units. */ versus?: Partial<Record<UnitType, number>>;
   blurb: string }
@@ -42,6 +42,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   numidian: { ...FIELD, name: 'Numidian Rider', hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, places: 2, blurb: 'The fastest on the field. Throws javelins and is gone.' },
   cart: { ...FIELD, name: 'Ox Cart', hp: 60, attack: 0, reload: 30, speed: 84, sight: 5, armor: 0, blurb: 'Carries goods to another town. Whoever strikes it down drives away with the load.' },
   transport: { ...FIELD, name: 'Transport', sea: true, hold: 1500, cost: { wood: 120, gold: 30 }, trainTicks: 500, level: 2, hp: 260, attack: 0, reload: 30, speed: 205, sight: 8, armor: 0, blurb: 'Carries 30 people or 1500 goods across the sea. Unarmed.' },
+  trireme: { ...FIELD, name: 'Trireme', sea: true, marines: 10, cost: { food: 60, wood: 160, gold: 60 }, trainTicks: 700, level: 3, hp: 240, attack: 46, reload: 110, speed: 290, sight: 10, armor: 0, blurb: 'Fast and light. Rams ships from the side, or boards them and takes them. Cannot fight on land.' },
 };
 /** `roads` and `woods` are habits of the computer: it lays a road toward its enemy, or gathers and strikes from the forest. */
 export interface SideDef { name: string; roads: boolean; woods: boolean; army: Partial<Record<UnitType, number>> }
@@ -74,7 +75,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },
   road: { name: 'Road', size: 1, hp: 40, cost: { wood: 1, stone: 1 }, buildTicks: 30, pop: 0, sight: 1, accepts: [], trains: [], attack: 0, range: 0, level: 2, blurb: 'Drag to draw a line. Everyone moves 40% faster on it, the enemy too. Carries food to soldiers along it.' },
   tower: { name: 'Watchtower', size: 2, hp: 500, cost: { wood: 60, stone: 90 }, buildTicks: 420, pop: 0, sight: 9, accepts: [], trains: [], attack: 8, range: 7 * 1024, level: 2, blurb: 'Throws javelins at enemies within 7 tiles.' },
-  harbor: { name: 'Harbor', size: 3, hp: 450, cost: { wood: 150, stone: 50 }, buildTicks: 500, pop: 0, sight: 9, accepts: ALL, trains: ['transport'], attack: 0, range: 0, level: 2, blurb: 'Builds ships and mends those that lie close by. Takes in goods of every kind. Has to stand on the shore of the open sea.' },
+  harbor: { name: 'Harbor', size: 3, hp: 450, cost: { wood: 150, stone: 50 }, buildTicks: 500, pop: 0, sight: 9, accepts: ALL, trains: ['transport', 'trireme'], attack: 0, range: 0, level: 2, blurb: 'Builds ships and mends those that lie close by. Takes in goods of every kind. Has to stand on the shore of the open sea.' },
 };
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
 export const ERAS = ['Village', 'Kingdom', 'Early Republic', 'Punic Wars', 'Late Republic', 'Empire', 'Late Empire'] as const;
@@ -159,9 +160,17 @@ export const KEEPING = { guard: 16, alarm: 14, goods: 200, soldiers: 5, share: 5
 export const ABOARD = { each: 50, reach: 2600, pace: 3, wait: 10, dock: 4 * 1024, mend: 8, shore: 2, room: 1600, body: 2000, click: 12 };
 /**
  * Crossing the sea without being led by hand. Seconds that people or goods wait while no ship at all is at work (`patience`), that a ship waits at the beach for the next one to come aboard (`linger`),
- * and that it lies off a new town that is not finished (`found`). Standing orders send ships for `least` goods or more. At most `berths` ships at a time lie along the shore for one group. Boarding and landing count like `fuss` thousandths of a tile on foot.
+ * and that it lies off a new town that is not finished (`found`). Standing orders send ships for `least` goods or more. At most `berths` ships at a time lie along the shore for one group. Boarding and landing count like `fuss` thousandths of a tile on foot. Idle transports with less than `worn` percent of their health go to a harbor.
  */
-export const CROSSING = { patience: 120, linger: 40, found: 600, least: 200, berths: 32, fuss: 24000 };
+export const CROSSING = { patience: 120, linger: 40, found: 600, least: 200, berths: 32, fuss: 24000, worn: 60 };
+/**
+ * Fighting at sea. Ships ram within `ram` units and hold on to each other within `grip`. A blow that does not hit the bow does `flank` percent, and chance changes it by up to `luck` percent.
+ * Before it rams, a ship turns `aside` tiles away, for up to `patience` ticks once its crew is ready again. While boarding, every `every` ticks each man has a chance of `kills` percent to strike one down, and nobody takes a ship in less than `seize` ticks.
+ * A captain boards by himself with `odds` times as many men. Warships on watch let a ship go that is more than `guard` tiles away from what they watch, or twice that far while it is within `close` tiles of them. Escorts keep within `beside` tiles. `straight`: how far one looks for open water ahead.
+ */
+export const SEAFIGHT = { ram: 1300, grip: 1750, flank: 300, luck: 20, aside: 3, patience: 100, every: 20, kills: 5, seize: 60, odds: 2, guard: 16, close: 8, beside: 3, straight: 20 };
+/** Winter at sea: speed of ships in percent, health lost a second further than `coast` tiles from land, and the percent of health at which that stops. `warn` ticks ahead people are told. */
+export const WINTER = { pace: 75, wear: 2, coast: 4, least: 40, warn: 60 * 20 };
 /** Places in a training queue, and people one order can add to it. */
 export const MAX_QUEUE = 40, MAX_BATCH = 20;
 /** Room in a Domus from each era on. There is no other limit on how many people a town may have. */

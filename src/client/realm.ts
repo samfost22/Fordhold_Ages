@@ -6,7 +6,7 @@ import { fleetOf } from '../sim/systems/crossings';
 import { add, census, empty, forums, isForum, threats, townAt, walkSeconds, type Folk } from '../sim/towns';
 import { ONE, RESOURCES, TICK_RATE, type Building, type Keep, type PlayerId, type ResourceKind, type SimEvent, type Stock, type UnitType, type World } from '../sim/types';
 import { buildCost } from '../sim/upgrades';
-import { bears, buildings, stormy, tileOf, units, warship } from '../sim/world';
+import { bears, buildings, fights, stormy, tileOf, units, warship } from '../sim/world';
 
 /** What a person can tell about their towns, worked out from the world and never written to it. No page code in here, so that tests can ask the same questions. */
 
@@ -34,7 +34,7 @@ const minutes = (n: number): string => (n < 1 ? 'less than a minute' : `${Math.f
 export function reports(w: World, me: PlayerId, flows: Flows, queue: readonly Command[], struck: ReadonlySet<number> = new Set()): { towns: Report[]; field: ReturnType<typeof census>['field'] } {
   const { towns, field } = census(w, me), danger = threats(w, me), out: Report[] = [];
   for (const town of forums(w, me)) {
-    const folk = towns.get(town.id)!, keep = targetOf(queue, town), rate = flows.rate(town.id, w.tick), enemies = danger.get(town.id) ?? 0, soldiers = folk.guards.length, coming = folk.coming.filter(bears).length, idle = folk.villagers.filter(u => u.state === 'idle').length, food = town.town!.store.food; let need: Report['need'] = 0, what = '';
+    const folk = towns.get(town.id)!, keep = targetOf(queue, town), rate = flows.rate(town.id, w.tick), enemies = danger.get(town.id) ?? 0, soldiers = folk.guards.filter(fights).length, coming = folk.coming.filter(fights).length, idle = folk.villagers.filter(u => u.state === 'idle').length, food = town.town!.store.food; let need: Report['need'] = 0, what = '';
     const lack = [...(keep.soldiers > soldiers + coming ? [`${keep.soldiers - soldiers - coming} soldier${keep.soldiers - soldiers - coming > 1 ? 's' : ''}`] : []), ...RESOURCES.filter(r => (keep.goods[r] - town.town!.store[r] - folk.goods[r]) * KEEPING.share >= Math.max(1, keep.goods[r])).map(r => `${keep.goods[r] - town.town!.store[r] - folk.goods[r]} ${r}`)];
     if (enemies || struck.has(town.id)) { need = 3; what = enemies ? `${enemies} ${enemies > 1 ? 'enemies' : 'enemy'} at the gate` : 'Under attack'; }
     else if (rate && rate.food < 0 && food < -3 * rate.food) { need = 2; what = food ? `Food for ${minutes(food / -rate.food)}` : 'No food left'; }

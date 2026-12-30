@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, HEALING, TOWNSPEOPLE, UNITS } from '../src/sim/data';
 import { hashWorld } from '../src/sim/math';
+import { Flows, reports } from '../src/client/realm';
 import { census } from '../src/sim/towns';
 import { exportScenario, parseScenario } from '../src/sim/scenario';
 import { Sim } from '../src/sim/sim';
+import { acquire } from '../src/sim/systems/combat';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
-import { buildTicks, canTrain, knows, maxHp, maxUnitHp, trainsAt } from '../src/sim/upgrades';
+import { buildTicks, knows, maxHp, maxUnitHp, trainsAt } from '../src/sim/upgrades';
 import { ONE, type Building, type BuildingType, type Order, type Unit, type UnitType, type World } from '../src/sim/types';
 import { addBuilding, addUnit, buildings, canPlace, fights, removeEntity, tileOf, units } from '../src/sim/world';
 import { europe, field, forum, goods, mid, run, second, store } from './helpers';
@@ -69,15 +71,23 @@ describe('Healers and Temples', () => {
   it('leave enemies, rams, carts and themselves alone', () => {
     const { s, w, x, y } = camp(), h = at(w, 'healer', x, y), ram = at(w, 'ram', x + 2, y), foe = at(w, 'villager', x - 3, y, 1); w.truceUntil = 1e9; ram.hp = 10; foe.hp = 5; h.hp = 10; run(s, 400); expect([h.hp, ram.hp, foe.hp]).toEqual([10, 10, 5]); expect(h.order).toBe(null);
   });
-  it('never strike, and are no reason to run', () => { const { s, w, x, y } = camp(), h = at(w, 'healer', x, y), foe = at(w, 'villager', x + 1, y, 1); s.tick([{ player: 0, type: 'attack', units: [h.id], target: foe.id }]); run(s, 200); expect(foe.hp).toBe(UNITS.villager.hp); expect(fights(h)).toBe(false); });
+  it('never strike, and are no reason to run', () => { const { s, w, x, y } = camp(), h = at(w, 'healer', x, y), foe = at(w, 'villager', x + 1, y, 1); s.tick([{ player: 0, type: 'attack', units: [h.id], target: foe.id }]); run(s, 200); expect(foe.hp).toBe(UNITS.villager.hp); expect(fights(h)).toBe(false); at(w, 'militia', x + 3, y, 1); expect(acquire(w, h, 8, false)).toBe(null); });
   it('do what they are told, and say why not', () => {
     const { s, w, x, y } = camp(), h = at(w, 'healer', x, y), a = at(w, 'hastatus', x + 12, y); a.hp = 40; run(s, 40); expect(h.order).toBe(null); s.tick([{ player: 0, type: 'heal', units: [h.id], target: a.id }]); expect(h.order).toMatchObject({ kind: 'heal', target: a.id }); run(s, 900); expect(a.hp).toBe(maxUnitHp(w, a));
     s.tick([{ player: 0, type: 'heal', units: [h.id], target: a.id }]); expect(w.events).toContainEqual(expect.objectContaining({ type: 'rejected', owner: 0 })); a.hp = 9; h.order = null; s.tick([{ player: 1, type: 'heal', units: [h.id], target: a.id }]); expect(h.order).toBe(null);
+    const foe = at(w, 'hastatus', x + 12, y + 3, 1); foe.hp = 9; h.think = 99; s.tick([{ player: 0, type: 'heal', units: [h.id], target: foe.id }]); expect(h.order).toBe(null); expect(h.path).toEqual([]);
   });
   it('march with an army and stay out of its fight', () => {
     const { s, w, x, y } = camp(), army = [0, 1, 2, 3, 4, 5].map(i => at(w, 'princeps', x - 10 + (i % 2), y - 1 + Math.floor(i / 2))), h = at(w, 'healer', x - 13, y); for (let i = 0; i < 4; i++) at(w, 'militia', x + 8, y - 2 + i, 1);
     s.tick([{ player: 0, type: 'move', units: [...army, h].map(u => u.id), x: x + 11, y, aggressive: true }]); let least = Infinity; for (let i = 0; i < 1500; i++) { s.tick(); for (const f of units(w, 1)) if (f.type === 'militia') least = Math.min(least, Math.hypot(f.x - h.x, f.y - h.y) / ONE); }
     expect(least).toBeGreaterThan(2); expect(h.hp).toBe(maxUnitHp(w, h)); expect(kinds(w, 1, 'militia')).toHaveLength(0); expect(tileOf(h.x)).toBeGreaterThan(x + 4); expect([...army].filter(u => w.entities.has(u.id)).every(u => u.hp === maxUnitHp(w, u))).toBe(true);
+  });
+  it('stop on an aggressive march before they reach an enemy', () => {
+    const { s, w, x, y } = camp(), h = at(w, 'healer', x - 10, y), foe = at(w, 'villager', x + 2, y, 1); s.tick([{ player: 0, type: 'move', units: [h.id], x: x + 11, y, aggressive: true }]);
+    run(s, 300); expect(h.x).toBeGreaterThan(mid(x - 8)); expect(foe.x - h.x).toBeGreaterThan((HEALING.back - 2) * ONE);
+  });
+  it('go back to their place when everyone is well', () => {
+    const { s, w, x, y } = camp(), h = at(w, 'healer', x - 4, y), a = at(w, 'hastatus', x + 2, y); a.hp = maxUnitHp(w, a) - 9; run(s, 60); expect(h.x).toBeGreaterThan(mid(x - 3)); run(s, 400); expect(a.hp).toBe(maxUnitHp(w, a)); expect(h.order).toBe(null); expect(Math.abs(tileOf(h.x) - (x - 4)) + Math.abs(tileOf(h.y) - y)).toBeLessThanOrEqual(1);
   });
   it('do not wait for good when their army is gone', () => { const { s, w, x, y } = camp(), h = at(w, 'healer', x - 6, y); at(w, 'militia', x, y, 1).shield = false; w.truceUntil = 1e9; s.tick([{ player: 0, type: 'move', units: [h.id], x: x + 10, y, aggressive: true }]); run(s, HEALING.alone * 10 + 600); expect(h.order === null || tileOf(h.x) > x + 5).toBe(true); });
   it('eat like soldiers, and go hungry like them', () => { const { s, w, x, y } = camp(); for (const b of [...buildings(w, 0)]) if (b.type === 'mill') removeEntity(w, b); const h = at(w, 'healer', x, y); store(forum(w, 0)).food = 1000; run(s, 700); expect(h.hungry).toBe(false); expect(store(forum(w, 0)).food).toBeLessThan(1000); store(forum(w, 0)).food = 0; run(s, 400); expect(h.hungry).toBe(true); });
@@ -87,6 +97,7 @@ describe('Healers and Temples', () => {
   });
   it('are no guards for a town, but belong to the one they are sent to', () => {
     const s = europe(), w = s.world, a = forum(w, 0), b = second(w); w.players[0]!.level = 3; store(a).food = store(b).food = 5000; const by = (t: Building, type: UnitType, i: number): Unit => at(w, type, t.tx + 1 + (i % 6), t.ty + 5 + Math.floor(i / 6)); for (let i = 0; i < 4; i++) by(a, 'militia', i); const h = by(a, 'healer', 4); for (let i = 0; i < 12; i++) by(b, 'militia', i);
+    expect(reports(w, 0, new Flows(), []).towns.find(r => r.town.id === a.id)!.soldiers).toBe(4);
     s.tick([{ player: 0, type: 'keep', town: a.id, soldiers: 5, goods: {} }]); run(s, 120); expect([...units(w, 0)].filter(u => u.order?.kind === 'move' && u.order.to === a.id)).toHaveLength(1);
     s.tick([{ player: 0, type: 'send', from: a.id, to: b.id, goods: {}, people: { healer: 1 } }]); expect(h.order).toMatchObject({ to: b.id }); h.order = { kind: 'heal', target: 1, resume: h.order }; expect(census(w, 0).towns.get(b.id)!.coming).toContain(h);
   });
@@ -97,9 +108,9 @@ describe('Healers and Temples', () => {
 });
 
 describe('the computer', () => {
-  it('builds and uses them', () => {
-    const s = new Sim({ seed: 3, ai: Array(12).fill(true), europe: true, difficulty: 1 }), w = s.world; for (let p = 1; p < 6; p++) { w.players[p]!.level = 3; Object.assign(store(forum(w, p)), { food: 6000, wood: 6000, gold: 6000, stone: 6000 }); } w.truceUntil = 1e9;
-    const made = new Set<string>(); for (let i = 0; i < 9000; i++) { s.tick(); if (i % 100 === 0) for (const e of w.actors.values()) if (e.owner > 0 && e.owner < 6) made.add(`${e.owner}${e.type}`); }
-    for (let p = 1; p < 6; p++) { for (const t of ['stable', 'temple', 'workshop'] as const) expect(made, `${p} ${t}`).toContain(`${p}${t}`); expect(trainsAt(w, 'stable').some(t => canTrain(w, p, t) && made.has(`${p}${t}`)), `riders of ${p}`).toBe(true); }
+  it('builds and uses them, even where only a few spots are free', () => {
+    const s = new Sim({ seed: 3, ai: Array(12).fill(true), europe: true, difficulty: 1 }), w = s.world; for (let p = 1; p < 12; p++) { w.players[p]!.level = 3; Object.assign(store(forum(w, p)), { food: 6000, wood: 6000, gold: 6000, stone: 6000 }); } w.truceUntil = 1e9;
+    const made = new Set<string>(); for (let i = 0; i < 5000; i++) { s.tick(); if (i % 100 === 0) for (const e of w.actors.values()) made.add(`${e.owner}${e.type}`); if (i === 2500) for (let p = 1; p < 12; p++) for (const t of ['stable', 'temple', 'workshop'] as const) expect(made, `${p} ${t}`).toContain(`${p}${t}`); }
+    for (let p = 1; p < 12; p++) expect(trainsAt(w, 'stable').some(t => made.has(`${p}${t}`)), `riders of ${p}`).toBe(true);
   }, 60000);
 });

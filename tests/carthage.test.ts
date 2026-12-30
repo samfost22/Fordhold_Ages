@@ -100,6 +100,14 @@ describe('Carthage', { timeout: 60000 }, () => {
     const { s, w, home, harbor } = carthage({ rich: true }), [x, y] = [harbor.tx, harbor.ty]; crew(w, 'villager', 6); removeEntity(w, harbor); for (let j = -2; j <= 4; j++) for (let i = -2; i <= 4; i++) if (Math.max(Math.abs(i - 1), Math.abs(j - 1)) === 3 && canPlace(w, 'road', x + i, y + j, SIDE)) addNode(w, 'tree', x + i, y + j); expect(canPlace(w, 'harbor', x, y, SIDE)).toBe(true);
     const yard = (): Building | undefined => [...buildings(w, SIDE)].find(b => b.type === 'harbor'); for (let i = 0; i < 4000 && !yard()?.complete; i++) s.tick(); expect(yard()?.complete).toBe(true); expect([yard()!.tx, yard()!.ty]).not.toEqual([x, y]); expect(landOf(w, yard()!.ty * w.size + yard()!.tx)).toBe(land(w, home));
   });
+  it('marches on the closest building of Rome when nobody comes to meet it', () => {
+    const { s, w, rome } = carthage({ warships: 4, soldiers: 40, transports: 3 }), was = rome.hp; war(w, 2); listen(s, 200); const v = w.europe!.punic!.venture!; expect(v.kind).toBe('landing');
+    while (rome.hp === was && w.tick < v.leave + FLEET.away) s.tick(); expect(rome.hp).toBeLessThan(was);
+  });
+  it('is nobody\'s rival on land across the sea, and has none before the war', () => {
+    const w = new Sim({ seed: 4, ai: NEW, europe: true }).world; chooseRivals(w); const r = w.europe!.rivals; expect(r[SIDE] ?? null).toBeNull(); for (const [p, t] of r.entries()) if (p !== SIDE) expect(t).not.toBe(SIDE);
+    const greeks = PEOPLES.findIndex(p => p.id === 'greeks') + 1; for (let p = 0; p < SIDE; p++) if (p !== greeks) defeat(w, p); chooseRivals(w); expect(w.europe!.rivals[greeks] ?? null).toBeNull(); // Not even when nobody else is left.
+  });
   it('never lands under a tower', () => {
     const { s, w } = carthage({ warships: 4, soldiers: 40, transports: 3 }), c = w.europe!.punic!, seen = new Set<string>();
     for (let i = 0; i < 2; i++) {

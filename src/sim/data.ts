@@ -15,7 +15,8 @@ export interface UnitDef { name: string; hp: number; attack: number; vsBuilding:
   /** Places it takes on board, if more than one. */ places?: number;
   /** Damage in percent against particular units. */ versus?: Partial<Record<UnitType, number>>;
   blurb: string }
-export interface BuildingDef { name: string; size: number; hp: number; cost: Cost; buildTicks: number; pop: number; sight: number; accepts: readonly ResourceKind[]; trains: readonly UnitType[]; attack: number; range: number; level: number; blurb: string }
+export interface BuildingDef { name: string; size: number; hp: number; cost: Cost; buildTicks: number; pop: number; sight: number; accepts: readonly ResourceKind[]; trains: readonly UnitType[]; attack: number; range: number; level: number;
+  /** Stands only in the living Europe. No scenario and no town map holds it. */ europe?: true; blurb: string }
 
 /** What everyone who only fights in famous battles has in common. */
 const FIELD = { vsBuilding: 0, range: 0, sight: 7, cost: {}, trainTicks: 0, level: 1, battle: true } as const;
@@ -41,6 +42,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   spaniard: { ...FIELD, name: 'Spanish Swordsman', peoples: ['iberian', 'punic'], cost: { food: 60, gold: 40 }, trainTicks: 290, vsBuilding: 6, hp: 82, attack: 9, reload: 22, speed: 110, armor: 1, blurb: 'Quick with a short, curved sword.' },
   numidian: { ...FIELD, name: 'Numidian Rider', peoples: ['punic'], cost: { food: 65, gold: 40 }, trainTicks: 320, vsBuilding: 3, level: 2, hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, places: 2, blurb: 'The fastest on the field. Throws javelins and is gone.' },
   cart: { ...FIELD, name: 'Ox Cart', hp: 60, attack: 0, reload: 30, speed: 84, sight: 5, armor: 0, blurb: 'Carries goods to another town. Whoever strikes it down drives away with the load.' },
+  healer: { ...FIELD, name: 'Healer', peoples: ['rome', 'italic', 'gallic', 'greek', 'macedonian', 'iberian', 'punic'], cost: { food: 60, gold: 40 }, trainTicks: 340, level: 3, hp: 44, attack: 0, reload: 20, speed: 106, sight: 8, armor: 0, blurb: 'Walks with an army and heals the wounded, one after the other. Cannot fight, and stays back on its own when enemies are close.' },
   transport: { ...FIELD, name: 'Transport', sea: true, hold: 1500, cost: { wood: 120, gold: 30 }, trainTicks: 500, level: 2, hp: 260, attack: 0, reload: 30, speed: 205, sight: 8, armor: 0, blurb: 'Carries 30 people or 1500 goods across the sea. Unarmed.' },
   trireme: { ...FIELD, name: 'Trireme', sea: true, marines: 10, cost: { food: 60, wood: 160, gold: 60 }, trainTicks: 700, level: 3, hp: 240, attack: 46, reload: 110, speed: 290, sight: 10, armor: 0, blurb: 'Fast and light. Rams ships from the side, or boards them and takes them. Cannot fight on land.' },
   quinquereme: { ...FIELD, name: 'Quinquereme', sea: true, marines: 25, cost: { food: 140, wood: 360, gold: 140 }, trainTicks: 1100, level: 4, hp: 420, attack: 64, reload: 130, speed: 225, sight: 10, armor: 0, blurb: 'Big and slow, with 25 marines on deck. Hard to sink and dangerous alongside. Three Triremes get the better of it.' },
@@ -77,7 +79,10 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },
   road: { name: 'Road', size: 1, hp: 40, cost: { wood: 1, stone: 1 }, buildTicks: 30, pop: 0, sight: 1, accepts: [], trains: [], attack: 0, range: 0, level: 2, blurb: 'Drag to draw a line. Everyone moves 40% faster on it, the enemy too. Carries food to soldiers along it.' },
   tower: { name: 'Watchtower', size: 2, hp: 500, cost: { wood: 60, stone: 90 }, buildTicks: 420, pop: 0, sight: 9, accepts: [], trains: [], attack: 8, range: 7 * 1024, level: 2, blurb: 'Throws javelins at enemies within 7 tiles.' },
-  harbor: { name: 'Harbor', size: 3, hp: 450, cost: { wood: 150, stone: 50 }, buildTicks: 500, pop: 0, sight: 9, accepts: ALL, trains: ['transport', 'trireme', 'quinquereme'], attack: 0, range: 0, level: 2, blurb: 'Builds ships and mends those that lie close by. Takes in goods of every kind. Has to stand on the shore of the open sea.' },
+  harbor: { name: 'Harbor', size: 3, hp: 450, cost: { wood: 150, stone: 50 }, buildTicks: 500, pop: 0, sight: 9, accepts: ALL, trains: ['transport', 'trireme', 'quinquereme'], attack: 0, range: 0, level: 2, europe: true, blurb: 'Builds ships and mends those that lie close by. Takes in goods of every kind. Has to stand on the shore of the open sea.' },
+  stable: { name: 'Stable', size: 3, hp: 500, cost: { wood: 150 }, buildTicks: 440, pop: 0, sight: 6, accepts: [], trains: ['rider', 'chariot', 'numidian', 'elephant'], attack: 0, range: 0, level: 1, europe: true, blurb: 'Trains everyone who rides. Light Riders wait for the Kingdom.' },
+  workshop: { name: 'Workshop', size: 3, hp: 500, cost: { wood: 180, stone: 60 }, buildTicks: 520, pop: 0, sight: 5, accepts: [], trains: ['ram'], attack: 0, range: 0, level: 3, europe: true, blurb: 'Builds Rams. New buildings of its town go up 25% faster.' },
+  temple: { name: 'Temple', size: 3, hp: 550, cost: { wood: 120, stone: 120 }, buildTicks: 600, pop: 0, sight: 6, accepts: [], trains: ['healer'], attack: 0, range: 0, level: 2, europe: true, blurb: 'Slowly heals your people within 9 tiles. Trains Healers from the Early Republic on.' },
 };
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
 export const ERAS = ['Village', 'Kingdom', 'Early Republic', 'Punic Wars', 'Late Republic', 'Empire', 'Late Empire'] as const;
@@ -137,6 +142,13 @@ export const BATTLE = { toughness: 4000, /** An army runs once this percent of i
 /** Men that one figure stands for in a famous battle. */
 export const MEN = 100;
 export const SHIELD_WALL = { front: 30, behind: 150, speed: 50, reload: 150 };
+/**
+ * Healing in the living Europe. A Healer gives `hp` health every `every` ticks to one wounded within `reach` units, and nobody is healed by two of them at once. He looks for the wounded within `look` tiles, and goes no further than `leash` tiles from his post.
+ * On a march he waits while enemies are within `back` tiles, or their towers in range, and gives up after `alone` looks (10 ticks each) without a soldier of his side within `with` tiles. A Temple gives `temple` health a second within `around` tiles. One Healer is enough for `per` soldiers when they are trained by themselves.
+ */
+export const HEALING = { hp: 3, every: 20, reach: 2400, look: 8, leash: 11, back: 5, alone: 60, with: 12, temple: 1, around: 9, per: 12 };
+/** A Workshop speeds up new buildings of its town: one more step of work every so many ticks. */
+export const WORKSHOP = 4;
 /** Everywhere else each soldier eats 1 food this often. */
 export const MEAL_TICKS = 15 * 20;
 /** What is left of a hungry soldier's damage and speed, in percent. */
@@ -197,9 +209,9 @@ export const AI_LEVELS: readonly [AiLevel, AiLevel, AiLevel] = [
 /**
  * How the computer leads the peoples of the living Europe. `foes`: how many may go for the same side at a time. `share`: each of them raids Rome this many times more rarely than a lone enemy would. `growth`: villagers a town adds over time,
  * and `every` how many of its thoughts it takes for one. `pause`: raids between two peoples are this many times rarer than raids on Rome. `stay`: ticks before such a raid turns back.
- * `worn`: a people with fewer buildings than this is left in peace until it has half an army again.
+ * `worn`: a people with fewer buildings than this is left in peace until it has half an army again. `reach`: tiles from the Forum within which it looks for room for a building that it cannot do without.
  */
-export const PEOPLE = { foes: 2, share: 2, growth: 25, every: 60, pause: 3, stay: 75 * 20, worn: 14 };
+export const PEOPLE = { foes: 2, share: 2, growth: 25, every: 60, pause: 3, stay: 75 * 20, worn: 14, reach: 28 };
 /** Woods of the living Europe grow back: `regrow` ticks after a tree was felled (32 minutes, two of its years), at least `room` tiles away from people and whatever they built, and no more than `atOnce` in a tick. */
 export const WOODS = { regrow: 32 * 60 * 20, room: 3, atOnce: 4 };
 /** Gauls from beyond the Alps: `first` and `gap` in raids of the computer, the time they take to gather, how long they stay away from home, and their numbers. */

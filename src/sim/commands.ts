@@ -6,12 +6,14 @@ import { directionTo, halt, march, middleOf, musters } from './systems/blocks';
 import { footway, landOf, voyage } from './routes';
 import { cross, noCargo, overseas, quay } from './systems/crossings';
 import { setOrder } from './systems/orders';
+import { curable } from './systems/healing';
+import { workersAt } from './near';
 import { landing, meet, roomOn, stow, unstow } from './systems/ships';
 import { choose, help, relocate, sendCarts } from './systems/towns';
 import { add, canAfford, census, empty, isForum, missing, pay, placeName, storeAt, storeOf, sum } from './towns';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type Order, type PlayerId, type Stock, type Tactic, type TechId, type Unit, type UnitType, type World } from './types';
-import { buildCost, knows, levelOf, queueCost, techsAt } from './upgrades';
-import { addBuilding, afloat, canAttack, canPlace, centerX, centerY, tileOf, clearFootprint, crowded, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity, warship } from './world';
+import { buildCost, knows, levelOf, queueCost, techCost, techsAt, trainsAt } from './upgrades';
+import { addBuilding, afloat, canAttack, canPlace, centerX, centerY, tileOf, clearFootprint, crowded, distanceTo, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity, warship } from './world';
 
 /** How many of each kind. */
 export type People = Partial<Record<UnitType, number>>;
@@ -42,6 +44,8 @@ export type Command = { player: PlayerId } & (
   | { type: 'keep'; town: number; soldiers: number; goods: Cost }
   /** Living Europe: the closest free soldiers hurry to this town. */
   | { type: 'help'; town: number }
+  /** Living Europe: a healer goes to this wounded friend. Any others chosen with him go along. */
+  | { type: 'heal'; units: number[]; target: number }
   /** Living Europe: carts on the way go to this Forum instead. */
   | { type: 'haul'; units: number[]; to: number }
   /** Living Europe: people go on board this ship, which comes to meet them at the shore. */
@@ -83,6 +87,7 @@ function outpost(w: World, p: PlayerId, type: BuildingType, tx: number, ty: numb
   const N = w.size, d = BUILDINGS[type]; if (!w.europe || w.players[p]!.ai || type === 'townCenter' || (!d.accepts.length && type !== 'farm') || !(tx >= 0 && ty >= 0 && tx < N && ty < N)) return false;
   const here = landOf(w, ty * N + tx); if (here < 0) return false; for (const b of buildings(w, p)) if (isForum(b) && landOf(w, (b.ty + 2) * N + b.tx + 2) === here) return false; return true;
 }
+const nearestTo = (us: readonly Unit[], t: Unit): Unit => us.reduce((a, b) => (distanceTo(t.x, t.y, b) < distanceTo(t.x, t.y, a) ? b : a));
 export function applyCommand(w: World, c: Command): void {
   const reject = (reason: string): void => { w.events.push({ type: 'rejected', owner: c.player, reason }); };
   const own = (ids: number[]): Unit[] => [...new Set(ids)].map(i => getUnit(w, i)).filter((u): u is Unit => u !== null && u.owner === c.player);
@@ -117,7 +122,9 @@ export function applyCommand(w: World, c: Command): void {
     case 'attack': {
       const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player || !canAttack(t)) return;
       if (inTruce(w)) return reject('No fighting during prep time');
-      const us = own(c.units).filter(u => u.type !== 'cart' && !afloat(u)), fleet = own(c.units).filter(warship);
+      const us = own(c.units).filter(u => u.type !== 'cart' && u.type !== 'healer' && !afloat(u)), fleet = own(c.units).filter(warship), healers = own(c.units).filter(u => u.type === 'healer');
+      // Healers come along, but stay behind those who fight.
+      if (us.length && healers.length && !(t.kind === 'unit' && afloat(t))) go(healers, tileOf(centerX(t)), tileOf(centerY(t)), (u) => ({ kind: 'move', x: tileOf(centerX(t)), y: tileOf(centerY(t)), aggressive: true }));
       if (fleet.length) { if (t.kind === 'unit' && afloat(t)) for (const s of fleet) { s.work = 0; setOrder(s, { kind: 'attack', target: t.id, resume: null }); } else if (!us.length) return reject('Warships only fight ships'); }
       if (us.length && !(fleet.length && t.kind === 'unit' && afloat(t)) && t.kind === 'unit' && afloat(t) && !us.some(u => UNITS[u.type].range)) return reject('Only those who shoot or throw can reach a ship');
       if (t.kind === 'unit' && afloat(t)) { for (const u of us) if (u.type !== 'ram') setOrder(u, { kind: 'attack', target: t.id, resume: null }); break; }
@@ -162,13 +169,13 @@ export function applyCommand(w: World, c: Command): void {
       if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
       if ([...buildings(w, c.player)].some(o => o.queue.some(q => q.type === c.tech))) return reject('Already in progress');
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
-      const store = storeOf(w, b), lack = missing(store, d.cost); if (lack) return reject(`Not enough ${lack}`);
-      pay(store, d.cost); b.queue.push({ type: c.tech, progress: 0 });
+      const cost = techCost(w, c.player, c.tech), store = storeOf(w, b), lack = missing(store, cost); if (lack) return reject(`Not enough ${lack}`);
+      pay(store, cost); b.queue.push({ type: c.tech, progress: 0 });
       break;
     }
     case 'train': {
       const b = site(c.building), cost = UNITS[c.unit] && queueCost(w, c.player, c.unit);
-      if (!b || !b.complete || !BUILDINGS[b.type].trains.includes(c.unit) || !knows(w, c.player, c.unit)) return;
+      if (!b || !b.complete || !trainsAt(w, b.type).includes(c.unit) || !knows(w, c.player, c.unit)) return;
       if (UNITS[c.unit].level > w.players[c.player].level) return reject(`Needs the ${ERAS[UNITS[c.unit].level - 1]} era`);
       const store = storeOf(w, b), p = population(w, c.player), count = clamp(Math.floor(c.count ?? 1) || 1, 1, MAX_BATCH);
       for (let i = 0; i < count; i++) {
@@ -179,7 +186,7 @@ export function applyCommand(w: World, c: Command): void {
       break;
     }
     case 'cancel': { const b = site(c.building), q = b?.queue.splice(c.index, 1)[0]; if (b && q) add(storeOf(w, b), queueCost(w, c.player, q.type)); break; }
-    case 'rally': { const b = site(c.building); if (b && BUILDINGS[b.type].trains.length) b.rally = { x: Math.floor(c.x), y: Math.floor(c.y), target: c.target }; break; }
+    case 'rally': { const b = site(c.building); if (b && trainsAt(w, b.type).length) b.rally = { x: Math.floor(c.x), y: Math.floor(c.y), target: c.target }; break; }
     case 'endTruce':
       if (!inTruce(w)) return;
       // Skipping prep never brings raids earlier than a match without any.
@@ -217,6 +224,11 @@ export function applyCommand(w: World, c: Command): void {
     }
     case 'keep': { const b = site(c.town), goods = load(c.goods); if (b?.town && goods && Number.isSafeInteger(c.soldiers) && c.soldiers >= 0) b.town.keep = { soldiers: Math.min(c.soldiers, 9999), goods }; break; }
     case 'help': { const b = site(c.town); if (b?.town && b.complete && !help(w, c.player, b)) reject('No free soldiers. Those left stand guard at their own towns'); break; }
+    case 'heal': {
+      const t = getUnit(w, c.target), us = own(c.units).filter(u => u.type === 'healer' && u.id !== c.target).sort((a, b) => a.id - b.id); if (!t || t.owner !== c.player || !us.length) return;
+      if (!curable(w, t)) return reject('Nobody is wounded there'); const at = nearestTo(us, t), others = us.filter(u => u !== at); if (workersAt(w, at, t.id)) return reject('A Healer is already with him');
+      setOrder(at, { kind: 'heal', target: t.id, resume: null }); for (const u of others) setOrder(u, { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: true }); break;
+    }
     case 'haul': {
       const to = site(c.to); if (!to?.complete || !isForum(to)) return; let bad = false;
       for (const u of own(c.units)) if (u.type === 'cart') { if (footway(w, tileOf(u.y) * w.size + tileOf(u.x), (to.ty + 2) * w.size + to.tx + 2) === null) bad = true; else setOrder(u, { kind: 'haul', to: to.id }); }

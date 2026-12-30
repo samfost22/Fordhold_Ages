@@ -175,6 +175,15 @@ The passages marked "read there" were read in the translation on the linked page
 
 **Rome gets here far too early.** It reached most of these lands long after the eras built so far. The living Europe is a "what if", not a chronicle.
 
+### Richer towns
+| Item | Basis | Sure? |
+|---|---|---|
+| Temple | [Platner, Aedes Aesculapii](https://penelope.uchicago.edu/Thayer/E/Gazetteer/Places/Europe/Italy/Lazio/Roma/Rome/_Texts/PLATOP*/Aedes_Aesculapii.html), read there: after "a pestilence in Rome in 293" BC an embassy went to Epidaurus, and a temple of the god of healing was built on the Tiber Island. The page speaks of "the sanatorium that developed on the island" | Good that Rome had such a place from the Early Republic on. The Temple of the game stands from the Kingdom era on, as Rome had temples then, but that people were healed there so early is a liberty |
+| Look of the Temple | [Vitruvius 4.7](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Vitruvius/4*.html), read there: columns stand in the space before the cells, and the roof is wide enough to drip on three sides. The high platform, the steps in front and the painted clay on the roof are from general knowledge | Fair for Rome. The other peoples share the shape, which is a simplification |
+| Healers who walk with an army | Nothing was found for these eras. Livy 2.47, where wounded soldiers are cared for in the houses of the patricians, could not be reached | An assumption. An army with healers of its own is probably centuries too early. Pace, price and number are game rules |
+| Workshop | [Livy 1.43](https://fgh.perseids.org/read/latinLit/phi0914/phi001/perseus-eng3/1.43.2-1.44.1): two centuries of craftsmen without weapons served with the engines of war. Taken from a search summary, the page could not be read in full | Fair for the people. The building, and that it speeds up others, are ours. The catapult in the picture of the last era is only a picture |
+| Stable | Nothing was looked up. Rome had riders from the time of the kings, see Light Riders above | The building is ours. That chariots and elephants come from it too is a game rule |
+
 ## Simplifications, all in one place
 - **Centuries in minutes.** One match runs from huts to the Republic. Rome never went through its eras during a single war.
 - **"The peoples of Italy" are one side.** Latins, Etruscans and Samnites had different languages, towns and ways of war, and often fought each other. Here they share one army and one color.

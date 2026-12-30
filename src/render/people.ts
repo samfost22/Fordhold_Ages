@@ -4,8 +4,8 @@ import { isShip, type ShipType } from './ships';
 import { RESOURCE_COLOR, type Team } from './sprites';
 
 const BRONZE = '#c9923f', BRONZE_LIGHT = '#ecc675', IRON = '#d6dce2', WOOD = '#7b5a3c', SKIN = '#e3ae86', LEATHER = '#6d4f36';
-type Helmet = 'bare' | 'cap' | 'pot' | 'feathers' | 'plumes' | 'crest' | 'wolf' | 'mane' | 'curl' | 'band';
-type Weapon = 'spear' | 'long' | 'sword' | 'sling' | 'lance' | 'javelin' | 'slash' | 'curved' | 'pike' | 'bow';
+type Helmet = 'bare' | 'cap' | 'pot' | 'feathers' | 'plumes' | 'crest' | 'wolf' | 'mane' | 'curl' | 'band' | 'veil';
+type Weapon = 'staff' | 'spear' | 'long' | 'sword' | 'sling' | 'lance' | 'javelin' | 'slash' | 'curved' | 'pike' | 'bow';
 interface Look { helmet: Helmet; weapon: Weapon; shield: 'none' | 'small' | 'large' | 'oval'; plate?: boolean; discs?: boolean; javelins?: boolean;
   /** What covers the body, if not a tunic in the team color. */ body?: 'skin' | 'linen' | 'white' | 'mail'; horse?: 'saddle' | 'bare' }
 const GREY = '#8b8792', GREY_DARK = '#67636f', GREY_LIGHT = '#a7a3ad', HAIR = '#d9a441';
@@ -27,6 +27,7 @@ const LOOKS: Record<Exclude<UnitType, 'villager' | 'ram' | 'elephant' | 'cart' |
   archer: () => ({ helmet: 'band', weapon: 'bow', shield: 'none' }),
   libyan: () => ({ helmet: 'pot', weapon: 'spear', shield: 'large', body: 'mail' }),
   spaniard: () => ({ helmet: 'cap', weapon: 'curved', shield: 'oval', body: 'white' }),
+  healer: () => ({ helmet: 'veil', weapon: 'staff', shield: 'none', body: 'white' }),
   numidian: () => ({ helmet: 'band', weapon: 'javelin', shield: 'small', horse: 'bare', body: 'white' }),
 };
 
@@ -60,6 +61,10 @@ export function drawUnit(p: Pen, type: UnitType, t: Team, walk: number, swing: n
     const a = -0.9 + k * 1.7, x = 4 + Math.cos(a) * 11, y = -14 + Math.sin(a) * 11; p.line([[3, -14], [x, y]], WOOD, 2.2); p.line([[x - 3, y - 3], [x + 4, y + 2]], era ? IRON : BRONZE, 3); g.restore(); return;
   }
   helmet(p, t, look.helmet);
+  if (look.weapon === 'staff') { // A bag with bandages at the side. A stick to walk with, laid aside while he works.
+    p.line([[-4, -17], [4.6, -9]], LEATHER, 1.8); p.poly([[2, -10], [8.4, -10], [8.8, -4], [2.4, -4]], '#8a6238', LEATHER); p.line([[2.2, -8.2], [8.5, -8.2]], '#c9a06a', 1.4); p.dot(5.4, -10.4, 1.9, '#f4ead2');
+    if (swing) { p.line([[3, -15], [11 + k * 3, -12 + k * 3]], SKIN, 2.8); p.line([[9 + k * 3, -13 + k * 3], [13 + k * 3, -8 + k * 3]], '#fbf6ea', 3); } else { p.line([[3, -14], [9.4, -15]], SKIN, 2.6); p.line([[8.6, 0], [10.4, -31]], WOOD, 2.2); g.strokeStyle = '#5f8a3f'; g.lineWidth = 1.7; g.beginPath(); for (let i = 0; i <= 12; i++) { const y = -8 - i * 1.7, q = 9.2 - y * 0.03 + Math.sin(i * 1.15) * 2.6; if (i) g.lineTo(q, y); else g.moveTo(q, y); } g.stroke(); p.dot(11.6, -30, 1.7, '#5f8a3f'); }
+  }
   if (look.weapon === 'lance') { p.line([[-8 + k * 9, -11], [24 + k * 9, -17]], WOOD, 2.2); p.poly([[24 + k * 9, -19.5], [31 + k * 9, -18], [24 + k * 9, -14.5]], IRON); }
   if (look.weapon === 'spear') { p.line([[-9 + k * 8, -11], [17 + k * 8, -18]], WOOD, 2); p.poly([[17 + k * 8, -20.5], [24 + k * 8, -19.6], [17 + k * 8, -15.6]], era ? IRON : BRONZE); }
   if (look.weapon === 'long') { if (swing || walk) { p.line([[-14 + k * 8, -10], [25 + k * 8, -19]], WOOD, 2.4); p.poly([[25 + k * 8, -22], [34 + k * 8, -21], [25 + k * 8, -16.6]], IRON); } else { p.line([[8, 0], [10, -38]], WOOD, 2.4); p.poly([[7.4, -37], [10.4, -47], [12.8, -37]], IRON); } }
@@ -87,6 +92,7 @@ function helmet(p: Pen, t: Team, kind: Helmet): void {
   if (kind === 'mane') { p.poly([[-5.6, -18], [-6.4, -25], [-5, -31], [-2.4, -28.4], [0, -32.6], [2, -28.6], [5, -30], [4.6, -25], [2.8, -24.6], [-2.4, -24]], HAIR); return p.line([[1, -19.6], [4.2, -18.4]], HAIR, 2); }
   if (kind === 'band') { p.poly([[-4.8, -21], [-4.6, -26.2], [0, -27.6], [4, -25.8], [3, -24.2], [-2, -23.8]], '#2f2320'); return p.line([[-4.8, -24.4], [4.4, -25.2]], t.base, 2); }
   if (kind === 'wolf') { p.poly([[-7.6, -13], [-6.6, -25], [-3, -30], [3, -29], [7.4, -24.4], [4, -23], [-2.6, -23], [-3.6, -15]], '#8c867e'); p.poly([[-4.4, -29], [-4.6, -34], [-1.4, -30.2]], '#6e6962'); p.poly([[-0.6, -30], [0.6, -34.6], [2.6, -29.6]], '#6e6962'); p.dot(3.4, -26.4, 0.9, '#2a1c16'); return p.line([[5.4, -24.2], [7.2, -24.2]], '#2a1c16', 1.4); }
+  if (kind === 'veil') { p.poly([[-5.4, -12], [-5.8, -24], [-2.6, -28.4], [2, -28], [4.4, -25.4], [2, -24.4], [-1.6, -22], [-2, -14]], '#fbf6ea', '#c9c2b4'); return p.line([[-5.4, -23], [3.8, -25.6]], t.base, 1.8); }
   if (kind === 'curl') { p.poly([[-5.4, -20.6], [5.4, -22.6], [4.8, -27], [1, -31], [3.6, -34.4], [-1.4, -34], [-5, -28.6]], BRONZE); p.poly([[-4.6, -22.6], [-0.6, -23.4], [-0.6, -30.6], [-4.2, -28]], BRONZE_LIGHT); return p.line([[-4.6, -29], [-8, -23]], t.base, 2.4); }
   if (kind === 'bare') { p.poly([[-4.8, -21], [-4.4, -26.6], [0, -28], [4, -26], [3, -24.4], [-2, -24]], '#4a3122'); return p.line([[-4.6, -24.2], [4.4, -25]], t.light, 1.8); }
   const metal = kind === 'cap' ? '#8a6544' : BRONZE, light = kind === 'cap' ? '#a98058' : BRONZE_LIGHT;

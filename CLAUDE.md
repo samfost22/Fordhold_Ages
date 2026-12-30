@@ -96,6 +96,14 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - `sim/ai.ts` leads only those on the land of its first Forum. Colonies, crossings and ventures belong to `fleets.ts`. Peoples go for each other only on the same land (`chooseRivals`).
 - Its city has woods and finds of its own, so every change to `createEurope` has to be checked over 100 worlds or more: in one of 50 a vein of gold closed its gate. `trails` with `past` goes around mines, which cannot be felled.
 
+## Richer towns
+- Everything here belongs to the living Europe alone. `BuildingDef.europe` keeps a building out of town maps, scenarios and the campaign (`canPlace`, `placeable`).
+- Who trains whom depends on the match: ask `trainsAt(w, type)`, never `BUILDINGS[t].trains`. What research costs a side: ask `techCost(w, p, t)`, never `TECHS[t].cost`.
+- **Healers and Temples** (`sim/systems/healing.ts`) are the only thing that gives people health back. A healer `bears`, so he eats, marches and counts in an army's size, but he does not fight: ask `fights` for guards, danger and gear. Nobody is healed by two at once (`workersAt`). On an aggressive move he waits while enemies are close, and gives up when his army is gone.
+- The Workshop adds a step of work every `WORKSHOP` ticks (`construct`). `buildTicks` stays what the page promises.
+- `sim/ai.ts` puts the first building that is still missing (`wanted`) before second Castra and towers. `settle` looks at every tile in turn, because narrow land has a handful of free spots that chance rarely hits. All of it runs only for `w.europe`, or the chance numbers of every other match would change.
+- Buttons for these buildings are on the second page of the build menu (`MORE` in `client/hud.ts`, key J).
+
 ## Seasons and nature
 - `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask it. The length of the year comes from `sim/calendar.ts`. Winter as a rule exists only at sea, see above. Any other needs the user's word first.
 - `client.look` (`all`, `calm`, `summer`) is what a person chose. Battles and the builder always show `SUMMER`.

@@ -1,11 +1,11 @@
 import type { Command } from './commands';
-import { AI_LEVELS, BUILDINGS, PEOPLE, SIDES, TECHS, UNITS, FLEET } from './data';
+import { AI_LEVELS, BUILDINGS, PEOPLE, SIDES, TECHS, UNITS, FLEET, HEALING } from './data';
 import { randInt } from './math';
 import { findPath } from './pathfind';
 import { close, inLegs, landOf, route } from './routes';
 import { nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
 import { canAfford, storeOf } from './towns';
-import { canTrain, queueCost, techsAt } from './upgrades';
+import { canTrain, knows, queueCost, techCost, techsAt, trainsAt } from './upgrades';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 import { abroad, bears, buildings, canAttack, canPlace, centerX, centerY, distanceTo, foeBuildings, foes, inForest, isBlocked, pathGrid, population, prey, tileOf, units } from './world';
 
@@ -45,6 +45,14 @@ export function think(w: World, me: PlayerId): Command[] {
       spend(BUILDINGS[t].cost); out.push({ player: me, type: 'build', units: team.map(u => u.id), building: t, tx, ty }); return;
     }
   };
+  /** For buildings that a town cannot do without: every tile in turn, from the Forum outward, because narrow land has room at a handful of spots only. */
+  const settle = (t: BuildingType): void => {
+    if (!afford(BUILDINGS[t].cost) || bs.some(b => !b.complete && b.type === t) || out.some(c => c.type === 'build')) return; let ways = 0;
+    for (let r = 6; r <= PEOPLE.reach && ways < 6; r++) for (let ty = hy - r; ty <= hy + r; ty++) for (let tx = hx - r; tx <= hx + r; tx += Math.abs(ty - hy) === r ? 1 : 2 * r) {
+      if (ways >= 6 || !canPlace(w, t, tx, ty, me, 1) || outside(tx, ty)) continue; ways++; if (!close(w, (tc.ty + 4) * w.size + tc.tx + 1, ty * w.size + tx)) continue;
+      const team = builders(tx, ty, 2); for (const u of team) claimed.add(u.id); if (team.length) { spend(BUILDINGS[t].cost); out.push({ player: me, type: 'build', units: team.map(u => u.id), building: t, tx, ty }); } return;
+    }
+  };
   // Whoever lays a road carries on to the next piece alone, so a whole road counts as one site.
   const sites = bs.filter(b => !b.complete), roadwork = sites.filter(b => b.type === 'road'), busy = (b: { id: number }): boolean => vills.some(u => u.order?.kind === 'build' && u.order.target === b.id);
   for (const b of [...sites.filter(b => b.type !== 'road' && !busy(b)), ...(roadwork.some(busy) ? [] : roadwork.slice(0, 1))]) { const u = builders(b.tx, b.ty, 1)[0]; if (u) { claimed.add(u.id); out.push({ player: me, type: 'assist', units: [u.id], target: b.id }); } }
@@ -52,9 +60,11 @@ export function think(w: World, me: PlayerId): Command[] {
   if (vills.length < hands && !tc.queue.length && pop.used < pop.cap && canAfford(stock, queueCost(w, me, 'villager'))) { spend(queueCost(w, me, 'villager')); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
   if (pop.used + pop.queued + 3 > pop.cap) place('house', hx, hy, 4, 1);
 
-  const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? TECHS[next].cost : {};
+  const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? techCost(w, me, next) : {};
+  // In the living world riders, rams and healers have a building of their own. The first that is still missing comes next.
+  const wanted = w.europe && count('barracks') ? (['stable', 'temple', 'workshop'] as const).find(t => !count(t) && BUILDINGS[t].level <= p.level && trainsAt(w, t).some(u => knows(w, me, u) && UNITS[u].level <= p.level)) : undefined;
   // Economy: send idle hands to whichever resource is furthest below its share.
-  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && stock.stone < 60) || (p.level > 1 && count('tower') < 3 && stock.stone < 100) || (habit.roads && p.level > 1 && stock.stone < 40) || (land !== null && p.level > 1 && stock.stone < FLEET.stone) || stock.stone < (nextCost.stone ?? 0);
+  const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && stock.stone < 60) || (p.level > 1 && count('tower') < 3 && stock.stone < 100) || (habit.roads && p.level > 1 && stock.stone < 40) || (land !== null && p.level > 1 && stock.stone < FLEET.stone) || (wanted !== undefined && stock.stone < (BUILDINGS[wanted].cost.stone ?? 0)) || stock.stone < (nextCost.stone ?? 0);
   const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 2 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
   const load: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const u of vills) if (u.order && (u.order.kind === 'gather' || u.order.kind === 'return')) load[u.order.resource]++;
@@ -68,7 +78,11 @@ export function think(w: World, me: PlayerId): Command[] {
 
   const berries = vills[0] ? nearestNode(w, { ...vills[0], x: centerX(tc), y: centerY(tc) }, 'food', 15) : null;
   if (vills.length && (!berries || berries.amount < 80 || vills.length > 13) && count('farm') < (stock.wood > 300 && stock.food < 300 ? 8 : 5) + (more >> 2)) place('farm', hx, hy, 4, 1);
+  // What it cannot pay for yet has to wait for nothing else. If it only finds no room, the rest goes on.
+  const lacks = wanted !== undefined && vills.length >= 10, hold = lacks && !afford(BUILDINGS[wanted].cost);
   if (count('barracks') === 0 && vills.length >= 7) place('barracks', hx, hy, 6, 2);
+  else if (lacks) { place(wanted!, hx, hy, 6, 2); if (w.tick % 120 < AI.thinkEvery) settle(wanted!); }
+  if (hold || count('barracks') === 0) { /* Saves for it. */ }
   else if (count('barracks') === 1 && army.length > 5) place('barracks', hx, hy, 6, 2);
   else if (count('barracks') === 2 && stock.food > 500 && stock.gold > 500) place('barracks', hx, hy, 6, 2);
   for (const [t, r] of [['lumberCamp', 'wood'], ['miningCamp', 'gold'], ['mill', 'food'], ['miningCamp', 'stone']] as const) {
@@ -78,20 +92,23 @@ export function think(w: World, me: PlayerId): Command[] {
   // Town levels first, then towers and whatever research is cheap enough not to stall the army.
   const research = (t: TechId): boolean => {
     const b = bs.find(b => b.type === TECHS[t].at && b.complete && b.queue.length < 2);
-    if (!b || TECHS[t].level > p.level || !afford(TECHS[t].cost) || bs.some(o => o.queue.some(q => q.type === t))) return false;
-    spend(TECHS[t].cost); out.push({ player: me, type: 'research', building: b.id, tech: t }); return true;
+    if (!b || TECHS[t].level > p.level || !afford(techCost(w, me, t)) || bs.some(o => o.queue.some(q => q.type === t))) return false;
+    spend(techCost(w, me, t)); out.push({ player: me, type: 'research', building: b.id, tech: t }); return true;
   };
   const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(size - 4, 2 + 2 * p.level);
   const saving = ready && !research(next);
-  if (p.level > 1 && count('tower') < 3 && !saving) place('tower', ...front(0.22, 6), 2, 2);
+  if (p.level > 1 && count('tower') < 3 && !saving && !hold) place('tower', ...front(0.22, 6), 2, 2);
   if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower', 'townCenter'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
-  if (army.length < size && !saving) for (const b of barracks) if (b.complete && !b.queue.length) {
+  // Each pick goes to a building that is free and trains such people. In the living world that need not be the Castra.
+  const halls = w.europe ? bs.filter(b => ['barracks', 'stable', 'workshop', 'temple'].includes(b.type)) : barracks, taken = new Set<Building>();
+  if (army.length < size && !saving) for (const b of halls) if (b.complete && !b.queue.length) {
     const have = (t: UnitType): number => army.filter(u => u.type === t).length;
     // The longer the war, the more rams, so that even sides wear each other's towns down.
-    const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 + Math.min(4, Math.floor(ai.waves / 5)) ? 2 : 0] as [UnitType, number]];
-    const open = wants.filter(([t]) => canTrain(w, me, t)); let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
+    const wants = [...(Object.entries(habit.army) as [UnitType, number][]).map(([t, k]): [UnitType, number] => [t, t === 'militia' && p.level > 2 && stock.gold > 60 ? 1 : k]), ['ram', have('ram') < 2 + Math.min(4, Math.floor(ai.waves / 5)) ? 2 : 0] as [UnitType, number], ...(w.europe ? [['healer', (have('healer') + 1) * HEALING.per <= army.length ? 2 : 0] as [UnitType, number]] : [])];
+    const open = wants.filter(([t, k]) => k > 0 && canTrain(w, me, t) && (!w.europe || halls.some(h => h.complete && trainsAt(w, h.type).includes(t)))); if (!open.length) break; let roll = randInt(w, open.reduce((n, [, k]) => n + k, 0));
     const unit = open.find(([, k]) => (roll -= k) < 0)![0];
-    if (pop.used + pop.queued < pop.cap && afford(queueCost(w, me, unit))) { spend(queueCost(w, me, unit)); out.push({ player: me, type: 'train', building: b.id, unit }); }
+    const at = w.europe ? halls.find(h => h.complete && !h.queue.length && !taken.has(h) && trainsAt(w, h.type).includes(unit)) : b; if (!at) continue;
+    if (pop.used + pop.queued < pop.cap && afford(queueCost(w, me, unit))) { taken.add(at); spend(queueCost(w, me, unit)); out.push({ player: me, type: 'train', building: at.id, unit }); }
   }
   // A road toward the enemy, a stretch at a time. It brings soldiers forward and keeps them fed.
   const foe = [...foeBuildings(w, me)].find(b => b.type === 'townCenter');

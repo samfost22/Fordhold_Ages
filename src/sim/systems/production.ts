@@ -1,7 +1,7 @@
-import { BUILDINGS, NODES, TECHS } from '../data';
-import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks } from '../upgrades';
+import { HEALING, NODES } from '../data';
+import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks, techCost, trainsAt } from '../upgrades';
 import { ONE, RESOURCES, type Building, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
-import { addUnit, afloat, blockedAt, inMap, isSea, buildings, getNode, population, tileOf, units } from '../world';
+import { addUnit, afloat, fights, blockedAt, inMap, isSea, buildings, getNode, population, tileOf, units } from '../world';
 import { around, moorings } from '../ranks';
 import { canAfford, forums, pay, storeOf, townOf } from '../towns';
 import { farmFor, nearestSource } from './gathering';
@@ -38,18 +38,20 @@ function standing(w: World, u: Unit, x: number, y: number): { x: number; y: numb
  */
 export function stranded(w: World, p: PlayerId): boolean {
   if (p === w.europe?.warband.side || !w.players[p].stats.lost) return false; for (const u of units(w, p)) if (!afloat(u) || u.aboard || u.load) return false;
-  return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && BUILDINGS[b.type].trains.some(t => canTrain(w, p, t) && canAfford(storeOf(w, b), queueCost(w, p, t)))));
+  return [...buildings(w, p)].every(b => !b.queue.length && !(b.complete && trainsAt(w, b.type).some(t => canTrain(w, p, t) && canAfford(storeOf(w, b), queueCost(w, p, t)))));
 }
 /** Carries out the town's standing orders. Builds whichever chosen soldier there are fewest of, so a mix stays even. */
 function autoTrain(w: World, b: Building): void {
-  const p = w.players[b.owner], pick = BUILDINGS[b.type].trains.filter(t => p.auto.units.includes(t) && canTrain(w, b.owner, t)); if (!pick.length) return;
+  const p = w.players[b.owner], pick = trainsAt(w, b.type).filter(t => p.auto.units.includes(t) && canTrain(w, b.owner, t)); if (!pick.length) return;
   const pop = population(w, b.owner); if (pop.used + pop.queued >= pop.cap) return;
-  const have = {} as Partial<Record<UnitType, number>>, add = (t: UnitType): void => { have[t] = (have[t] ?? 0) + 1; }; let rising = false;
-  for (const e of w.actors.values()) if (e.kind === 'unit' && e.owner === b.owner) add(e.type); else if (e.kind === 'building' && e.owner === b.owner) for (const q of e.queue) if (isTech(q.type)) rising ||= eraOf(q.type) > 0; else add(q.type);
+  const have = {} as Partial<Record<UnitType, number>>, add = (t: UnitType): void => { have[t] = (have[t] ?? 0) + 1; }; let rising = false, armed = 0;
+  for (const e of w.actors.values()) if (e.kind === 'unit' && e.owner === b.owner) { add(e.type); if (fights(e)) armed++; } else if (e.kind === 'building' && e.owner === b.owner) for (const q of e.queue) if (isTech(q.type)) rising ||= eraOf(q.type) > 0; else add(q.type);
   // With several towns only the oldest one saves up for the era, or a small one could never raise anybody.
-  const store = storeOf(w, b), next = p.auto.saving && (!w.europe || townOf(w, b) === forums(w, b.owner).next().value) && !rising && p.level < w.maxEra ? TECHS[`era${p.level + 1}` as TechId].cost : {};
+  const store = storeOf(w, b), next = p.auto.saving && (!w.europe || townOf(w, b) === forums(w, b.owner).next().value) && !rising && p.level < w.maxEra ? techCost(w, b.owner, `era${p.level + 1}` as TechId) : {};
   for (const t of pick.sort((x, y) => (have[x] ?? 0) - (have[y] ?? 0))) {
     if (t === 'villager' && (have.villager ?? 0) >= p.auto.villagers) continue;
+    // A Temple trains nobody else, so it needs a measure.
+    if (t === 'healer' && ((have.healer ?? 0) + 1) * HEALING.per > armed) continue;
     const cost = queueCost(w, b.owner, t); if (!RESOURCES.every(r => !cost[r] || store[r] - cost[r] >= (t === 'villager' ? 0 : next[r] ?? 0))) continue;
     pay(store, cost); b.queue.push({ type: t, progress: 0 }); return;
   }

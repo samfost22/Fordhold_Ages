@@ -1,6 +1,7 @@
 import { BUILDINGS, UNITS } from '../sim/data';
 import { ONE } from '../sim/types';
-import { maxHp } from '../sim/upgrades';
+import { maxHp, trainsAt } from '../sim/upgrades';
+import { curable } from '../sim/systems/healing';
 import { isForum } from '../sim/towns';
 import { afloat, bears, buildings, inMap, isSea, lineTiles, units, warship } from '../sim/world';
 import type { Loop } from './loop';
@@ -109,8 +110,10 @@ export class Input {
       const full = ships.filter(s => s.aboard).map(s => s.id), rest = ships.filter(s => !s.aboard || onSea).map(s => s.id); if (full.length && !onSea) c.send({ type: 'land', units: full, x, y, aggressive }); if (rest.length) c.send({ type: 'move', units: rest, x, y, aggressive });
       return this.view.mark(x, y, aggressive ? '#ff6a4a' : '#ffffff');
     }
-    if (!us.length) { const b = selected(c, w)[0]; if (b?.kind === 'building' && b.owner === c.me && BUILDINGS[b.type].trains.length) { c.send({ type: 'rally', building: b.id, x, y, target: t && (t.kind === 'node' || (t.kind === 'building' && t.type === 'farm' && t.owner === c.me)) ? t.id : null }); this.view.mark(x, y, '#ffffff'); } return; }
+    if (!us.length) { const b = selected(c, w)[0]; if (b?.kind === 'building' && b.owner === c.me && trainsAt(w, b.type).length) { c.send({ type: 'rally', building: b.id, x, y, target: t && (t.kind === 'node' || (t.kind === 'building' && t.type === 'farm' && t.owner === c.me)) ? t.id : null }); this.view.mark(x, y, '#ffffff'); } return; }
     const vills = us.filter(u => u.type === 'villager').map(u => u.id), rest = us.filter(u => u.type !== 'villager').map(u => u.id), go = (units: number[]): void => { if (units.length) c.send({ type: 'move', units, x, y, aggressive }); };
+    // Healers look after a wounded friend who is clicked. Everyone else goes there.
+    const healers = us.filter(u => u.type === 'healer').map(u => u.id); if (!aggressive && healers.length && t?.kind === 'unit' && t.owner === c.me && curable(w, t)) { c.send({ type: 'heal', units: healers, target: t.id }); const others = ids.filter(i => !healers.includes(i) && i !== t.id); if (others.length) go(others); return this.view.mark(x, y, '#c9f7ff'); }
     if (aggressive || !t || (t.kind === 'unit' && t.owner === c.me)) { go(ids); this.view.mark(x, y, aggressive ? '#ff6a4a' : '#ffffff'); }
     else if (t.kind === 'node') { if (vills.length) c.send({ type: 'gather', units: vills, target: t.id }); go(rest); this.view.mark(x, y, '#86d052'); }
     else if (t.owner !== c.me) { c.send({ type: 'attack', units: ids, target: t.id }); this.view.mark(x, y, '#ff6a4a'); }

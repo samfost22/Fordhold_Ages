@@ -23,7 +23,7 @@ export const VOLLEY_RANGE = 4 * ONE;
 const ENGAGE = 5, LEASH = 8 * ONE;
 
 export function acquire(w: World, u: Unit, tiles: number, includeBuildings: boolean, guard = false): Target | null {
-  if (inTruce(w)) return null;
+  if (inTruce(w) || u.type === 'healer') return null;
   let best: Target | null = u.type === 'ram' ? null : nearestFoe(w, u, tiles, guard), bd = tiles * ONE;
   // Walls come last: a real target is better if there is a way round to it.
   for (const walls of [false, true]) if (!best && includeBuildings) for (const b of foeBuildings(w, u.owner)) if (isWall(b) === walls && canAttack(b) && prey(w, u.owner, b)) { const d = distanceTo(u.x, u.y, b); if (d < bd) { bd = d; best = b; } }

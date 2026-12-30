@@ -113,7 +113,7 @@ describe('research', () => {
 });
 
 describe('the guide', () => {
-  it('quotes the prices that the town really asks', () => { expect(price('era2')).toBe('300 food and 150 wood'); for (const t of ['era2', 'era3'] as const) for (const n of Object.values(TECHS[t].cost)) expect(price(t)).toContain(String(n)); });
+  it('quotes the prices that the town really asks', () => { const w = field().world; expect(price(w, 0, 'era2')).toBe('300 food and 150 wood'); for (const t of ['era2', 'era3'] as const) for (const n of Object.values(TECHS[t].cost)) expect(price(w, 0, t)).toContain(String(n)); });
 });
 
 describe('commands', () => {

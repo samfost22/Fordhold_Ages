@@ -6,7 +6,7 @@ import type { Unit, World } from './types';
 import { blockedAt, inMap, isSea, pathGrid, tileOf } from './world';
 
 /** Who stands where when a group arrives: shields and spears in front, then everyone else on foot, missiles, engines, villagers. */
-const row = (u: Unit): number => { const d = UNITS[u.type]; return u.type === 'villager' || u.type === 'cart' ? 4 : u.type === 'ram' ? 3 : d.range > 0 ? 2 : d.heavy ? 0 : 1; };
+const row = (u: Unit): number => { const d = UNITS[u.type]; return u.type === 'villager' || u.type === 'cart' ? 4 : u.type === 'ram' || u.type === 'healer' ? 3 : d.range > 0 ? 2 : d.heavy ? 0 : 1; };
 /** Gathering place of a group order, and how close to it (in tiles) everyone turns off toward their own spot. */
 export interface Muster { x: number; y: number; near: number; spots: Map<number, [number, number]> }
 

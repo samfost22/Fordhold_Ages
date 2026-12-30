@@ -55,6 +55,7 @@ export function hashWorld(w: World): number {
       case 'return': text(o.resource); add(o.resume ?? -1); break;
       case 'build': add(o.target); break;
       case 'attack': add(o.target); order(o.resume); break;
+      case 'heal': add(o.target); order(o.resume); break;
       case 'haul': add(o.to); break;
       case 'board': add(o.ship); add(o.x); add(o.y); add(o.wait); break;
       case 'fetch': add(o.x); add(o.y); break;

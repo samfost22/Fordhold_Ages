@@ -14,8 +14,9 @@ export type Stock = Record<ResourceKind, number>;
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
   /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian'
   /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart'
+  /* Walks with an army of the living Europe and heals. */ | 'healer'
   /* Ships of the living Europe. */ | 'transport' | 'trireme' | 'quinquereme';
-export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe. */ | 'harbor';
+export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe, see `BuildingDef.europe`. */ | 'harbor' | 'stable' | 'workshop' | 'temple';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
   | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads'
@@ -35,7 +36,7 @@ export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const enum Terrain { Grass = 0, Water = 1, Ford = 2, /** Nobody crosses. */ Rock = 3 }
 export const enum Vis { Hidden = 0, Explored = 1, Visible = 2 }
 
-export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking';
+export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking' | 'healing';
 
 export type Order =
   /** With `via`, a group walks toward one tile together until everyone is `near` it, and only then to their own places. `to` is the Forum of the town they are moving to. */
@@ -44,6 +45,8 @@ export type Order =
   | { kind: 'return'; resource: ResourceKind; resume: number | null }
   | { kind: 'build'; target: number }
   | { kind: 'attack'; target: number; resume: Order | null }
+  /** Healers: go to this wounded friend and heal him, then carry on with `resume`. */
+  | { kind: 'heal'; target: number; resume: Order | null }
   /** Carts: bring the load to this Forum. */
   | { kind: 'haul'; to: number }
   /** People: go to the beach at (x, y) and step aboard this ship. `wait` counts how often they looked for it in vain. */

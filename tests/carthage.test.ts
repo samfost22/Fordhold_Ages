@@ -105,7 +105,7 @@ describe('Carthage', { timeout: 60000 }, () => {
     for (let i = 0; i < 2; i++) {
       c.venture = null; war(w, 2); const e = fleets(listen(s, 200, e => e.type === 'fleet'))[0]!; expect(e.kind).toBe('landing');
       for (const b of buildings(w, 0)) if (b.type === 'tower' || b.type === 'townCenter') expect(Math.hypot(e.x - b.tx - 1, e.y - b.ty - 1)).toBeGreaterThanOrEqual(FLEET.off); seen.add(`${e.x},${e.y}`);
-      addBuilding(w, 'tower', 0, ...room(w, 'townCenter', e.x, e.y), true); // The next one has to look elsewhere.
+      addBuilding(w, 'tower', 0, ...room(w, 'tower', e.x, e.y), true); // The next one has to look elsewhere.
     }
     expect(seen.size).toBe(2);
   });

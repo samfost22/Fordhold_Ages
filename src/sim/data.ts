@@ -82,6 +82,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   harbor: { name: 'Harbor', size: 3, hp: 450, cost: { wood: 150, stone: 50 }, buildTicks: 500, pop: 0, sight: 9, accepts: ALL, trains: ['transport', 'trireme', 'quinquereme'], attack: 0, range: 0, level: 2, europe: true, blurb: 'Builds ships and mends those that lie close by. Takes in goods of every kind. Has to stand on the shore of the open sea.' },
   stable: { name: 'Stable', size: 3, hp: 500, cost: { wood: 150 }, buildTicks: 440, pop: 0, sight: 6, accepts: [], trains: ['rider', 'chariot', 'numidian', 'elephant'], attack: 0, range: 0, level: 1, europe: true, blurb: 'Trains everyone who rides. Light Riders wait for the Kingdom.' },
   workshop: { name: 'Workshop', size: 3, hp: 500, cost: { wood: 180, stone: 60 }, buildTicks: 520, pop: 0, sight: 5, accepts: [], trains: ['ram'], attack: 0, range: 0, level: 3, europe: true, blurb: 'Builds Rams. New buildings of its town go up 25% faster.' },
+  market: { name: 'Market', size: 3, hp: 480, cost: { food: 120 }, buildTicks: 440, pop: 0, sight: 6, accepts: [], trains: [], attack: 0, range: 0, level: 1, europe: true, blurb: 'Swaps food, wood and stone for gold, or gold for those. Selling lowers the price, buying raises it, and within a few minutes it recovers.' },
   temple: { name: 'Temple', size: 3, hp: 550, cost: { wood: 120, stone: 120 }, buildTicks: 600, pop: 0, sight: 6, accepts: [], trains: ['healer'], attack: 0, range: 0, level: 2, europe: true, blurb: 'Slowly heals your people within 9 tiles. Trains Healers from the Early Republic on.' },
 };
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
@@ -149,6 +150,13 @@ export const SHIELD_WALL = { front: 30, behind: 150, speed: 50, reload: 150 };
 export const HEALING = { hp: 3, every: 20, reach: 2400, look: 8, leash: 11, back: 5, alone: 60, with: 12, temple: 1, around: 9, per: 12 };
 /** A Workshop speeds up new buildings of its town: one more step of work every so many ticks. */
 export const WORKSHOP = 4;
+/**
+ * The Market swaps `lot` goods at a time. A price is gold for one lot: `normal` at first, between `least` and `most`. Whoever sells gets `spread` percent less, whoever buys pays `spread` percent more.
+ * Each lot moves the price by `step`, and every `settle` ticks it comes back by 1. Swapping to and fro must always lose, so `step` has to stay far below what `spread` takes, even at the `least` price (`tests/market.test.ts`).
+ * Prices recover at a fixed pace, so whoever sells a little at a time earns most.
+ * Computer sides sell what they have `plenty` more of than they need while it is not too `cheap`, and in any case from a `heap` on. They buy what they lack unless it is too `dear`.
+ */
+export const MARKET = { lot: 100, normal: 100, least: 30, most: 300, spread: 20, step: 4, settle: 80, plenty: 200, heap: 900, cheap: 84, dear: 170 };
 /** Everywhere else each soldier eats 1 food this often. */
 export const MEAL_TICKS = 15 * 20;
 /** What is left of a hungry soldier's damage and speed, in percent. */

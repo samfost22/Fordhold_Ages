@@ -16,7 +16,7 @@ export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus'
   /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart'
   /* Walks with an army of the living Europe and heals. */ | 'healer'
   /* Ships of the living Europe. */ | 'transport' | 'trireme' | 'quinquereme';
-export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe, see `BuildingDef.europe`. */ | 'harbor' | 'stable' | 'workshop' | 'temple';
+export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe, see `BuildingDef.europe`. */ | 'harbor' | 'stable' | 'workshop' | 'temple' | 'market';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
   | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads'
@@ -162,6 +162,7 @@ export type SimEvent =
   /** A Forum has fallen to `by`, who either lives in it now or has razed it. */ | { type: 'taken'; owner: PlayerId; by: PlayerId; place: number; razed: boolean; people: number }
   | { type: 'robbed'; owner: PlayerId; by: PlayerId; x: number; y: number; goods: number }
   | { type: 'delivered'; owner: PlayerId; place: number; goods: number }
+  /** A Market swapped goods for gold, or gold for goods if `buy`. */ | { type: 'swapped'; owner: PlayerId; ware: ResourceKind; goods: number; gold: number; buy: boolean }
   /** Living Europe: goods that people brought into the store of a town, or ate from it. */ | { type: 'flow'; owner: PlayerId; town: number; resource: ResourceKind; amount: number }
   /** Someone went on board or came ashore. `was` is the id from before. */ | { type: 'boarded'; owner: PlayerId; id: number; ship: number } | { type: 'landed'; owner: PlayerId; id: number; was: number; ship: number }
   /** People go to the shore to be fetched by ships. */ | { type: 'crossing'; owner: PlayerId; people: number; ships: number }
@@ -194,6 +195,7 @@ export interface Battle { id: string; blocks: Block[]; /** One for each block. *
 export interface Europe { peoples: string[];
   /** Whom each side goes for, or null for nobody. */ rivals: (PlayerId | null)[];
   warband: Warband;
+  /** What food, wood and stone cost each side at its Markets, see `sim/market.ts`. */ prices: number[][];
   /** Carthage at sea. Worlds from before it came have none. */ punic?: PunicWar }
 /** What Carthage does at sea, see `sim/fleets.ts`. */
 export interface PunicWar { side: PlayerId; /** The tick in which it went to war with Rome, or null. */ war: number | null; /** Ticks between one venture and the next. */ gap: number; /** When the next one is announced. */ next: number; /** Ventures so far. */ gone: number;

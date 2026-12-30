@@ -7,11 +7,12 @@ import { footway, landOf, voyage } from './routes';
 import { cross, noCargo, overseas, quay } from './systems/crossings';
 import { setOrder } from './systems/orders';
 import { curable } from './systems/healing';
+import { isWare, swap } from './market';
 import { workersAt } from './near';
 import { landing, meet, roomOn, stow, unstow } from './systems/ships';
 import { choose, help, relocate, sendCarts } from './systems/towns';
 import { add, canAfford, census, empty, isForum, missing, pay, placeName, storeAt, storeOf, sum } from './towns';
-import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type Order, type PlayerId, type Stock, type Tactic, type TechId, type Unit, type UnitType, type World } from './types';
+import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type Order, type PlayerId, type ResourceKind, type Stock, type Tactic, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, knows, levelOf, queueCost, techCost, techsAt, trainsAt } from './upgrades';
 import { addBuilding, afloat, canAttack, canPlace, centerX, centerY, tileOf, clearFootprint, crowded, distanceTo, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity, warship } from './world';
 
@@ -46,6 +47,8 @@ export type Command = { player: PlayerId } & (
   | { type: 'help'; town: number }
   /** Living Europe: a healer goes to this wounded friend. Any others chosen with him go along. */
   | { type: 'heal'; units: number[]; target: number }
+  /** Living Europe: this Market sells so many times 100 goods, or buys them. */
+  | { type: 'swap'; market: number; ware: ResourceKind; lots: number; buy: boolean }
   /** Living Europe: carts on the way go to this Forum instead. */
   | { type: 'haul'; units: number[]; to: number }
   /** Living Europe: people go on board this ship, which comes to meet them at the shore. */
@@ -224,6 +227,7 @@ export function applyCommand(w: World, c: Command): void {
     }
     case 'keep': { const b = site(c.town), goods = load(c.goods); if (b?.town && goods && Number.isSafeInteger(c.soldiers) && c.soldiers >= 0) b.town.keep = { soldiers: Math.min(c.soldiers, 9999), goods }; break; }
     case 'help': { const b = site(c.town); if (b?.town && b.complete && !help(w, c.player, b)) reject('No free soldiers. Those left stand guard at their own towns'); break; }
+    case 'swap': { const b = site(c.market); if (!w.europe || b?.type !== 'market' || !b.complete || !isWare(c.ware) || !Number.isSafeInteger(c.lots) || c.lots < 1) return; const stop = swap(w, b, c.ware, Math.min(c.lots, MAX_BATCH), c.buy === true); if (stop) reject(stop); break; }
     case 'heal': {
       const t = getUnit(w, c.target), us = own(c.units).filter(u => u.type === 'healer' && u.id !== c.target).sort((a, b) => a.id - b.id); if (!t || t.owner !== c.player || !us.length) return;
       if (!curable(w, t)) return reject('Nobody is wounded there'); const at = nearestTo(us, t), others = us.filter(u => u !== at); if (workersAt(w, at, t.id)) return reject('A Healer is already with him');

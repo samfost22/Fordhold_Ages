@@ -5,7 +5,7 @@ import { ashore, beach, footway, landOf, overWater, alongShore, voyage } from '.
 import { add, empty, forums, sum, townOf } from '../towns';
 import { ONE, RESOURCES, type Building, type Order, type PlayerId, type Stock, type Unit, type UnitType, type World } from '../types';
 import { maxUnitHp } from '../upgrades';
-import { afloat, bears, buildings, distanceTo, getBuilding, getUnit, tileOf, units } from '../world';
+import { afloat, bears, buildings, distanceTo, getBuilding, getUnit, seafaring, tileOf, units } from '../world';
 import { acquire } from './combat';
 import { sight, travel } from './movement';
 import { setOrder } from './orders';
@@ -13,7 +13,7 @@ import { exit } from './production';
 import { berth, dockOf, embark, fitsOn, landing, placesOf, roomOn } from './ships';
 
 /**
- * Crossing the sea without being led by hand, for sides that a person leads. People get the order `cross` and walk to the beach. Once a second `conduct` sends free transports to them, and to goods that wait at a quay.
+ * Crossing the sea without being led by hand, for sides that a person leads and for Carthage. People get the order `cross` and walk to the beach. Once a second `conduct` sends free transports to them, and to goods that wait at a quay.
  * There is no list of crossings: who waits for what is written in the orders themselves. Whatever goes wrong on the way, nobody and nothing may wait for good.
  */
 type Of<K extends Order['kind']> = Extract<Order, { kind: K }>;
@@ -24,7 +24,7 @@ const door = (w: World, b: Building): number => (b.ty + 2) * w.size + b.tx + 2;
 
 /** Those of `us` who cannot get to (x, y) on foot, because the sea lies between. */
 export function overseas(w: World, us: readonly Unit[], x: number, y: number): Unit[] {
-  if (!w.europe || !us.length || w.players[us[0]!.owner]!.ai) return []; const goal = ashore(w, null, Math.floor(x), Math.floor(y), ABOARD.click), land = goal === null ? -1 : landOf(w, goal); if (land < 0) return [];
+  if (!w.europe || !us.length || !seafaring(w, us[0]!.owner)) return []; const goal = ashore(w, null, Math.floor(x), Math.floor(y), ABOARD.click), land = goal === null ? -1 : landOf(w, goal); if (land < 0) return [];
   return us.filter(u => { const own = landOf(w, tile(w, u)); return own >= 0 && own !== land && u.type !== 'cart' && !afloat(u); });
 }
 /** Whether a side has a ship that carries people and goods, or is building one. */
@@ -122,16 +122,16 @@ export function freight(w: World, s: Unit, o: Of<'freight'>): void {
 /** Sets sail for a tile, or gives up if it is no place for a ship. If it keeps being pushed away from there, it waits a moment before it tries again. */
 function head(w: World, s: Unit, o: Of<'freight'>, at: number): void { if (at < 0) { if (s.load) homeward(w, s); else setOrder(s, null); return; } if (o.at === at) s.cooldown = 20; o.at = at; }
 
-/** A transport that has nothing to do and is badly worn goes to the closest harbor to be mended. */
-function tend(w: World, s: Unit): void {
+/** A ship that has nothing to do and is badly worn goes to the closest harbor to be mended. */
+export function tend(w: World, s: Unit): void {
   if (s.hp * 100 >= maxUnitHp(w, s) * CROSSING.worn || dockOf(w, s)) return; let best = -1, bd = Infinity;
   for (const h of buildings(w, s.owner)) if (h.type === 'harbor' && h.complete) { const m = mooring(w, s, h), d = m < 0 ? null : footway(w, tile(w, s), m, true); if (d !== null && d < bd) { bd = d; best = m; } } if (best >= 0) setOrder(s, { kind: 'move', x: best % w.size, y: Math.floor(best / w.size), aggressive: false });
 }
 /** Once a second: free transports are sent to people who wait, then to goods. */
 export function conduct(w: World): void {
   const N = w.size;
-  for (const [p, { ai, out }] of w.players.entries()) {
-    if (ai || out) continue; const groups = new Map<string, Unit[]>(), free: Unit[] = [], fetching = new Map<string, number>(), taken = new Set<number>(); let ships = 0, working = false;
+  for (const [p, { out }] of w.players.entries()) {
+    if (out || !seafaring(w, p)) continue; const groups = new Map<string, Unit[]>(), free: Unit[] = [], fetching = new Map<string, number>(), taken = new Set<number>(); let ships = 0, working = false;
     for (const u of units(w, p)) {
       const o = u.order; if (UNITS[u.type].hold) { ships++; if (o) working = true; if (o?.kind === 'ferry') taken.add(o.sea); if (!o && !u.aboard && !u.load) free.push(u); else if (o?.kind === 'freight' && !u.load) { const k = `${o.from}>${o.to}`; fetching.set(k, (fetching.get(k) ?? 0) + 1); } continue; }
       if (o?.kind === 'cross' && !o.ship) { const k = `${o.land}/${o.gx}/${o.gy}`, g = groups.get(k); if (g) g.push(u); else groups.set(k, [u]); }

@@ -37,6 +37,6 @@ describe('Gauls from beyond the Alps', { timeout: 60000 }, () => {
   });
   it('a world saved before the peoples had rivals gets them on loading', () => {
     const a = europe(5); run(a, 300); const s = JSON.parse(JSON.stringify(takeSnapshot(a.world, a.config, []))); s.world.europe = { peoples: s.world.europe.peoples }; s.world.players.pop(); for (const p of s.world.players) { if (p.ai) delete p.ai.recall; p.side = p.side === 'rome' ? 'rome' : 'italic'; }
-    const m = readSnapshot(s)!; expect(m).not.toBeNull(); const b = new Sim(m.config, m); expect(b.world.players.length).toBe(12); expect(b.world.players.map(p => p.side)).toEqual(a.world.players.map(p => p.side)); expect(b.world.europe!.rivals).toEqual(a.world.europe!.rivals); run(b, 200); expect(b.world.players.some(p => p.out)).toBe(false);
+    const m = readSnapshot(s)!; expect(m).not.toBeNull(); const b = new Sim(m.config, m); expect(b.world.players.length).toBe(PEOPLES.length + 2); expect(b.world.players.map(p => p.side)).toEqual(a.world.players.map(p => p.side)); expect(b.world.europe!.rivals).toEqual(a.world.europe!.rivals); run(b, 200); expect(b.world.players.some(p => p.out)).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { EUROPE_GROUND, EUROPE_SIZE, GATHERINGS, OVERSEAS, TOWNS } from './europeMap';
 import { emptyWorld, newPlayer, type WorldOptions } from './mapgen';
-import { AI_LEVELS, WARBAND } from './data';
+import { AI_LEVELS, FLEET, WARBAND } from './data';
 import { clamp, nextRandom, randInt, valueNoise } from './math';
 import { findPath, type PathGrid } from './pathfind';
 import { chooseRivals } from './rivals';
@@ -12,12 +12,15 @@ import { addBuilding, addNode, addUnit, closed, isBlocked, isEdge, removeEntity 
 
 /** The living world. Coasts, rivers and mountains are those of Europe. Woods, mines and the exact places of the towns differ in every world. */
 export interface People { id: keyof typeof TOWNS; name: string; side: SideId;
-  /** How well it is led, compared with the difficulty you chose. The neighbors of Rome are the easy ones. */ skill: -1 | 0 | 1 }
+  /** How well it is led, compared with the difficulty you chose. The neighbors of Rome are the easy ones. */ skill: -1 | 0 | 1; /** Triremes that keep watch near its harbor. */ ships?: number }
 /** Side 0 is Rome, side i + 1 is `PEOPLES[i]`. */
 export const PEOPLES: readonly People[] = [
-  { id: 'latins', name: 'Latins', side: 'italic', skill: -1 }, { id: 'etruscans', name: 'Etruscans', side: 'italic', skill: 0 }, { id: 'samnites', name: 'Samnites', side: 'italic', skill: 0 }, { id: 'greeks', name: 'Greeks', side: 'greek', skill: 0 }, { id: 'gauls', name: 'Gauls', side: 'gallic', skill: 1 },
-  { id: 'illyrians', name: 'Illyrians', side: 'italic', skill: 0 }, { id: 'macedonians', name: 'Macedonians', side: 'macedonian', skill: 1 }, { id: 'iberians', name: 'Iberians', side: 'iberian', skill: 1 }, { id: 'thracians', name: 'Thracians', side: 'italic', skill: 1 }, { id: 'germans', name: 'Germans', side: 'italic', skill: 1 },
+  { id: 'latins', name: 'Latins', side: 'italic', skill: -1 }, { id: 'etruscans', name: 'Etruscans', side: 'italic', skill: 0, ships: 2 }, { id: 'samnites', name: 'Samnites', side: 'italic', skill: 0 }, { id: 'greeks', name: 'Greeks', side: 'greek', skill: 0, ships: 3 }, { id: 'gauls', name: 'Gauls', side: 'gallic', skill: 1 },
+  { id: 'illyrians', name: 'Illyrians', side: 'italic', skill: 0, ships: 2 }, { id: 'macedonians', name: 'Macedonians', side: 'macedonian', skill: 1, ships: 3 }, { id: 'iberians', name: 'Iberians', side: 'iberian', skill: 1 }, { id: 'thracians', name: 'Thracians', side: 'italic', skill: 1 }, { id: 'germans', name: 'Germans', side: 'italic', skill: 1 },
+  { id: 'carthaginians', name: 'Carthaginians', side: 'punic', skill: 1 },
 ];
+/** Those of a world with so many sides. Worlds from before Carthage came have ten peoples. */
+const peopling = (sides: number): readonly People[] => PEOPLES.slice(0, sides - 1);
 export const nameOfPeople = (id: string): string => PEOPLES.find(p => p.id === id)?.name ?? 'Strangers';
 
 /** What to call a side other than one's own. */
@@ -45,7 +48,7 @@ export function createEurope(o: WorldOptions): World {
   for (const [x, y] of GATHERINGS) keep(x, y, 8);
   const cluster = (t: NodeType, [x, y]: P, n: number): void => { for (const [a, b] of HEAP.slice(0, n)) if (open(x + a, y + b)) addNode(w, t, x + a, y + b); };
 
-  const towns = [TOWNS.rome, ...PEOPLES.map(p => TOWNS[p.id])].map(at => site(w, kept, at[0] + randInt(w, 7) - 3, at[1] + randInt(w, 7) - 3));
+  const towns = [TOWNS.rome, ...peopling(w.players.length).map(p => TOWNS[p.id])].map(at => site(w, kept, at[0] + randInt(w, 7) - 3, at[1] + randInt(w, 7) - 3));
   towns.forEach(([x, y], p) => {
     startInEra(w, p, o.startEra); addBuilding(w, 'townCenter', p, x, y, true);
     for (let i = 0; i < 4; i++) addUnit(w, 'villager', p, (x + i) * ONE + ONE / 2, (y + 4) * ONE + ONE / 2);
@@ -63,10 +66,10 @@ export function createEurope(o: WorldOptions): World {
     for (const [t, n, lo, hi] of [['berries', 6, 6, 9], ['goldVein', 5, 7, 11], ['stoneOutcrop', 4, 8, 13], ['goldVein', 5, 12, 17], ['berries', 5, 11, 17], ['stoneOutcrop', 5, 12, 17]] as const) { const q = pick(lo, hi) ?? pick(5, 17); if (q) cluster(t, q, n); }
     for (let i = 0; i < 3; i++) { const q = pick(7, 13); if (q) for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) if (j * j + k * k < 11 && open(q[0] + k, q[1] + j) && apart([q[0] + k, q[1] + j], [x + 2, y + 2]) >= 30 && nextRandom(w) % 100 < 82) addNode(w, 'tree', q[0] + k, q[1] + j); }
   }
-  const wide = valueNoise(w.rng), fine = valueNoise(w.rng + 1);
+  const punic = peopling(w.players.length).findIndex(p => p.id === 'carthaginians') + 1, wide = valueNoise(w.rng), fine = valueNoise(w.rng + 1);
   for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) {
-    // North is at the corner (0, 0). Woods grow thinner toward the south, and Africa has hardly any.
-    const south = (x + y) / (2 * N), r = (nextRandom(w) % 1000) / 1000, least = south < 0.5 ? 0.6 + south * 0.06 : south < 0.68 ? 0.63 + (south - 0.5) * 0.3 : 0.8;
+    // North is at the corner (0, 0). Woods grow thinner toward the south, and Africa has hardly any, except around Carthage: its ships had to come from somewhere.
+    const south = (x + y) / (2 * N), r = (nextRandom(w) % 1000) / 1000, least = punic && apart([x, y], towns[punic]!) < 1600 ? 0.58 : south < 0.5 ? 0.6 + south * 0.06 : south < 0.68 ? 0.63 + (south - 0.5) * 0.3 : 0.8;
     if (!open(x, y) || kept[y * N + x] || towns.some(t => apart([x, y], [t[0] + 2, t[1] + 2]) < 90)) continue;
     if (wide(x / 7, y / 7) * 0.65 + fine(x / 2.6, y / 2.6) * 0.35 + (r - 0.5) * 0.12 > least) addNode(w, 'tree', x, y);
   }
@@ -80,11 +83,14 @@ export function createEurope(o: WorldOptions): World {
   const over = new Map(OVERSEAS.map(([name, x, y]) => [name, ashore(w, null, x, y, 12)]));
   for (const [kind, name, heaps] of FINDS) for (let i = 0; i < heaps; i++) {
     const at = over.get(name); if (at === null || at === undefined) continue; const land = landOf(w, at), all: P[] = [];
-    for (let y = Math.floor(at / N) - 12; y <= Math.floor(at / N) + 12; y++) for (let x = (at % N) - 12; x <= (at % N) + 12; x++) if (apart([x, y], [at % N, Math.floor(at / N)]) <= 144 && HEAP.every(([a, b]) => { const e = grass(x + a, y + b) && !kept[(y + b) * N + x + a] ? w.entities.get(w.occupancy[(y + b) * N + x + a]!) : null; return e === undefined || (e?.kind === 'node' && e.type === 'tree'); }) && landOf(w, y * N + x) === land) all.push([x, y]);
+    for (let y = Math.floor(at / N) - 12; y <= Math.floor(at / N) + 12; y++) for (let x = (at % N) - 12; x <= (at % N) + 12; x++) if (apart([x, y], [at % N, Math.floor(at / N)]) <= 144 && (!punic || apart([x, y], [towns[punic]![0] + 1, towns[punic]![1] + 1]) > 49) && HEAP.every(([a, b]) => { const e = grass(x + a, y + b) && !kept[(y + b) * N + x + a] ? w.entities.get(w.occupancy[(y + b) * N + x + a]!) : null; return e === undefined || (e?.kind === 'node' && e.type === 'tree'); }) && landOf(w, y * N + x) === land) all.push([x, y]);
     if (!all.length) continue; const [x, y] = all[randInt(w, all.length)]!; for (let j = -1; j <= 3; j++) for (let k = -1; k <= 3; k++) fell(w, x + k, y + j); cluster(kind, [x, y], 7);
   }
-  trails(w, towns); clearings(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1);
-  const cleared = new Set([landOf(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1)]); for (const at of over.values()) if (at !== null && !cleared.has(landOf(w, at))) { cleared.add(landOf(w, at)); clearings(w, at); }
+  const rome = landOf(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1); trails(w, towns.filter(([x, y]) => landOf(w, (y + 4) * N + x + 1) === rome)); clearings(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1);
+  const cleared = new Set([landOf(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1)]);
+  // Carthage has woods of its own, so it needs its own ways out of them: along the coast in both directions, and to every mine in Africa.
+  if (punic) { const at = towns[punic]!, gate = (at[1] + 4) * N + at[0] + 1; trails(w, [at, ...(['Utica', 'Hadrumetum'] as const).flatMap((n): P[] => { const t = over.get(n); return t ? [[(t % N) - 1, Math.floor(t / N) - 4]] : []; })]); clearings(w, gate); cleared.add(landOf(w, gate)); }
+  for (const at of over.values()) if (at !== null && !cleared.has(landOf(w, at))) { cleared.add(landOf(w, at)); clearings(w, at); }
   // Where trees made the way to something too long after all, there is more of it on the near side.
   // What is added can stand in the way of something else, hence the second look.
   for (const at of [...towns, ...towns]) {
@@ -95,9 +101,10 @@ export function createEurope(o: WorldOptions): World {
 }
 /** Turns the sides of a new world into its peoples and adds the Gauls from beyond the Alps. Worlds saved before there were any get them here too. */
 export function peoplesOf(w: World, difficulty: Difficulty): void {
-  PEOPLES.forEach((d, i) => { const p = w.players[i + 1]!; p.side = d.side; if (p.ai) { p.ai.difficulty = clamp(difficulty + d.skill, 0, 2) as Difficulty; p.ai.recall = null; p.ai.nextWave = Math.max(p.ai.nextWave, AI_LEVELS[p.ai.difficulty].firstWave + (i % 3) * AI_LEVELS[p.ai.difficulty].waveGap); } });
+  const own = peopling(w.players.length), at = own.findIndex(p => p.id === 'carthaginians') + 1;
+  own.forEach((d, i) => { const p = w.players[i + 1]!; p.side = d.side; if (p.ai) { p.ai.difficulty = clamp(difficulty + d.skill, 0, 2) as Difficulty; p.ai.recall = null; p.ai.nextWave = Math.max(p.ai.nextWave, AI_LEVELS[p.ai.difficulty].firstWave + (i % 3) * AI_LEVELS[p.ai.difficulty].waveGap); } });
   const side = w.players.length, level = AI_LEVELS[difficulty]; w.players.push(newPlayer('gallic', w.size, false)); w.paved.push(0);
-  w.europe = { peoples: PEOPLES.map(p => p.id), rivals: [], warband: { side, gap: level.waveGap * WARBAND.gap, next: Math.max(level.firstWave * WARBAND.first, w.tick + level.waveGap), band: null } }; chartTowns(w); chooseRivals(w);
+  w.europe = { peoples: own.map(p => p.id), rivals: [], warband: { side, gap: level.waveGap * WARBAND.gap, next: Math.max(level.firstWave * WARBAND.first, w.tick + level.waveGap), band: null }, ...(at && { punic: { side: at, war: null, gap: level.waveGap * FLEET.gap, next: 0, gone: 0, most: 0, venture: null } }) }; chartTowns(w); chooseRivals(w);
 }
 /** Opens every clearing that trees shut off from the rest of the land, so that nobody sets out for gold they can never reach. */
 export function clearings(w: World, start: number): void {

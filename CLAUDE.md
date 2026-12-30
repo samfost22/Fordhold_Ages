@@ -87,6 +87,14 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - **Winter counts at sea and nowhere else.** `sim/calendar.ts` is the clock of the year, for the sim and `render/season.ts`. In the sim only ships ask for it, through `stormy`. `wear` never takes the last `WINTER.least` percent.
 - Harbors and ships must never get into a scenario or the campaign (`TOWNSPEOPLE`, `placeable`, `knows`).
 
+## Carthage
+- `sim/fleets.ts` leads whatever the computer has at sea and returns `Command`s, once a second. Its people and goods cross by the same crossings as a person's: ask `seafaring`, never `ai`, whether a side crosses by itself.
+- It exists only in worlds with 11 peoples. `config.ai` says how many a world has (`peopling`), so older worlds start and load as before. New peoples go at the end of `PEOPLES`, and into `TOWNS` in `scripts/europe.py`.
+- `World.europe.punic` (`PunicWar`) is its memory, hashed and checked in `readSnapshot`. A `Venture` is a raid or a landing. Every one is told of `FLEET.gather` ticks ahead by a `fleet` event, and nothing may set out without it.
+- **It pays for everything.** Sizes follow the wealth of Rome (`raidSize`, `landingSize`), but never exceed what it has: one warship and half of the army stay at home. `tests/carthage.test.ts` checks that nobody appears whom nobody trained.
+- `sim/ai.ts` leads only those on the land of its first Forum. Colonies, crossings and ventures belong to `fleets.ts`. Peoples go for each other only on the same land (`chooseRivals`).
+- Its city has woods and finds of its own, so every change to `createEurope` has to be checked over 100 worlds or more: in one of 50 a vein of gold closed its gate.
+
 ## Seasons and nature
 - `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask it. The length of the year comes from `sim/calendar.ts`. Winter as a rule exists only at sea, see above. Any other needs the user's word first.
 - `client.look` (`all`, `calm`, `summer`) is what a person chose. Battles and the builder always show `SUMMER`.

@@ -45,7 +45,8 @@ describe('towns across the sea', () => {
     until(s, () => f.complete && !rome.town!.quay && ships(w).every(u => !u.order), 20000); expect(store(f).food).toBeGreaterThanOrEqual(600); expect(store(f).wood).toBeGreaterThanOrEqual(400); expect(n - riches(w)).toBeLessThanOrEqual(cost); expect(ashoreOn(w, SICILY).length).toBe(11);
   });
   it('do not shut their builders in for good: those between Forum, trees and sea cut their way out', () => {
-    const { s, w, rome } = port(); w.players[0]!.vis.fill(2); const us = [[393, 350], [394, 351], [394, 350], [393, 351]].map(([x, y]) => addUnit(w, 'villager', 0, mid(x!), mid(y!))), had = store(rome).wood; expect(had).toBeGreaterThan(0); s.tick([{ player: 0, type: 'settle', from: rome.id, tx: 393, ty: 350, people: { villager: 4 }, goods: goods(0) }]); expect(reasons(w)).toEqual([]);
+    const { s, w, rome } = port(); w.players[0]!.vis.fill(2); for (let j = -3; j <= 6; j++) for (let i = -3; i <= 6; i++) if (Math.max(Math.abs(2 * i - 3), Math.abs(2 * j - 3)) === 9) { const t = (350 + j) * w.size + 393 + i; if (!isBlocked(w, t)) addNode(w, 'tree', 393 + i, 350 + j); }
+    const us = [[393, 350], [394, 351], [394, 350], [393, 351]].map(([x, y]) => addUnit(w, 'villager', 0, mid(x!), mid(y!))), had = store(rome).wood; expect(had).toBeGreaterThan(0); s.tick([{ player: 0, type: 'settle', from: rome.id, tx: 393, ty: 350, people: { villager: 4 }, goods: goods(0) }]); expect(reasons(w)).toEqual([]);
     const f = [...buildings(w, 0)].find(b => b.type === 'townCenter' && !b.complete)!; until(s, () => f.complete, 3000); let idlers = 0; for (let i = 0; i < 2000; i++) { s.tick(); idlers = Math.max(idlers, i % 10 ? 0 : us.filter(u => !u.order).length); } expect(idlers).toBe(0); expect(store(f).wood).toBeGreaterThan(0);
   });
   it('let someone shut in go on with what is in reach when the next goal is not', () => {
@@ -70,7 +71,7 @@ describe('towns across the sea', () => {
     removeEntity(w, ship!); s.tick([{ player: 0, type: 'keep', town: to.id, soldiers: 40, goods: goods(5000) }]); for (let i = 0; i < 400; i++) { s.tick(); expect(reasons(w)).toEqual([]); }
   });
   it('have the names that lie there, and old names stay what they were', () => {
-    const w = europe().world, named = (name: string): string => { const [, x, y] = OVERSEAS.find(p => p[0] === name)!; return placeName(newTown(w, x - 2, y - 2).place); }; for (const n of ['Syracusae', 'Caralis', 'Londinium', 'Carthago', 'Aleria']) expect(named(n)).toBe(n);
+    const w = europe().world, named = (name: string): string => { const [, x, y] = OVERSEAS.find(p => p[0] === name)!; return placeName(newTown(w, x - 2, y - 2).place); }; for (const n of ['Syracusae', 'Caralis', 'Londinium', 'Utica', 'Aleria']) expect(named(n)).toBe(n);
     expect(placeName(PLACES.length)).toBe('Colonia 1'); expect(placeName(PLACES.length + 3)).toBe('Colonia 4'); expect(new Set([...PLACES, ...OVERSEAS].map(p => p[0])).size).toBe(PLACES.length + OVERSEAS.length); for (const [name, x, y] of OVERSEAS) if (!(x > 0 && y > 0 && x < w.size && y < w.size)) throw new Error(`${name} is off the map`);
   });
   it('are worth it: grain on Sicily, gold and stone on Sardinia, in every world', () => {

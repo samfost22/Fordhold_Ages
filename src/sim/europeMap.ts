@@ -139,10 +139,11 @@ export const TOWNS = {
   macedonians: [414, 206],
   germans: [157, 206],
   thracians: [402, 161],
+  carthaginians: [351, 408],
 } as const;
 /** Where Gauls from beyond the Alps gather: north of the Great St Bernard, the Spluegen and the Brenner. */
 export const GATHERINGS = [[160, 272], [176, 242], [190, 216]] as const;
-/** Names for towns and where they lay. The first eleven belong to the chief towns, in the order of TOWNS above in this file: Rome, then the peoples. */
+/** Names for towns and where they lay. The first eleven belong to the chief towns, in the order of TOWNS above in this file: Rome, then the peoples. Carthage came later and has its name in OVERSEAS. */
 export const PLACES: readonly (readonly [name: string, x: number, y: number])[] = [
   ['Rome', 301, 308], ['Clusium', 269, 292], ['Circeii', 324, 312], ['Malventum', 354, 287], ['Tarentum', 398, 261], ['Mediolanum', 189, 281], ['Segontia', 162, 431], ['Scodra', 382, 209],
   ['Pella', 415, 205], ['Mattium', 154, 207], ['Seuthopolis', 402, 161], ['Ostia', 301, 314], ['Antium', 313, 315], ['Veii', 297, 307], ['Cosa', 271, 316], ['Narnia', 288, 294],

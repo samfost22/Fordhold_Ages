@@ -14,7 +14,7 @@ import { addBuilding, addUnit, buildings, canPlace, distanceTo, population, remo
 import { all, arrive, carts, europe, field, forum, goods, mid, run, second, spot, store } from './helpers';
 
 /** The name of the chief town of a side. */
-const chief = (w: World, p: PlayerId): string => PLACES[Object.keys(TOWNS).indexOf(p ? w.europe!.peoples[p - 1]! : 'rome')]![0];
+const chief = (w: World, p: PlayerId): string => (w.europe!.peoples[p - 1] === 'carthaginians' ? 'Carthago' : PLACES[Object.keys(TOWNS).indexOf(p ? w.europe!.peoples[p - 1]! : 'rome')]![0]);
 const events = (s: Sim, commands: Command[] = []): string[] => { s.tick(commands); return s.world.events.map(e => (e.type === 'rejected' ? e.reason : e.type)); };
 
 describe('every town has a store of its own', { timeout: 60000 }, () => {

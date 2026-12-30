@@ -62,6 +62,9 @@ function boot(saved: Saved): void {
     if (e.type === 'truceOver') say(client, 'Prep time is over. Fighting is now allowed');
     if (e.type === 'raid' && e.on === client.me) { if (loop.sim.world.europe) tell(`The ${sideName(loop.sim.world, e.owner)} are marching against you`, null, true); else say(client, 'An enemy raid is on its way'); }
     if (e.type === 'gathering' && e.on === client.me) tell('Gauls are gathering beyond the Alps. Strengthen the north', null, true);
+    if (e.type === 'punicWar' && client.me === 0) tell('Carthage is at war with you. Its fleets will raid your ships and land armies on your coast', null, true);
+    if (e.type === 'fleet' && e.on === client.me) tell(`${e.kind === 'raid' ? `Carthage ${e.ticks ? 'gathers' : 'has sent'} ${e.size} warships against your ships` : `Carthage ${e.ticks ? 'gathers' : 'has sent'} an army of ${e.size} to land on your coast`} near ${placeName(e.place)}`, [e.x, e.y], true);
+    if (e.type === 'broken' && client.me === 0) tell('The fleet of Carthage is broken. It will stay at home for a while', null);
     if (e.type === 'fallen' && loop.sim.world.europe && e.owner !== client.me) tell(`The ${sideName(loop.sim.world, e.owner)} have fallen`, null);
     if (e.type === 'built' && e.owner === client.me && e.building === 'townCenter' && loop.sim.world.europe) { const f = [...forums(loop.sim.world, client.me)].at(-1); if (f?.town) tell(`${placeName(f.town.place)} is founded`, [f.tx + 2, f.ty + 2]); }
     if (e.type === 'taken') { const town = placeName(e.place), mine = e.owner === client.me, f = [...buildings(loop.sim.world)].find(b => b.town?.place === e.place), at: [number, number] | null = f ? [f.tx + 2, f.ty + 2] : null; if (e.by === client.me) tell(`${town} is yours, with its stores${e.people ? ` and ${e.people} people` : ''}`, at); else if (mine) tell(`${town} is lost. The ${sideName(loop.sim.world, e.by)} carry off its stores`, at, true); }

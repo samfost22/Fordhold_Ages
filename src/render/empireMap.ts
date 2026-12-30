@@ -18,6 +18,7 @@ export interface Marks {
   /** One line under the name of each of your towns, and the ones under attack. */ notes: ReadonlyMap<number, string>; alarm: ReadonlySet<number>;
   /** The way people would take, and whether there is danger. */ way: readonly number[] | null; danger: boolean;
   /** Settling: the upper corner of the Forum under the pointer, and whether it may stand there. */ site: { x: number; y: number; ok: boolean } | null; settling: boolean;
+  /** The stretch of coast that a fleet of Carthage is bound for. */ coast: { x: number; y: number; army: boolean } | null;
 }
 /** Soldiers of one side who stand close together on the screen, or carts, or ships. `to` is the tile they are bound for, as far as the viewer may know. */
 export interface Band { owner: PlayerId; units: Unit[]; x: number; y: number; carts: boolean; ships: boolean; to: number | null }
@@ -105,6 +106,7 @@ export class EmpireMap {
     const o = this.from!, k = cam.zoom / o.zoom, W = this.canvas.width, H = this.canvas.height; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#161b2d'; g.fillRect(0, 0, W, H); g.drawImage(this.land, W / 2 + (o.x - cam.x) * cam.zoom * dpr - (this.land.width * k) / 2, H / 2 + (o.y - cam.y) * cam.zoom * dpr - (this.land.height * k) / 2, this.land.width * k, this.land.height * k); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (m.settling) for (const b of this.towns()) this.ring(b.tx + 2, b.ty + 2, FOUNDING.apart, '#ff9d8a90', 1.5, '#ff514826');
     for (const b of this.bands) if (b.to !== null) { const u = b.units[0]!, way = wayOf(w, tileOf(u.y) * N + tileOf(u.x), b.to, b.ships); if (way) this.dashes(way, b.carts ? '#ffd98a' : b.ships ? '#bfe3ff' : '#ffffff', 1.6, now); }
+    if (m.coast) { const { x, y, army } = m.coast, k = (now / 1400) % 1; this.ring(x + 0.5, y + 0.5, 5 + 9 * k, `rgba(255,81,64,${(1 - k).toFixed(2)})`, 3); this.ring(x + 0.5, y + 0.5, 9, '#ff7a5c', 2, army ? '#ff514838' : '#ff514822'); }
     if (m.way) this.dashes(m.way, m.danger ? '#ff7a5c' : '#9be07a', 3.4, now);
     for (const b of this.bands) this.band(b, m);
     // Names keep out of each other's way. Your own towns choose first.

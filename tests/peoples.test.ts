@@ -5,7 +5,7 @@ import { AI_LEVELS, PEOPLE, UNITS } from '../src/sim/data';
 import { PEOPLES, sideName } from '../src/sim/europe';
 import { nearestFoe } from '../src/sim/near';
 import { chooseRivals } from '../src/sim/rivals';
-import { close } from '../src/sim/routes';
+import { close, landOf } from '../src/sim/routes';
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
 import { ONE, type Building, type PlayerId, type SideId, type Unit, type UnitType, type World } from '../src/sim/types';
@@ -22,7 +22,7 @@ const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle 
 
 describe('the peoples of Europe', { timeout: 60000 }, () => {
   it('train the soldiers of their own people and nobody else\'s', () => {
-    const w = europe(1).world, own: Partial<Record<SideId, UnitType[]>> = { rome: ['veles'], gallic: ['gaul', 'chariot'], greek: ['pikeman', 'archer'], macedonian: ['pikeman', 'archer', 'elephant'], iberian: ['spaniard'] };
+    const w = europe(1).world, own: Partial<Record<SideId, UnitType[]>> = { rome: ['veles'], gallic: ['gaul', 'chariot'], greek: ['pikeman', 'archer'], macedonian: ['pikeman', 'archer', 'elephant'], iberian: ['spaniard'], punic: ['elephant', 'libyan', 'numidian', 'spaniard'] };
     for (const [p, { side: s }] of w.players.entries()) expect(FIGHTERS.filter(t => knows(w, p, t)).sort(), sideName(w, p)).toEqual([...(own[s] ?? [])].sort());
     for (const p of w.players) p.level = 1; expect(canTrain(w, side('macedonians'), 'elephant')).toBe(false); w.players[side('macedonians')]!.level = 3; expect(canTrain(w, side('macedonians'), 'elephant')).toBe(true);
     const f = field().world; f.players[1]!.side = 'italic'; expect(FIGHTERS.some(t => knows(f, 0, t) || knows(f, 1, t))).toBe(false);
@@ -44,7 +44,7 @@ describe('the peoples of Europe', { timeout: 60000 }, () => {
     }
   });
   it('a third neighbor of Rome has to look elsewhere', () => {
-    const w = europe(1).world, a = forum(w, 0); [side('latins'), side('greeks'), side('gauls'), side('germans')].forEach((p, i) => { const f = forum(w, p); f.tx = a.tx + (i % 2 ? -1 : 1) * (18 + i); f.ty = a.ty + (i > 1 ? 1 : -1) * (18 + i); });
+    const w = europe(1).world, a = forum(w, 0), set: Building[] = []; [side('latins'), side('greeks'), side('gauls')].forEach(p => { const f = forum(w, p), land = landOf(w, (a.ty + 2) * w.size + a.tx + 2); let bd = Infinity; for (let y = a.ty - 40; y < a.ty + 40; y++) for (let x = a.tx - 40; x < a.tx + 40; x++) { const d = (x - a.tx) ** 2 + (y - a.ty) ** 2; if (d >= 18 ** 2 && d < bd && set.every(b => (x - b.tx) ** 2 + (y - b.ty) ** 2 > d * 1.3) && landOf(w, (y + 2) * w.size + x + 2) === land) { bd = d; f.tx = x; f.ty = y; } } set.push(f); });
     chooseRivals(w); const r = w.europe!.rivals, all = [...w.players.keys()].slice(0, 11), nearest = (p: PlayerId): PlayerId => all.filter(t => t !== p).sort((x, y) => far(forum(w, p), forum(w, x)) - far(forum(w, p), forum(w, y)))[0]!;
     expect(all.filter(p => p && nearest(p) === 0).length).toBeGreaterThan(PEOPLE.foes); expect(all.filter(p => r[p] === 0).length).toBe(PEOPLE.foes); expect(r[side('latins')]).toBe(0); for (const p of all) if (p) expect(r[p]).not.toBeNull();
   });

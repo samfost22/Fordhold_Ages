@@ -160,7 +160,7 @@ export class Empire {
   }
   private marks(): Parameters<EmpireMap['draw']>[1] {
     const { seen } = this, notes = new Map<number, string>(), alarm = new Set<number>(), guards = new Set<number>(); for (const r of seen) { notes.set(r.town.id, r.need === 3 ? r.what : `${r.folk.villagers.length} villager${r.folk.villagers.length === 1 ? '' : 's'}, ${r.soldiers} soldier${r.soldiers === 1 ? '' : 's'}`); if (r.need === 3) alarm.add(r.town.id); for (const u of r.folk.guards) guards.add(u.id); }
-    const site = this.mode === 'settle' && this.pointer ? this.site(...this.map.cam.toTile(...this.pointer)) : this.move.at ? { x: this.move.at[0], y: this.move.at[1], ok: true } : null; return { me: this.c.me, at: this.at, selection: new Set(this.c.selection), guards, notes, alarm, way: this.move.way, danger: this.move.danger, site, settling: this.mode === 'settle' };
+    const fleet = this.c.me === 0 ? this.loop.sim.world.europe?.punic?.venture : null, site = this.mode === 'settle' && this.pointer ? this.site(...this.map.cam.toTile(...this.pointer)) : this.move.at ? { x: this.move.at[0], y: this.move.at[1], ok: true } : null; return { me: this.c.me, at: this.at, selection: new Set(this.c.selection), guards, notes, alarm, way: this.move.way, danger: this.move.danger, site, settling: this.mode === 'settle', coast: fleet ? { x: fleet.x, y: fleet.y, army: fleet.kind === 'landing' } : null };
   }
   draw(now: number): void { this.map.draw(now, this.marks()); }
 }

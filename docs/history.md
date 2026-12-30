@@ -136,7 +136,7 @@ The passages on the Gauls below were read in Paton's translation of [Polybius, b
 | Woods that grow back | Romans kept woods for regular felling, *silva caedua*, that grew again from the stump. Ancient passages named in a [study of Roman forestry](https://traj.openlibhums.org/article/3898/galley/5486/download): Columella 4.33.4, Pliny 16.134, Virgil, Georgics 2.17. Taken from a search summary, not read in full | The practice is good. That a tree stands again after 32 minutes, two years of the game, is ours. No source gave us a number, and a full-grown tree takes far longer |
 | Whom each people goes for, and that they never wipe each other out | Nothing. The real Latins, Samnites and Gauls all met their end as free peoples | A game rule, so that the world stays alive |
 
-### The ten peoples and their chief towns
+### The eleven peoples and their chief towns
 The facts below come from summaries of these pages. The pages were not read in full.
 
 | People | Chief town here | Basis | Sure? |
@@ -151,8 +151,27 @@ The facts below come from summaries of these pages. The pages were not read in f
 | Iberians | Segontia | Cato attacked a Seguntia of the Celtiberians in vain in 195 BC. Usually taken for today's Siguenza ([Arevaci](https://en.wikipedia.org/wiki/Arevaci)) | Fair. It was a town of Celtiberians, and the game uses "Iberians" for everyone in Spain |
 | Thracians | Seuthopolis | Founded by Seuthes III as his capital, about 325 to 315 BC ([Seuthopolis](https://en.wikipedia.org/wiki/Seuthopolis)) | Good for the town and the place, later than the first eras here |
 | Germans | Mattium | Chief place of the Chatti, burned by Germanicus in AD 15 ([Tacitus, Annals 1.56](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Tacitus/Annals/1D*.html)) | Its site has not been found, somewhere near Fritzlar. The name is known only from the time of the emperors |
+| Carthaginians | Carthago | The city itself, near today's Tunis. Its place comes from the same coordinates as the other towns | Good |
 
 How strong each people is, and which land belongs to it, are game rules. The nearest are weak so that a young Rome can live beside them.
+
+### Carthage and the war at sea
+The passages marked "read there" were read in the translation on the linked page.
+
+| In the game | Basis | Sure? |
+|---|---|---|
+| Carthage settles on western Sicily and in Sardinia | [Polybius 1.10](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/1*.html), read there: it held "all the islands in the Sardinian and Tyrrhenian Seas" and was close to being lord of the rest of Sicily | Good. In truth it was there long before Rome's first ship. In the game it has to build these towns, so that you can be faster |
+| It hires Libyans, Numidian riders and Spanish swordsmen | [Polybius 1.17.4, 1.19.2 and 1.67.7](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/1*.html), read there: Ligurians, Celts "and still more Iberians", Numidian horse, and Libyans as the largest part | Good. Ligurians, Celts, Balearic slingers and Greeks were there too. The game's Slinger stands for the Balearic ones |
+| Elephants | [Polybius 1.19.2](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/1*.html), read there: about fifty of them near Agrigentum | Good. Here they cross in Transports like everybody else |
+| Its fleets raid the coast of Italy | [Polybius 1.20.7 and 1.56.2](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/1*.html), read there: Italy was "frequently ravaged by naval forces" while Libya stayed unharmed, and Hamilcar Barcas "started with the fleet to ravage the Italian coast" | Good for the raids. That they come at intervals, and that you hear of them 90 seconds ahead, are game rules |
+| Its armies land in Italy | Hannibal came over the Alps in 218 BC, and his brother Mago landed in Liguria in 205 BC. From general knowledge, not looked up | A liberty. Large landings near Rome never happened |
+| War begins with the Early Republic, or when you set foot on its shores | [Polybius 1.10 to 1.11 and 1.20](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/1*.html): the war of 264 BC began over Messana on Sicily | Fair. That the era alone is enough is a game rule |
+| Peace after its fleet is broken | After the Aegates Islands in 241 BC Carthage asked for peace. From general knowledge, not looked up | A game rule |
+| Woods around Carthage | Nothing was looked up. Africa on this map has hardly any trees, and a fleet needs wood | An assumption |
+| 2 Triremes for Illyrians | [Polybius 2.3](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/2*.html), read there: a hundred light boats with 5,000 men | They had ships, but light boats and no Triremes. An assumption |
+| 3 Triremes for Macedonians | [Polybius 5.109.3](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Polybius/5*.html), read there: Philip V built a hundred galleys, with the Illyrians as his model | They had ships, mostly later than the first eras here. The number is an assumption |
+| 3 Triremes for Greeks | [Strabo 6.3.4](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Strabo/6C*.html), read there: Tarentum once had the largest fleet in its part of the world | Good that they had a fleet. The number is an assumption |
+| 2 Triremes for Etruscans | [Strabo 5.2.2](https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Strabo/5B*.html), read there, calls them pirates | Good that they were at sea. The number is an assumption |
 
 **Rome gets here far too early.** It reached most of these lands long after the eras built so far. The living Europe is a "what if", not a chronicle.
 

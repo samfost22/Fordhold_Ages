@@ -290,7 +290,7 @@ def write(ground):
         for name, (lon, lat) in TOWNS.items(): x, y = tile(lon, lat); f.write(f"  {name}: [{math.floor(x)}, {math.floor(y)}],\n")
         f.write('} as const;\n')
         f.write('/** Where Gauls from beyond the Alps gather: north of the Great St Bernard, the Spluegen and the Brenner. */\nexport const GATHERINGS = [' + ', '.join('[%d, %d]' % tuple(math.floor(v) for v in tile(*q)) for q in GATHERINGS) + '] as const;\n')
-        f.write('/** Names for towns and where they lay. The first eleven belong to the chief towns, in the order of TOWNS above in this file: Rome, then the peoples. */\nexport const PLACES: readonly (readonly [name: string, x: number, y: number])[] = [\n')
+        f.write('/** Names for towns and where they lay. The first eleven belong to the chief towns, in the order of TOWNS above in this file: Rome, then the peoples. Carthage came later and has its name in OVERSEAS. */\nexport const PLACES: readonly (readonly [name: string, x: number, y: number])[] = [\n')
         where = [(name, *(math.floor(v) for v in tile(*q))) for name, q in PLACES.items()]
         for i in range(0, len(where), 8): f.write('  ' + ' '.join("['%s', %d, %d]," % p for p in where[i:i + 8]) + '\n')
         f.write('];\n')
@@ -302,9 +302,10 @@ def write(ground):
 
 
 TOWNS = {
-    # Rome, Clusium, the Latin coast, Malventum, Tarentum, Mediolanum, the upper Ebro, Scodra, Pella, the land east of the Rhine, Seuthopolis.
+    # Rome, Clusium, the Latin coast, Malventum, Tarentum, Mediolanum, the upper Ebro, Scodra, Pella, the land east of the Rhine, Seuthopolis, Carthage.
     'rome': (12.52, 41.93), 'etruscans': (11.75, 42.95), 'latins': (13.72, 41.38), 'samnites': (15.05, 41.12), 'greeks': (17.0, 40.65), 'gauls': (9.2, 45.5), 'iberians': (-2.6, 41.0),
     'illyrians': (19.5, 42.1), 'macedonians': (22.3, 40.8), 'germans': (9.6, 51.0), 'thracians': (25.4, 42.6),
+    'carthaginians': (10.33, 36.85),
 }
 
 

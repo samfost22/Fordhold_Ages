@@ -42,18 +42,17 @@ Codes from the seven-age version still load. Footmen become Spear Militia, bowme
 ## Known limits
 - The enemy is scripted and knows the map layout. It gets no bonus income, but it calls up 8 extra fighters once you hold a province and 20 once you hold two. The map shows how many. It advances, researches and builds towers, but not walls.
 - A match ends when a Forum falls, or when a side has lost all its people and cannot pay for anyone new. There are no other ways to win.
-- In the living Europe the peoples weaken each other but never wipe each other out, by rule. The Gauls from beyond the Alps come from outside the map's towns, so nobody pays for them. Carthage pays, but it knows where your ships and towns are, as every rival does, and it chooses its goals by chance. Standing orders send ships only while some are free. Carts cannot board.
+- In the living Europe the peoples weaken each other but never wipe each other out, by rule. The Gauls from beyond the Alps come from outside the map's towns, so nobody pays for them. Carthage pays, but it knows where your ships and towns are, as every rival does, and it chooses its goals by chance. Standing orders send ships only while some are free. Carts cannot board. Mines never fill up again, so after an hour a people in a small corner, above all the Greeks of Tarentum, can stand idle for a while.
 - Touch controls are basic.
 - Balance has been measured by the computer playing both sides, not by people. The numbers are in [docs/balance.md](docs/balance.md).
 - Rewards add up without a limit. That is fine for three provinces, but a longer campaign will need a cap or a choice.
 - In a famous battle elephants never panic, there are no hills, and nobody is chased down after an army breaks. How well each kind of soldier fights is an assumption, the same for both sides. Some battles are therefore much harder from one side, and the battle page says which.
 
 ## Roadmap
-1. Ships and the Punic Wars: harbors, warships, transports, the islands and Africa
-2. Better soldiers: formations, hold or chase, patrols, experience, and panic in the famous battles
-3. Richer towns: more kinds of buildings, a market, eras that are earned
-4. World setup: kinds and sizes of maps, starting goods, choice of side
-5. More famous battles, such as Trebia, Trasimene, Carrhae, Alesia and Pharsalus. A battle is an entry in `src/sim/battles.ts`. Sea battles would need ships first
-6. Claude as the enemy leader: names its civilization, sets the plan, adapts and sends messages, with the scripted AI carrying out orders
-7. Heroes, and upgrade points per unit type
-8. Custom win conditions for scenarios
+1. Better soldiers: formations, hold or chase, patrols, experience, and panic in the famous battles
+2. Richer towns: more kinds of buildings, a market, eras that are earned
+3. World setup: kinds and sizes of maps, starting goods, choice of side
+4. More famous battles, such as Trebia, Trasimene, Carrhae, Alesia and Pharsalus, or a sea battle like Mylae. A battle on land is an entry in `src/sim/battles.ts`. Blocks at sea would be new
+5. Claude as the enemy leader: names its civilization, sets the plan, adapts and sends messages, with the scripted AI carrying out orders
+6. Heroes, and upgrade points per unit type
+7. Custom win conditions for scenarios

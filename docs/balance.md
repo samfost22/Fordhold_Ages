@@ -171,7 +171,20 @@ So rivals that get there first are not what brings Rome down. The era gives them
 | 1 Quinquereme with a boarding bridge against 1 without | 100% | 200 |
 | 1 Trireme with a boarding bridge against 1 without | 89% | 200 |
 
-**The boarding bridge decides fights between equals**, as it did at Mylae. That is on purpose. It costs 500 goods, only Rome has it, and it makes winter worse. Whether that is enough once Carthage has a fleet has to be measured then.
+**The boarding bridge decides fights between equals**, as it did at Mylae. That is on purpose. It costs 500 goods, only Rome has it, and it makes winter worse.
+
+**It does not beat a larger fleet.** Measured again once Carthage had ships, 40 to 60 fights each:
+
+| With a boarding bridge | Against | Won |
+|---|---|---|
+| 3 Quinqueremes | 6 Triremes | 93% |
+| 5 Quinqueremes | 5 Quinqueremes | 98% |
+| 5 Quinqueremes | 6 Quinqueremes | 83% |
+| 5 Quinqueremes | 7 Quinqueremes | 10% |
+| 6 Triremes | 7 Triremes | 45% |
+| 6 Triremes | 8 Triremes | 0% |
+
+So it is worth about one ship in six, and it stays as it is.
 
 ## Carthage
 Three worlds of two hours, one on each difficulty. A script played Rome: it entered the Early Republic after 12 minutes, always had 60 soldiers, 4 Triremes and 8,000 goods, and never gave orders. So this shows what Carthage does, not how hard it is for a person.

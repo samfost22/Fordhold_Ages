@@ -33,9 +33,11 @@ export function think(w: World, me: PlayerId): Command[] {
   const afford = (c: Cost): boolean => RESOURCES.every(r => spent[r] >= (c[r] ?? 0));
   const spend = (c: Cost): void => { for (const r of RESOURCES) spent[r] -= c[r] ?? 0; };
   const builders = (x: number, y: number, n: number): Unit[] => vills.filter(u => u.order?.kind !== 'build' && !claimed.has(u.id)).sort((a, b) => dist2(a, x, y) - dist2(b, x, y) || a.id - b.id).slice(0, n);
+  // Carthage lies on a narrow cape between the sea and its woods, where a barracks may find no room close by.
+  const wide = land === null ? 16 : 28;
   const place = (t: BuildingType, cx: number, cy: number, rMin: number, n: number): void => {
     if (!afford(BUILDINGS[t].cost) || bs.some(b => !b.complete && b.type === t) || out.some(c => c.type === 'build')) return;
-    for (let r = rMin; r < 16; r++) for (let k = 0; k < 14; k++) {
+    for (let r = rMin; r < wide; r++) for (let k = 0; k < 14; k++) {
       const tx = cx + randInt(w, 2 * r + 1) - r, ty = cy + randInt(w, 2 * r + 1) - r;
       if (Math.max(Math.abs(tx - cx), Math.abs(ty - cy)) < rMin || outside(tx, ty) || !canPlace(w, t, tx, ty, me, t === 'farm' ? 0 : 1) || !close(w, (tc.ty + 4) * w.size + tc.tx + 1, ty * w.size + tx)) continue; // Fields can be walked over, so they need no gap.
       const team = builders(tx, ty, n); if (!team.length) return;
@@ -57,8 +59,9 @@ export function think(w: World, me: PlayerId): Command[] {
   const load: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const u of vills) if (u.order && (u.order.kind === 'gather' || u.order.kind === 'return')) load[u.order.resource]++;
   const need = (): ResourceKind[] => [...RESOURCES].sort((a, b) => (load[a] + stock[a] / 110) / share[a] - (load[b] + stock[b] / 110) / share[b]);
-  const assign = (u: Unit, choices: ResourceKind[]): void => { for (const r of choices) { const n = r === 'food' ? nearestSource(w, u, r, 16) ?? nearestNode(w, u, r, 45) : nearestNode(w, u, r, 45); if (n) { load[r]++; claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: n.id }); return; } } };
-  for (const u of vills) if (!u.order && !claimed.has(u.id)) assign(u, need());
+  const assign = (u: Unit, choices: ResourceKind[]): boolean => { for (const r of choices) { const n = r === 'food' ? nearestSource(w, u, r, 16) ?? nearestNode(w, u, r, 45) : nearestNode(w, u, r, 45); if (n) { load[r]++; claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: n.id }); return true; } } return false; };
+  // Where four found nothing in Europe the rest take turns: 30 people who all search far around in vain take 30 ms.
+  let vain = 0; for (const u of vills) if (!u.order && !claimed.has(u.id) && (!w.europe || vain < 4 || (u.id + Math.floor(w.tick / 20)) % 8 === 0) && !assign(u, need())) vain++;
   // A town that lost nearly everyone sees to food first, or it could never pay for another villager.
   if (vills.length < 4 && !afford(queueCost(w, me, 'villager'))) for (const u of vills) if (u.order?.kind === 'gather' && u.order.resource !== 'food' && !claimed.has(u.id)) assign(u, ['food']);
   if (w.tick % 180 < 20) { const order = need(), worst = order[3]!, u = vills.find(v => v.order?.kind === 'gather' && v.order.resource === worst && !v.carry && !claimed.has(v.id)); if (u) { load[worst]--; assign(u, order.slice(0, 1)); } }

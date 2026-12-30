@@ -11,7 +11,7 @@ import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { damage } from '../src/sim/systems/combat';
 import { forums, placeName, sum, wealth } from '../src/sim/towns';
 import { ONE, type Building, type SimEvent, type Unit, type UnitType, type World } from '../src/sim/types';
-import { addBuilding, addUnit, afloat, bears, buildings, canPlace, defeat, isSea, removeEntity, stormy, tileOf, units, warship } from '../src/sim/world';
+import { addBuilding, addNode, addUnit, afloat, bears, buildings, canPlace, defeat, isSea, removeEntity, stormy, tileOf, units, warship } from '../src/sim/world';
 import { forum, goods, mid, run } from './helpers';
 import { room } from './port';
 
@@ -94,7 +94,11 @@ describe('Carthage', { timeout: 60000 }, () => {
     const { s, home, harbor } = carthage({ level: 3 }); home.town!.store = goods(1000, 1000, 1000, 1000); run(s, 102); expect(harbor.queue.map(q => q.type)).toEqual(['transport']); expect(home.town!.store.wood).toBe(1000 - UNITS.transport.cost.wood!); expect(home.town!.store.gold).toBeLessThanOrEqual(1000 - UNITS.transport.cost.gold!);
     // In a whole world nobody appears whom nobody trained, wherever they are.
     const a = new Sim({ seed: 2, ai: NEW, europe: true, startEra: 3 }), v = a.world; let n = folk(v) + mine(v).filter(afloat).length, worth = 0; const yard = (): number => [...buildings(v, SIDE)].filter(b => b.type === 'harbor' || b.type === 'townCenter').length; let sites = yard();
-    for (let i = 0; i < 7200; i++) { const before = sum(wealth(v, SIDE)); a.tick(); const trained = v.events.filter(e => e.type === 'trained' && e.owner === SIDE).length, now = folk(v) + mine(v).filter(afloat).length, more = yard(); expect(now).toBeLessThanOrEqual(n + trained); if (more > sites) expect(sum(wealth(v, SIDE))).toBeLessThan(before - 100); worth += trained; n = now; sites = more; } expect(worth).toBeGreaterThan(10); expect(sites).toBeGreaterThan(1);
+    for (let i = 0; i < 9000; i++) { const before = sum(wealth(v, SIDE)); a.tick(); const trained = v.events.filter(e => e.type === 'trained' && e.owner === SIDE).length, now = folk(v) + mine(v).filter(afloat).length, more = yard(); expect(now).toBeLessThanOrEqual(n + trained); if (more > sites) expect(sum(wealth(v, SIDE))).toBeLessThan(before - 100); worth += trained; n = now; sites = more; } expect(worth).toBeGreaterThan(10); expect(sites).toBeGreaterThan(1);
+  });
+  it('never puts a harbor on a shore that a wood shuts off', () => {
+    const { s, w, home, harbor } = carthage({ rich: true }), [x, y] = [harbor.tx, harbor.ty]; crew(w, 'villager', 6); removeEntity(w, harbor); for (let j = -2; j <= 4; j++) for (let i = -2; i <= 4; i++) if (Math.max(Math.abs(i - 1), Math.abs(j - 1)) === 3 && canPlace(w, 'road', x + i, y + j, SIDE)) addNode(w, 'tree', x + i, y + j); expect(canPlace(w, 'harbor', x, y, SIDE)).toBe(true);
+    const yard = (): Building | undefined => [...buildings(w, SIDE)].find(b => b.type === 'harbor'); for (let i = 0; i < 4000 && !yard()?.complete; i++) s.tick(); expect(yard()?.complete).toBe(true); expect([yard()!.tx, yard()!.ty]).not.toEqual([x, y]); expect(landOf(w, yard()!.ty * w.size + yard()!.tx)).toBe(land(w, home));
   });
   it('settles in the west of Sicily and on Sardinia, builds harbors there, and its ships bring the goods home', () => {
     const { s, w, home } = carthage({ transports: 2, rich: true, soldiers: 10 }); crew(w, 'villager', 20); let sent = 0; for (let i = 0; i < 14400 && sent < 2; i++) { s.tick(); sent += w.events.filter(e => e.type === 'delivered' && e.owner === SIDE && e.place === home.town!.place).length; }

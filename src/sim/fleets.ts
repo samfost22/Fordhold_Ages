@@ -4,6 +4,7 @@ import { FLEET, UNITS } from './data';
 import { PEOPLES } from './europe';
 import { OVERSEAS } from './europeMap';
 import { len, randInt } from './math';
+import { around } from './ranks';
 import { alongShore, ashore, beach, footway, landOf } from './routes';
 import { fleetOf, harborOf, tend } from './systems/crossings';
 import { nearestNode } from './systems/gathering';
@@ -50,7 +51,9 @@ function shipyard(w: World, p: PlayerId, tc: Building, fleet: readonly (readonly
 /** Has `many` of these villagers build a harbor on the closest shore that belongs to the town. */
 function quayside(w: World, p: PlayerId, b: Building, vills: readonly Unit[], many: number): Command[] {
   const N = w.size, R = FLEET.reach, land = landOf(w, door(w, b)); if (levelOf(w, 'harbor') > w.players[p]!.level || !spare(b.town!.store, buildCost(w, p, 'harbor'), 0)) return [];
-  const foreign = abroad(w, p); let best: [number, number] | null = null, bd = R * 1000; for (let y = Math.max(1, b.ty - R); y < Math.min(N - 4, b.ty + R); y++) for (let x = Math.max(1, b.tx - R); x < Math.min(N - 4, b.tx + R); x++) if (landOf(w, y * N + x) === land && canPlace(w, 'harbor', x, y, p) && !foreign(x, y)) { const d = Math.max(footway(w, gate(w, b), y * N + x) ?? Infinity, len(x - b.tx, y - b.ty) * 1000); if (d < bd) { bd = d; best = [x, y]; } }
+  // `footway` knows nothing of trees, and a shore behind a thick wood would never be finished.
+  const open = new Set(around(w, gate(w, b), 4 * R * R, p)), handy = (x: number, y: number): boolean => { for (let i = -1; i <= 3; i++) if (open.has((y - 1) * N + x + i) || open.has((y + 3) * N + x + i) || open.has((y + i) * N + x - 1) || open.has((y + i) * N + x + 3)) return true; return false; };
+  const foreign = abroad(w, p); let best: [number, number] | null = null, bd = R * 1000; for (let y = Math.max(1, b.ty - R); y < Math.min(N - 4, b.ty + R); y++) for (let x = Math.max(1, b.tx - R); x < Math.min(N - 4, b.tx + R); x++) if (landOf(w, y * N + x) === land && canPlace(w, 'harbor', x, y, p) && !foreign(x, y)) { const d = Math.max(footway(w, gate(w, b), y * N + x) ?? Infinity, len(x - b.tx, y - b.ty) * 1000); if (d < bd && handy(x, y)) { bd = d; best = [x, y]; } }
   if (!best) return []; const [x, y] = best, far = (u: Unit): number => len(tileOf(u.x) - x, tileOf(u.y) - y), team = vills.filter(u => u.order?.kind !== 'build' && u.order?.kind !== 'cross' && landOf(w, tile(w, u)) === land).sort((a, c) => far(a) - far(c) || a.id - c.id).slice(0, many);
   return team.length ? [{ player: p, type: 'build', units: team.map(u => u.id), building: 'harbor', tx: x, ty: y }] : [];
 }

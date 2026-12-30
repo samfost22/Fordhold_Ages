@@ -86,16 +86,19 @@ export function createEurope(o: WorldOptions): World {
     for (let y = Math.floor(at / N) - 12; y <= Math.floor(at / N) + 12; y++) for (let x = (at % N) - 12; x <= (at % N) + 12; x++) if (apart([x, y], [at % N, Math.floor(at / N)]) <= 144 && (!punic || apart([x, y], [towns[punic]![0] + 1, towns[punic]![1] + 1]) > 49) && HEAP.every(([a, b]) => { const e = grass(x + a, y + b) && !kept[(y + b) * N + x + a] ? w.entities.get(w.occupancy[(y + b) * N + x + a]!) : null; return e === undefined || (e?.kind === 'node' && e.type === 'tree'); }) && landOf(w, y * N + x) === land) all.push([x, y]);
     if (!all.length) continue; const [x, y] = all[randInt(w, all.length)]!; for (let j = -1; j <= 3; j++) for (let k = -1; k <= 3; k++) fell(w, x + k, y + j); cluster(kind, [x, y], 7);
   }
-  const rome = landOf(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1); trails(w, towns.filter(([x, y]) => landOf(w, (y + 4) * N + x + 1) === rome)); clearings(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1);
+  const rome = landOf(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1); trails(w, towns.filter(([x, y]) => landOf(w, (y + 4) * N + x + 1) === rome), punic > 0); clearings(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1);
   const cleared = new Set([landOf(w, (towns[0]![1] + 4) * N + towns[0]![0] + 1)]);
   // Carthage has woods of its own, so it needs its own ways out of them: along the coast in both directions, and to every mine in Africa.
-  if (punic) { const at = towns[punic]!, gate = (at[1] + 4) * N + at[0] + 1; trails(w, [at, ...(['Utica', 'Hadrumetum'] as const).flatMap((n): P[] => { const t = over.get(n); return t ? [[(t % N) - 1, Math.floor(t / N) - 4]] : []; })]); clearings(w, gate); cleared.add(landOf(w, gate)); }
+  if (punic) { const at = towns[punic]!, gate = (at[1] + 4) * N + at[0] + 1; trails(w, [at, ...(['Utica', 'Hadrumetum'] as const).flatMap((n): P[] => { const t = over.get(n); return t ? [[(t % N) - 1, Math.floor(t / N) - 4]] : []; })], true); clearings(w, gate); cleared.add(landOf(w, gate)); }
   for (const at of over.values()) if (at !== null && !cleared.has(landOf(w, at))) { cleared.add(landOf(w, at)); clearings(w, at); }
   // Where trees made the way to something too long after all, there is more of it on the near side.
   // What is added can stand in the way of something else, hence the second look.
+  const gates = towns.map(([x, y]) => (y + 4) * N + x + 1), joined = (): boolean => { const all = onFoot(w, gates[0]!, Infinity); return gates.every(g => landOf(w, g) !== rome || all.has(g)); };
   for (const at of [...towns, ...towns]) {
     const seen = new Set<NodeType>(); for (const t of onFoot(w, (at[1] + 4) * N + at[0] + 1, 20).keys()) for (const to of [t + 1, t - 1, t + N, t - N]) { const e = w.entities.get(w.occupancy[to]!); if (e?.kind === 'node') seen.add(e.type); }
-    for (const t of kinds) if (!seen.has(t)) { const near = around(at), q = near(5, 17) ?? near(4, 20, 1); if (q) cluster(t, q, 5); }
+    for (const t of kinds) if (!seen.has(t)) { const near = around(at), q = near(5, 17) ?? near(4, 20, 1); if (!q) continue; const first = w.nextId; cluster(t, q, 5);
+      // In a narrow place even this can close the only way to a town. Then it has to go again. Worlds with ten peoples stay as they were.
+      if (punic && !joined()) for (let id = first; id < w.nextId; id++) removeEntity(w, w.entities.get(id)!); }
   }
   peoplesOf(w, o.difficulty); return w;
 }
@@ -139,9 +142,9 @@ function site(w: World, kept: Uint8Array, x: number, y: number): P {
 function onFoot(w: World, start: number, far: number): Map<number, number> {
   const N = w.size, d = new Map([[start, 0]]); for (const [t, k] of d) if (k < far) for (const to of [t + 1, t - 1, t + N, t - N]) if (!d.has(to) && !isBlocked(w, to)) d.set(to, k + 1); return d;
 }
-/** Cuts a way through the woods wherever they would close the land between one town and the next. */
-export function trails(w: World, towns: readonly P[]): void {
-  const N = w.size, gate = ([x, y]: P): number => (y + 4) * N + x + 1, grid: PathGrid = { size: N, blocked: t => closed(w, t) || isEdge(w, t), least: 1000, cost: t => (w.occupancy[t] ? 5000 : 1000) }, joined: P[] = [towns[0]!], left = towns.slice(1);
+/** Cuts a way through the woods wherever they would close the land between one town and the next. With `past` it goes around mines, which nobody can clear away. Worlds with ten peoples stay as they were. */
+export function trails(w: World, towns: readonly P[], past = false): void {
+  const N = w.size, mine = (t: number): boolean => { const e = w.entities.get(w.occupancy[t]!); return e?.kind === 'node' && e.type !== 'tree'; }, gate = ([x, y]: P): number => (y + 4) * N + x + 1, grid: PathGrid = { size: N, blocked: t => closed(w, t) || isEdge(w, t) || (past && !!w.occupancy[t] && mine(t)), least: 1000, cost: t => (w.occupancy[t] ? 5000 : 1000) }, joined: P[] = [towns[0]!], left = towns.slice(1);
   while (left.length) {
     let a = joined[0]!, k = 0, bd = Infinity; for (const q of joined) left.forEach((t, i) => { const d = apart(q, t); if (d < bd) { bd = d; a = q; k = i; } });
     const b = left.splice(k, 1)[0]!, to = gate(b); joined.push(b);

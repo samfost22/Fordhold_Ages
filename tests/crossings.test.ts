@@ -7,6 +7,7 @@ import { Sim } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { overseas } from '../src/sim/systems/crossings';
 import { addBuilding, addUnit, afloat, buildings, isBlocked, nodes, removeEntity, tileOf, units } from '../src/sim/world';
+import { around } from '../src/sim/ranks';
 import { goods, mid, run } from './helpers';
 import { FULL, SICILY, ashoreOn, at, folk, go, idle, island, people, port, reasons, room, ships, until } from './port';
 
@@ -26,7 +27,7 @@ describe('crossing the sea', () => {
     const { s, w, rome } = port(), us = people(w, rome, FULL * 4); s.tick([go(us)]); const t = w.tick; let last = t; until(s, () => { for (const u of units(w, 0)) if (u.order?.kind === 'cross' && !u.order.ship) last = w.tick; return idle(w)(); }, 12000); expect(last - t).toBeGreaterThan(CROSSING.patience * 20 + 100); expect(ashoreOn(w, SICILY).length).toBe(FULL * 4);
   });
   it('those who wait at the shore strike back, and then still cross', () => {
-    const { s, w, rome, harbor, ships: [ship] } = port(), us = people(w, rome, 8); removeEntity(w, ship!); harbor.queue.push({ type: 'transport', progress: -600 }); s.tick([go(us)]); until(s, () => us.every(u => u.order?.kind === 'cross' && !u.path.length), 600); const foe = addUnit(w, 'militia', 1, us[0]!.x + 4 * 1024, us[0]!.y); expect(isBlocked(w, at(w, foe))).toBe(false); until(s, () => !w.entities.has(foe.id), 600, true); until(s, idle(w), 6000, true); expect(ashoreOn(w, SICILY).length).toBeGreaterThan(5);
+    const { s, w, rome, harbor, ships: [ship] } = port(), us = people(w, rome, 8); removeEntity(w, ship!); harbor.queue.push({ type: 'transport', progress: -600 }); s.tick([go(us)]); until(s, () => us.every(u => u.order?.kind === 'cross' && !u.path.length), 600); const near = around(w, at(w, us[0]!), 60, 1).at(-1)!, foe = addUnit(w, 'militia', 1, mid(near % w.size), mid(Math.floor(near / w.size))); until(s, () => !w.entities.has(foe.id), 600, true); until(s, idle(w), 6000, true); expect(ashoreOn(w, SICILY).length).toBeGreaterThan(5);
   });
   it('is only for sides that a person leads', () => {
     const { w, rome } = port(), us = people(w, rome, 2), goal: [number, number] = [SICILY[0], SICILY[1]]; expect(overseas(w, us, ...goal).length).toBe(2); w.players[0]!.ai = {} as never; expect(overseas(w, us, ...goal)).toEqual([]);

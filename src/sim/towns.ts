@@ -36,6 +36,10 @@ export function pay(from: Stock, c: Cost): void { for (const r of RESOURCES) fro
 
 /** Towns carry a number instead of a name: an index into PLACES, or from OVERSEAS_FROM on into OVERSEAS. Any other stands for a town without a known place nearby. */
 export const placeName = (place: number): string => PLACES[place]?.[0] ?? OVERSEAS[place - OVERSEAS_FROM]?.[0] ?? `Colonia ${place - PLACES.length + 1}`;
+/** The number of the known place closest to a tile, for telling a person which coast is meant. */
+export function placeNear(tx: number, ty: number): number {
+  let place = 0, bd = Infinity; for (const [list, from] of [[PLACES, 0], [OVERSEAS, OVERSEAS_FROM]] as const) list.forEach(([, x, y], k) => { const d = (x - tx) * (x - tx) + (y - ty) * (y - ty); if (d < bd) { bd = d; place = from + k; } }); return place;
+}
 /** The closest known place whose name is still free, at most this many tiles away. */
 const NAMED = 45;
 export function newTown(w: World, tx: number, ty: number): Town {
@@ -48,7 +52,7 @@ export function newTown(w: World, tx: number, ty: number): Town {
 export function chartTowns(w: World): void {
   const chief = Object.keys(TOWNS); w.players.forEach((p, i) => {
     const own = [...w.sites.values()].filter(b => b.owner === i && isForum(b) && !b.town), first = own.find(b => b.complete); if (!first) return;
-    const home = chief.indexOf(i ? w.europe!.peoples[i - 1] ?? '' : 'rome'); first.town = { place: home, store: p.stock, keep: noKeep(), wary: 0 }; p.stock = empty(); for (const b of own) b.town ??= newTown(w, b.tx, b.ty);
+    const id = i ? w.europe!.peoples[i - 1] ?? '' : 'rome', home = chief.indexOf(id); first.town = { place: id === 'carthaginians' ? OVERSEAS_FROM + OVERSEAS.findIndex(([name]) => name === 'Carthago') : home, store: p.stock, keep: noKeep(), wary: 0 }; p.stock = empty(); for (const b of own) b.town ??= newTown(w, b.tx, b.ty);
   });
 }
 /** Seconds for so many thousandths of a tile at `speed`, without any road. */

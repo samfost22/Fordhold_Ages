@@ -35,6 +35,8 @@ export const stormy = (w: World): boolean => w.europe !== null && winterAt(w.tic
 export const afloat = (u: { type: UnitType }): boolean => UNITS[u.type].sea === true;
 /** Ships that fight. They are no soldiers: `bears` says no. */
 export const warship = (u: { type: UnitType }): boolean => UNITS[u.type].marines !== undefined;
+/** Sides whose people and goods cross the sea by themselves: whoever is led by a person, and Carthage. */
+export const seafaring = (w: World, p: PlayerId): boolean => w.players[p]!.ai === null || w.europe?.punic?.side === p;
 /** Pass `mover` to let that player's units through their own finished gates. */
 export function isBlocked(w: World, tile: number, mover?: PlayerId): boolean {
   if (closed(w, tile) || (!w.battle && isEdge(w, tile))) return true;

@@ -21,10 +21,10 @@ const two = (far = 40): { s: Sim; w: World; rome: Building; b: Building } => { c
 
 describe('people move between towns', { timeout: 60000 }, () => {
   it('as many of each kind as were asked for, those without work first, and villagers find work on arrival', () => {
-    const { s, w, rome, b } = two(), v = people(w, rome, 'villager', 6), m = people(w, rome, 'militia', 5); for (const u of v.slice(0, 3)) u.order = { kind: 'build', target: rome.id };
+    const { s, w, rome, b } = two(60), v = people(w, rome, 'villager', 6), m = people(w, rome, 'militia', 5); for (const u of v.slice(0, 3)) u.order = { kind: 'build', target: rome.id };
     s.tick([{ player: 0, type: 'send', from: rome.id, to: b.id, goods: {}, people: { villager: 3, militia: 2, slinger: 9 } }]);
     const f = folk(w, b); expect(f.coming.map(u => u.id).sort((x, y) => x - y)).toEqual([...v.slice(3), ...m.slice(0, 2)].map(u => u.id)); expect(folk(w, rome).guards.length).toBe(3); expect(carts(w).length).toBe(0);
-    run(s, 2400); expect(folk(w, b).coming.length).toBe(0); expect(folk(w, b).guards.length).toBe(2); expect(folk(w, b).villagers.length).toBe(3); expect(v.slice(3).every(u => near(u, b) || u.order?.kind === 'gather')).toBe(true); expect(v.slice(3).some(u => u.order?.kind === 'gather' || u.order?.kind === 'return')).toBe(true);
+    for (let i = 0; i < 2400 && folk(w, b).coming.length; i++) s.tick(); run(s, 60); expect(folk(w, b).coming.length).toBe(0); expect(folk(w, b).guards.length).toBe(2); expect(folk(w, b).villagers.length).toBe(3); expect(v.slice(3).every(u => near(u, b) || u.order?.kind === 'gather')).toBe(true); expect(v.slice(3).some(u => u.order?.kind === 'gather' || u.order?.kind === 'return')).toBe(true);
   });
   it('those whose goal is lost on the way go to the closest town that is left', () => {
     const { s, w, rome, b } = two(60), [u] = people(w, rome, 'villager', 1); s.tick([{ player: 0, type: 'send', from: rome.id, to: b.id, goods: {}, people: { villager: 1 } }]); run(s, 200); expect(near(u!, rome)).toBe(false); b.owner = 1; s.tick(); expect(u!.order).toMatchObject({ kind: 'move', to: rome.id }); run(s, 900); expect(near(u!, rome)).toBe(true);

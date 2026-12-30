@@ -11,7 +11,7 @@ import { europe, forum, goods, mid, run, store } from './helpers';
 
 export const SICILY = [393, 350] as const, at = (w: World, u: Unit): number => tileOf(u.y) * w.size + tileOf(u.x), HOLD = UNITS.transport.hold!, FULL = HOLD / ABOARD.each;
 /** The place closest to (x, y) where something fits that is not blocked by trees or water. */
-export function room(w: World, type: 'harbor' | 'townCenter', x0: number, y0: number, r = 34): [number, number] {
+export function room(w: World, type: 'harbor' | 'townCenter' | 'tower', x0: number, y0: number, r = 34): [number, number] {
   let best: [number, number] | null = null, bd = Infinity; for (let y = y0 - r; y <= y0 + r; y++) for (let x = x0 - r; x <= x0 + r; x++) { const d = (x - x0) ** 2 + (y - y0) ** 2; if (d < bd && canPlace(w, type, x, y, 0) && landOf(w, y * w.size + x) === landOf(w, y0 * w.size + x0)) { bd = d; best = [x, y]; } } return best!;
 }
 export interface Scene { s: Sim; w: World; rome: Building; harbor: Building; ships: Unit[] }

@@ -28,7 +28,7 @@ export type NodeType = 'berries' | 'tree' | 'goldVein' | 'stoneOutcrop' | /** On
 /** Index into World.players. In a match of two sides 0 is Rome and 1 the rival. */
 export type PlayerId = number;
 /** Who a player leads. A key into SIDES, so later chapters can add rivals. */
-export type SideId = 'rome' | 'italic' /* Only in the living Europe. */ | 'gallic' | 'greek' | 'macedonian' | 'iberian';
+export type SideId = 'rome' | 'italic' /* Only in the living Europe. */ | 'gallic' | 'greek' | 'macedonian' | 'iberian' | 'punic';
 export type Difficulty = 0 | 1 | 2;
 export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
@@ -167,6 +167,7 @@ export type SimEvent =
   /** A warship has struck another ship, `hard` if not against the bow. */ | { type: 'rammed'; x: number; y: number; hard: boolean }
   /** A ship now belongs to `by`, with everyone on board who cannot fight and all goods. */ | { type: 'captured'; owner: PlayerId; by: PlayerId; x: number; y: number; ship: UnitType; people: number; goods: number }
   /** Living Europe: winter at sea comes in a minute, begins, or is over. */ | { type: 'winter'; phase: 'near' | 'here' | 'over' }
+  /** Living Europe: Carthage goes to war with Rome, a fleet of it sets out in so many ticks (0 for now), or its fleet is broken. */ | { type: 'punicWar' } | { type: 'fleet'; on: PlayerId; kind: Venture['kind']; size: number; place: number; x: number; y: number; ticks: number } | { type: 'broken'; owner: PlayerId }
   /** A side is beaten. */ | { type: 'fallen'; owner: PlayerId }
   | { type: 'rejected'; owner: PlayerId; reason: string };
 
@@ -189,7 +190,13 @@ export interface Battle { id: string; blocks: Block[]; /** One for each block. *
 /** `peoples[i]` leads side i + 1. Side 0 is Rome. */
 export interface Europe { peoples: string[];
   /** Whom each side goes for, or null for nobody. */ rivals: (PlayerId | null)[];
-  warband: Warband }
+  warband: Warband;
+  /** Carthage at sea. Worlds from before it came have none. */ punic?: PunicWar }
+/** What Carthage does at sea, see `sim/fleets.ts`. */
+export interface PunicWar { side: PlayerId; /** The tick in which it went to war with Rome, or null. */ war: number | null; /** Ticks between one venture and the next. */ gap: number; /** When the next one is announced. */ next: number; /** Ventures so far. */ gone: number;
+  /** The most warships it had since the last time its fleet was broken. */ most: number; venture: Venture | null }
+/** A fleet that gathers or is under way: warships against the ships of Rome around (x, y), or an army that goes ashore there. */
+export interface Venture { kind: 'raid' | 'landing'; x: number; y: number; /** Name of that coast, see `placeName`. */ place: number; /** Ships of a raid, soldiers of a landing. */ size: number; /** When it sets out, and when it turns back. */ leave: number; until: number; /** It has set out. */ sent: boolean }
 /** Gauls from beyond the Alps. They have a side of their own without any town, which therefore can never be beaten. */
 export interface Warband { side: PlayerId; /** Ticks between one band and the next. */ gap: number; /** When the next one gathers. */ next: number;
   /** The one on the way: its gathering place, its size at the start, when it sets out and when it turns back. */ band: { x: number; y: number; size: number; leave: number; until: number } | null }

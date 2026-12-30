@@ -61,7 +61,7 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - Names of towns are an index into `PLACES`, or from `OVERSEAS_FROM` on into `OVERSEAS`, which `scripts/europe.py` writes. Saves hold these numbers: names may only be added at the end of `OVERSEAS`.
 - `sim/rivals.ts` chooses whom each people goes for: the nearest, at most `PEOPLE.foes` at one side. Ask `prey` (which buildings), `spares` (villagers) and `minding` (guards) in `world.ts` before anyone strikes unasked. Peoples never raze each other's Forum, and a raid between them ends (`ai.recall`). Rome gets no such mercy.
 - Computer sides build, gather and answer alarms on their own land only (`abroad`). Without it neighbors fight from the first minute and Rome loses its villagers.
-- `sim/warbands.ts` leads the Gauls from beyond the Alps, side `World.europe.warband.side`. They have no Forum, no `vis` and never fall. They are the only soldiers nobody pays for, so their number must follow the wealth of Rome (`bandSize`), and `gathering` must warn ahead.
+- `sim/warbands.ts` leads the Gauls from beyond the Alps, side `World.europe.warband.side`. They have no Forum, no `vis` and never fall. They are the only soldiers nobody pays for, so their number must follow the wealth of Rome (`bandSize`), and `gathering` must warn ahead. They have no ships: whoever picks a goal for people on foot has to compare `landOf` first.
 - **A people that is worn down is left in peace** (`worth` in `sim/rivals.ts`) until it has half an army again. Without that it rebuilds and burns until its land holds no more wood, and stands idle for good. Rome gets no such mercy.
 - Every search for a way in Europe needs a limit (`effort` in `sim/routes.ts`). Someone cut off by water would otherwise look at the whole continent.
 - Who works where comes from `workersAt` in `near.ts`, so every new order must go through `setOrder`.
@@ -86,6 +86,15 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - After any change to `SEAFIGHT` or a warship, play a few hundred duels with swapped sides, different ids and different places in the rhythm of `think`. The same ships must win half of them, and ramming and boarding must stay about equal, apart from the boarding bridge. A Quinquereme should be worth its price in Triremes in fights of 3 against 6.
 - **Winter counts at sea and nowhere else.** `sim/calendar.ts` is the clock of the year, for the sim and `render/season.ts`. In the sim only ships ask for it, through `stormy`. `wear` never takes the last `WINTER.least` percent.
 - Harbors and ships must never get into a scenario or the campaign (`TOWNSPEOPLE`, `placeable`, `knows`).
+
+## Carthage
+- `sim/fleets.ts` leads whatever the computer has at sea and returns `Command`s, once a second. Its people and goods cross by the same crossings as a person's: ask `seafaring`, never `ai`, whether a side crosses by itself.
+- It exists only in worlds with 11 peoples. `config.ai` says how many a world has (`peopling`), so older worlds start and load as before. New peoples go at the end of `PEOPLES`, and into `TOWNS` in `scripts/europe.py`.
+- `World.europe.punic` (`PunicWar`) is its memory, hashed and checked in `readSnapshot`. A `Venture` is a raid or a landing. Every one is told of `FLEET.gather` ticks ahead by a `fleet` event, and nothing may set out without it.
+- **It pays for everything.** Sizes follow the wealth of Rome (`raidSize`, `landingSize`), but never exceed what it has: one warship and half of the army stay at home. `tests/carthage.test.ts` checks that nobody appears whom nobody trained.
+- A landing takes a cross-section of the army (`some`). In order of age it would be hardly anything but slingers. An elephant counts as `FLEET.beast` men. While an army gathers, `conduct` sends no goods, so that its ships are there.
+- `sim/ai.ts` leads only those on the land of its first Forum. Colonies, crossings and ventures belong to `fleets.ts`. Peoples go for each other only on the same land (`chooseRivals`).
+- Its city has woods and finds of its own, so every change to `createEurope` has to be checked over 100 worlds or more: in one of 50 a vein of gold closed its gate. `trails` with `past` goes around mines, which cannot be felled.
 
 ## Seasons and nature
 - `render/season.ts` works everything out from `World.tick`: season, snow, leaves, crops, weather. Nothing of it is saved, and `src/sim` must never ask it. The length of the year comes from `sim/calendar.ts`. Winter as a rule exists only at sea, see above. Any other needs the user's word first.

@@ -2,7 +2,7 @@ import { CORVUS, SEAFIGHT, UNITS, WINTER } from '../data';
 import { HEADINGS, len, randInt } from '../math';
 import { ONE, type Order, type Unit, type UnitType, type World } from '../types';
 import { boardingPercent, gripped, isSoldier, maxUnitHp, unitReload, unitSpeed, winterWear } from '../upgrades';
-import { afloat, getUnit, inTruce, isSea, offshore, stormy, tileOf, units, warship } from '../world';
+import { afloat, getUnit, inTruce, isSea, offshore, seafaring, stormy, tileOf, units, warship } from '../world';
 import { sum } from '../towns';
 import { acquire, damage } from './combat';
 import { homeward } from './crossings';
@@ -86,7 +86,7 @@ export function capture(w: World, by: Unit, t: Unit): void {
   if (t.marines !== undefined) t.marines = crew; if (crew) by.marines! -= crew;
   for (const u of [t, ...(t.aboard ?? [])]) { u.owner = by.owner; u.hp = Math.min(u.hp, maxUnitHp(w, u)); if (u !== t) { u.order = null; u.state = 'idle'; } }
   w.players[was]!.stats.lost++; w.players[by.owner]!.stats.killed++; w.events.push({ type: 'captured', owner: was, by: by.owner, x: t.x, y: t.y, ship: t.type as UnitType, people: t.aboard?.length ?? 0, goods: sum(t.load ?? {}) });
-  if (t.load && UNITS[t.type].hold && !w.players[t.owner]!.ai) homeward(w, t);
+  if (t.load && UNITS[t.type].hold && seafaring(w, t.owner)) homeward(w, t);
 }
 /** One tick of a warship that sails to and fro between two places. */
 export function patrol(w: World, u: Unit, o: Of<'patrol'>): void {

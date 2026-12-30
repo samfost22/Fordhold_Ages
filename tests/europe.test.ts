@@ -21,10 +21,10 @@ describe('the map of Europe', { timeout: 60000 }, () => {
   for (const part of [0, 1]) it(`every town can be reached on foot and has all it needs nearby, worlds ${part * 25} to ${part * 25 + 24}`, () => {
     for (let seed = part * 25; seed < part * 25 + 25; seed++) {
       const w = europe(seed).world, all = steps(w, gate(w, 0)), N = w.size;
-      expect(w.players.length).toBe(12); for (const [x, y] of GATHERINGS) { expect(all.has(y * N + x), `world ${seed}, Gauls at ${x},${y}`).toBe(true); expect(around(w, y * N + x, WARBAND.most, 11).length).toBeGreaterThanOrEqual(WARBAND.most); }
-      for (let p = 0; p < 11; p++) {
-        expect(all.has(gate(w, p)), `world ${seed}, ${sideName(w, p)}`).toBe(true);
-        const near = steps(w, gate(w, p), 24), found = new Set<string>(); for (const t of near.keys()) for (const to of [t + 1, t - 1, t + N, t - N]) { const e = w.entities.get(w.occupancy[to]!); if (e?.kind === 'node') found.add(e.type); }
+      expect(w.players.length).toBe(PEOPLES.length + 2); for (const [x, y] of GATHERINGS) { expect(all.has(y * N + x), `world ${seed}, Gauls at ${x},${y}`).toBe(true); expect(around(w, y * N + x, WARBAND.most, PEOPLES.length + 1).length).toBeGreaterThanOrEqual(WARBAND.most); }
+      for (let p = 0; p <= PEOPLES.length; p++) {
+        expect(all.has(gate(w, p)), `world ${seed}, ${sideName(w, p)}`).toBe(sideName(w, p) !== 'Carthaginians'); // Nobody walks to Africa.
+        const near = steps(w, gate(w, p), 24), found = new Set<string>(); for (const t of near.keys()) for (const to of [t + 1, t - 1, t + N, t - N]) { const e = w.entities.get(w.occupancy[to]!); if (e?.kind === 'node' && e.type !== 'grain') found.add(e.type); }
         expect([...found].sort(), `world ${seed}, ${sideName(w, p)}`).toEqual(['berries', 'goldVein', 'stoneOutcrop', 'tree']);
       }
     }
@@ -75,6 +75,6 @@ describe('a world that goes on', { timeout: 60000 }, () => {
     const s = europe(9); for (let p = 1; p < 11; p++) defeat(s.world, p); expect(s.world.winner).toBeNull(); const t = s.world.tick; s.tick(); expect(s.world.tick).toBe(t + 1);
   });
   it('hides Europe at first and tells the peoples apart', () => {
-    const w = europe(10).world; expect(w.players[0]!.vis.filter(v => v).length).toBeLessThan(600); expect(new Set(w.players.map((_, p) => sideName(w, p))).size).toBe(12);
+    const w = europe(10).world; expect(w.players[0]!.vis.filter(v => v).length).toBeLessThan(600); expect(new Set(w.players.map((_, p) => sideName(w, p))).size).toBe(PEOPLES.length + 2);
   });
 });

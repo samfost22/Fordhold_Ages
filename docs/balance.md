@@ -171,7 +171,78 @@ So rivals that get there first are not what brings Rome down. The era gives them
 | 1 Quinquereme with a boarding bridge against 1 without | 100% | 200 |
 | 1 Trireme with a boarding bridge against 1 without | 89% | 200 |
 
-**The boarding bridge decides fights between equals**, as it did at Mylae. That is on purpose. It costs 500 goods, only Rome has it, and it makes winter worse. Whether that is enough once Carthage has a fleet has to be measured then.
+**The boarding bridge decides fights between equals**, as it did at Mylae. That is on purpose. It costs 500 goods, only Rome has it, and it makes winter worse.
+
+**It does not beat a larger fleet.** Measured again once Carthage had ships, 40 to 60 fights each:
+
+| With a boarding bridge | Against | Won |
+|---|---|---|
+| 3 Quinqueremes | 6 Triremes | 93% |
+| 5 Quinqueremes | 5 Quinqueremes | 98% |
+| 5 Quinqueremes | 6 Quinqueremes | 83% |
+| 5 Quinqueremes | 7 Quinqueremes | 10% |
+| 6 Triremes | 7 Triremes | 45% |
+| 6 Triremes | 8 Triremes | 0% |
+
+So it is worth about one ship in six, and it stays as it is.
+
+## Carthage
+Three worlds of two hours, one on each difficulty. A script played Rome: it entered the Early Republic after 12 minutes, always had 60 soldiers, 4 Triremes and 8,000 goods, and never gave orders. So this shows what Carthage does, not how hard it is for a person.
+
+| | Gentle | Even | Ruthless |
+|---|---|---|---|
+| War begins | 12.1 min | 12.1 min | 12.1 min |
+| First raid | 22 min | 19 min | 17 min |
+| First landing | 48 min | 40 min | 32 min |
+| Raids and landings in two hours | 4 and 2 | 7 and 3 | 8 and 4 |
+| Ships in a raid, soldiers in a landing | 5, 14 | 5, 14 to 17 | 5, 12 to 17 |
+| Ships of Carthage sunk or taken | 25 | 33 | 45 |
+| Villagers, warships after two hours | 56, 7 | 67, 7 | 59, 7 |
+| Goods brought home by sea | 67,000 | 84,000 | 54,000 |
+| Steps over 50 ms, of 144,000 | 1 | 17 | 11 |
+
+- **It never stood idle.** After two hours it still built, traded, raided and landed. On Even only 9 trees were left near its city, but 74,000 wood lay in its store.
+- **It comes back.** Whenever more than half of its fleet was gone, it stayed away for a while, then came again.
+- **The replay is exact.** The worlds on Gentle and Ruthless were loaded from a save every 10 minutes and played on. All 22 stretches ended the same.
+- **180 new worlds were checked** for towns that are cut off or lack something nearby. Three were wrong before: a wood or a mine closed the way.
+
+### 24 worlds of 40 minutes
+Eight on each difficulty, led by the computer on all sides, Rome included.
+
+| | Gentle | Even | Ruthless |
+|---|---|---|---|
+| The computer's Rome fell | 6 of 8, after 15 to 32 min | 8 of 8, after 13 to 31 min | 7 of 8, after 12 to 40 min |
+| Other peoples that fell | 1 | 0 | 6, in 2 worlds |
+| Worlds where a people had 29 or more idle villagers at the end | 0 | 0 | 7 |
+
+- **The neighbors bring this Rome down, not Carthage.** 20 of the 21 fell without any landing. Two worlds saw landings, both on Ruthless: one Rome outlasted 11 and 57 soldiers, the other fell half a minute after 41 had set out, having beaten 25 before. The computer probably plays Rome worse than a person would.
+- **On Ruthless peoples use up their land.** They grow faster, and mines never fill up again. Mostly it is the Samnites and the Greeks of Tarentum. Their villagers then stand around, and nothing else breaks.
+- 52 of 1.15 million steps took longer than 50 ms, the slowest 108 ms. Four worlds ran at the same time, so this is on the high side.
+- Three worlds were loaded from their save at 20 minutes and played on: the same end.
+
+### Can Rome hold a landing?
+40 landings in 4 worlds, half an hour in, against a Rome of 40, 100 or 200 people. The defender only sent all its soldiers to the landing place, had no towers and trained nobody new. The larger towns had iron swords and bronze armor.
+
+| People, difficulty | Landed | A quarter are soldiers | Half are soldiers |
+|---|---|---|---|
+| 40, Gentle | 7 to 10 | held 4 of 4 | held 4 of 4 |
+| 40, Even | 8 to 10 | held 1 of 4 | held 4 of 4 |
+| 40, Ruthless | 7 to 10 | held 1 of 4 | held 4 of 4 |
+| 100, Even | 15 to 20 | held 4 of 4 | held 4 of 4 |
+| 200, Even | 22 to 45 | held 2 of 4 | held 4 of 4 |
+
+- **Landings were too strong before.** 16 mixed soldiers against 20 defenders on Even: Rome fell 4 times of 4. They are now about 40% smaller, and an elephant counts as four men, which is also what it costs.
+- **An announced landing now really comes.** Transports took on goods while the army gathered, so it stood without ships and stayed at home.
+
+### Speed with ships
+A grown world after two hours, all peoples and Carthage alive.
+
+| | Order | Mean step | Slowest step |
+|---|---|---|---|
+| 1,000 people and 100 ships cross the sea | 55 ms | 13 ms | 36 ms |
+| 2,000 people and 100 ships | 113 to 211 ms | 14 to 17 ms | 62 to 78 ms |
+
+With 2,000 people about 1 step in 500 took longer than 50 ms, and none longer than 100 ms. The goal was 50 ms for every step, so it is missed by a little. The order itself is a single short hitch.
 
 ## What these worlds changed
 - **Neighbors stay on their own land.** Latins and Romans live only 23 tiles apart. They cut the same woods, and Rome lost its villagers from minute 2 on. Now nobody attacks Rome in the first 5 minutes, and a test checks it for three worlds at Even.

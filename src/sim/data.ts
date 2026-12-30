@@ -36,10 +36,10 @@ export const UNITS: Record<UnitType, UnitDef> = {
   chariot: { ...FIELD, name: 'Gallic Chariot', peoples: ['gallic'], cost: { food: 110, gold: 75 }, trainTicks: 460, vsBuilding: 5, level: 2, hp: 150, attack: 15, reload: 34, speed: 170, sight: 9, armor: 1, versus: { rider: 180 }, places: 3, blurb: 'Horses that never saw one run from it. Weak against long spears.' },
   pikeman: { ...FIELD, name: 'Greek Pikeman', peoples: ['greek', 'macedonian'], cost: { food: 70, gold: 45 }, trainTicks: 320, vsBuilding: 5, level: 2, hp: 88, attack: 9, reload: 24, speed: 82, armor: 2, brace: 2, pike: 2400, versus: { rider: 200, numidian: 200 }, blurb: 'The pike strikes before a sword can. Slow, and lost once someone gets behind it.' },
   archer: { ...FIELD, name: 'Archer', peoples: ['greek', 'macedonian'], cost: { food: 40, gold: 30 }, trainTicks: 280, vsBuilding: 2, hp: 38, attack: 6, range: 6 * 1024, reload: 34, speed: 108, sight: 9, armor: 0, blurb: 'Shoots 6 tiles far. Keep others in front.' },
-  elephant: { ...FIELD, name: 'War Elephant', peoples: ['macedonian'], cost: { food: 260, gold: 180 }, trainTicks: 900, vsBuilding: 22, level: 3, hp: 380, attack: 26, reload: 44, speed: 118, sight: 9, armor: 4, sweep: 60, beasts: 5, versus: { rider: 200, numidian: 150 }, places: 6, blurb: 'Strikes everyone around its target. Horses fear it, javelins bring it down.' },
-  libyan: { ...FIELD, name: 'Libyan Spearman', hp: 98, attack: 8, reload: 22, speed: 100, armor: 3, heavy: true, versus: { rider: 150 }, blurb: 'The core of the army, many of them in armor taken from Romans.' },
-  spaniard: { ...FIELD, name: 'Spanish Swordsman', peoples: ['iberian'], cost: { food: 60, gold: 40 }, trainTicks: 290, vsBuilding: 6, hp: 82, attack: 9, reload: 22, speed: 110, armor: 1, blurb: 'Quick with a short, curved sword.' },
-  numidian: { ...FIELD, name: 'Numidian Rider', hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, places: 2, blurb: 'The fastest on the field. Throws javelins and is gone.' },
+  elephant: { ...FIELD, name: 'War Elephant', peoples: ['macedonian', 'punic'], cost: { food: 260, gold: 180 }, trainTicks: 900, vsBuilding: 22, level: 3, hp: 380, attack: 26, reload: 44, speed: 118, sight: 9, armor: 4, sweep: 60, beasts: 5, versus: { rider: 200, numidian: 150 }, places: 6, blurb: 'Strikes everyone around its target. Horses fear it, javelins bring it down.' },
+  libyan: { ...FIELD, name: 'Libyan Spearman', peoples: ['punic'], cost: { food: 65, gold: 50 }, trainTicks: 320, vsBuilding: 6, level: 3, hp: 98, attack: 8, reload: 22, speed: 100, armor: 3, heavy: true, versus: { rider: 150 }, blurb: 'The core of the army, many of them in armor taken from Romans.' },
+  spaniard: { ...FIELD, name: 'Spanish Swordsman', peoples: ['iberian', 'punic'], cost: { food: 60, gold: 40 }, trainTicks: 290, vsBuilding: 6, hp: 82, attack: 9, reload: 22, speed: 110, armor: 1, blurb: 'Quick with a short, curved sword.' },
+  numidian: { ...FIELD, name: 'Numidian Rider', peoples: ['punic'], cost: { food: 65, gold: 40 }, trainTicks: 320, vsBuilding: 3, level: 2, hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, places: 2, blurb: 'The fastest on the field. Throws javelins and is gone.' },
   cart: { ...FIELD, name: 'Ox Cart', hp: 60, attack: 0, reload: 30, speed: 84, sight: 5, armor: 0, blurb: 'Carries goods to another town. Whoever strikes it down drives away with the load.' },
   transport: { ...FIELD, name: 'Transport', sea: true, hold: 1500, cost: { wood: 120, gold: 30 }, trainTicks: 500, level: 2, hp: 260, attack: 0, reload: 30, speed: 205, sight: 8, armor: 0, blurb: 'Carries 30 people or 1500 goods across the sea. Unarmed.' },
   trireme: { ...FIELD, name: 'Trireme', sea: true, marines: 10, cost: { food: 60, wood: 160, gold: 60 }, trainTicks: 700, level: 3, hp: 240, attack: 46, reload: 110, speed: 290, sight: 10, armor: 0, blurb: 'Fast and light. Rams ships from the side, or boards them and takes them. Cannot fight on land.' },
@@ -54,6 +54,7 @@ export const SIDES: Record<SideId, SideDef> = {
   greek: { name: 'Greeks', roads: false, woods: false, army: { militia: 3, slinger: 1, rider: 2, pikeman: 5, archer: 3 } },
   macedonian: { name: 'Macedonians', roads: false, woods: false, army: { militia: 2, rider: 3, pikeman: 6, archer: 2, elephant: 1 } },
   iberian: { name: 'Iberians', roads: false, woods: false, army: { militia: 2, slinger: 3, rider: 2, spaniard: 6 } },
+  punic: { name: 'Carthaginians', roads: false, woods: false, army: { militia: 2, slinger: 2, spaniard: 3, numidian: 3, libyan: 5, elephant: 1 } },
 };
 /** Everyone a town, a scenario or the campaign can have. */
 export const TOWNSPEOPLE = (Object.keys(UNITS) as UnitType[]).filter(t => !UNITS[t].battle);
@@ -70,7 +71,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   mill: { name: 'Granary', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['food'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for food. Feeds soldiers within 12 tiles, so build one near the front.' },
   lumberCamp: { name: 'Lumber Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['wood'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for wood.' },
   miningCamp: { name: 'Mining Camp', size: 2, hp: 300, cost: { wood: 70 }, buildTicks: 280, pop: 0, sight: 5, accepts: ['gold', 'stone'], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drop-off point for gold and stone.' },
-  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'veles', 'hillman', 'javelineer', 'gaul', 'chariot', 'spaniard', 'pikeman', 'archer', 'elephant', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
+  barracks: { name: 'Castra', size: 3, hp: 650, cost: { wood: 140, stone: 60 }, buildTicks: 500, pop: 0, sight: 6, accepts: [], trains: ['militia', 'slinger', 'rider', 'hastatus', 'princeps', 'triarius', 'veles', 'hillman', 'javelineer', 'gaul', 'chariot', 'spaniard', 'libyan', 'numidian', 'pikeman', 'archer', 'elephant', 'ram'], attack: 0, range: 0, level: 1, blurb: 'Trains soldiers, improves their gear and feeds them within 12 tiles.' },
   farm: { name: 'Field', size: 3, hp: 120, cost: { wood: 60 }, buildTicks: 160, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Endless food for 2 villagers. Plant it beside a Granary or the Forum.' },
   wall: { name: 'Fence', size: 1, hp: 180, cost: { wood: 2 }, buildTicks: 36, pop: 0, sight: 2, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Drag to draw a line. Tufa walls turn it to stone.' },
   gate: { name: 'Gate', size: 1, hp: 260, cost: { wood: 25 }, buildTicks: 100, pop: 0, sight: 3, accepts: [], trains: [], attack: 0, range: 0, level: 1, blurb: 'Lets your people through and nobody else. Can replace a fence piece.' },
@@ -203,5 +204,13 @@ export const PEOPLE = { foes: 2, share: 2, growth: 25, every: 60, pause: 3, stay
 export const WOODS = { regrow: 32 * 60 * 20, room: 3, atOnce: 4 };
 /** Gauls from beyond the Alps: `first` and `gap` in raids of the computer, the time they take to gather, how long they stay away from home, and their numbers. */
 export const WARBAND = { first: 2, gap: 5, gather: 90 * 20, away: 300 * 20, least: 6, perPeople: 6, perGoods: 400, most: 250 };
+/**
+ * Fleets that the computer leads. A harbor is at most `reach` tiles on foot from its Forum, and ships are only paid for as long as `spare` goods of each kind stay in the store.
+ * Carthage: `gap` between two ventures in raids of the computer, `gather` ticks of warning, `away` before a fleet turns back, and `peace` in gaps after its fleet was broken. An army waits up to `late` ticks for ships. Every `landing`th venture brings an army ashore.
+ * Numbers follow the wealth of Rome: one more for so many people and goods. `warships` and `soldiers` give the least and the most that set out. `guards` warships stay at home, and so does half of the army.
+ * An elephant counts as `beast` men. An army lands at least `off` tiles from any Forum and from towers. Raiders look for ships within `hunt` tiles. `colony`: villagers of a town across the sea. `cargo`: goods worth a trip.
+ * `hired`: one more soldier for so much food and gold that lies idle in Carthage. `stone`: what it keeps for harbors and Forums.
+ */
+export const FLEET = { reach: 45, spare: 60, gap: 3, gather: 90 * 20, away: 300 * 20, late: 60 * 20, peace: 4, landing: 3, warships: { least: 2, most: 24, perPeople: 40, perGoods: 4000 }, soldiers: { least: 6, most: 150, perPeople: 16, perGoods: 1000 }, beast: 4, guards: 2, off: 13, hunt: 40, home: 16, colony: 8, cargo: 300, hired: { per: 100, most: 160 }, stone: 400 };
 /** Breathing room between the end of the truce and the first raid. */
 export const RAID_AFTER_TRUCE = 20 * 20;

@@ -108,6 +108,11 @@ describe('Carthage', { timeout: 60000 }, () => {
     const w = new Sim({ seed: 4, ai: NEW, europe: true }).world; chooseRivals(w); const r = w.europe!.rivals; expect(r[SIDE] ?? null).toBeNull(); for (const [p, t] of r.entries()) if (p !== SIDE) expect(t).not.toBe(SIDE);
     const greeks = PEOPLES.findIndex(p => p.id === 'greeks') + 1; for (let p = 0; p < SIDE; p++) if (p !== greeks) defeat(w, p); chooseRivals(w); expect(w.europe!.rivals[greeks] ?? null).toBeNull(); // Not even when nobody else is left.
   });
+  it('lands with a cross-section of its army, not only with those who have served longest', () => {
+    const { s, w, home } = carthage({ warships: 4, transports: 3 }), k = crew(w, 'slinger', 20).length + crew(w, 'libyan', 20).length + crew(w, 'numidian', 20).length; expect(k).toBe(60); war(w, 2); listen(s, 200); const v = w.europe!.punic!.venture!; expect(v.kind).toBe('landing');
+    while (!v.sent) s.tick(); run(s, 2); const who = mine(w).filter(u => bears(u) && u.order?.kind === 'cross'), count = (t: UnitType): number => who.filter(u => u.type === t).length; expect(who.length).toBe(v.size); expect(home.hp).toBeGreaterThan(0);
+    for (const t of ['slinger', 'libyan', 'numidian'] as const) expect(Math.abs(count(t) - v.size / 3)).toBeLessThan(2);
+  });
   it('never lands under a tower', () => {
     const { s, w } = carthage({ warships: 4, soldiers: 40, transports: 3 }), c = w.europe!.punic!, seen = new Set<string>();
     for (let i = 0; i < 2; i++) {

@@ -93,6 +93,8 @@ function prepare(w: World, c: PunicWar, home: Building, ships: readonly Unit[]):
 }
 /** Soldiers at home who have nothing to do. */
 const army = (w: World, p: PlayerId, home: Building): Unit[] => { const land = landOf(w, door(w, home)); return [...units(w, p)].filter(u => bears(u) && !u.order && landOf(w, tile(w, u)) === land); };
+/** So many of them, evenly picked. The oldest alone would be hardly anything but slingers. */
+const some = <T>(all: readonly T[], n: number): T[] => all.filter((_, i) => Math.floor(((i + 1) * n) / all.length) > Math.floor((i * n) / all.length)).slice(0, n);
 /** Soldiers that find room on the transports that are free now. */
 const seats = (w: World, p: PlayerId): number => Math.floor((fleetOf(w, p).free.length * UNITS.transport.hold!) / ABREAST);
 /** A beach near one of the towns of Rome, not under its walls. The closest towns are the likeliest. */
@@ -110,7 +112,7 @@ function venture(w: World, c: PunicWar, home: Building, ships: readonly Unit[]):
   if (!v.sent) {
     v.sent = true; const free = ships.filter(s => !s.order), fleet = free.slice(0, Math.max(0, Math.min(v.kind === 'raid' ? v.size : v.size >> 3, free.length - 1))); v.until = w.tick + FLEET.away;
     if (v.kind === 'raid') { if (!fleet.length) { over(); return out; } sail(fleet, v.x, v.y); }
-    else { const room = seats(w, p), us = army(w, p, home).slice(0, Math.min(v.size, room)); if (us.length < FLEET.soldiers.least >> 1) { over(); return out; } v.size = us.length; sail(us, v.x, v.y); const sea = ashore(w, null, v.x, v.y, 12, true); if (sea !== null) sail(fleet, sea % N, Math.floor(sea / N)); }
+    else { const room = seats(w, p), us = some(army(w, p, home), Math.min(v.size, room)); if (us.length < FLEET.soldiers.least >> 1) { over(); return out; } v.size = us.length; sail(us, v.x, v.y); const sea = ashore(w, null, v.x, v.y, 12, true); if (sea !== null) sail(fleet, sea % N, Math.floor(sea / N)); }
     w.events.push({ type: 'fleet', on: 0, kind: v.kind, size: v.size, place: v.place, x: v.x, y: v.y, ticks: 0 }); return out;
   }
   if (w.tick % 100) return out; const late = w.tick >= v.until;

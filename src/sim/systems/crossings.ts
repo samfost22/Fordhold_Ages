@@ -149,9 +149,11 @@ export function conduct(w: World): void {
       let stop = false; for (const u of left) { const o = u.order as Of<'cross'>; o.wait = working ? 0 : o.wait + 1; if (o.wait > CROSSING.patience || !ships) stop = true; }
       if (stop) { for (const u of left) setOrder(u, null); w.events.push({ type: 'rejected', owner: p, reason: ships ? `No Transport is free. ${left.length} wait at the shore` : `No Transport is left. ${left.length} wait at the shore` }); }
     }
+    // Goods wait while an army gathers for a landing, or it would stand at the shore without ships.
+    const punic = w.europe?.punic, army = punic?.side === p && punic.venture?.kind === 'landing' && !punic.venture.sent;
     for (const b of forums(w, p)) for (const c of [...(b.town!.quay ?? [])]) {
       const to = getBuilding(w, c.to), h = harborOf(w, b), lost = !to?.town || to.owner !== p || !ships || !h || (!c.found && !harborOf(w, to));
-      if (!lost) { const k = `${b.id}>${c.to}`, trips = Math.ceil(sum(c.goods) / UNITS.transport.hold!); for (let i = fetching.get(k) ?? 0; i < trips; i++) { const m = mooring(w, free[0] ?? { x: middle(h.tx), y: middle(h.ty) } as Unit, h), s = m < 0 ? null : call(m); if (!s) break; setOrder(s, { kind: 'freight', from: b.id, to: c.to, at: -1, found: c.found, wait: 0 }); working = true; } c.wait = working ? 0 : c.wait + 1; }
+      if (!lost) { const k = `${b.id}>${c.to}`, trips = Math.ceil(sum(c.goods) / UNITS.transport.hold!); for (let i = army ? trips : fetching.get(k) ?? 0; i < trips; i++) { const m = mooring(w, free[0] ?? { x: middle(h.tx), y: middle(h.ty) } as Unit, h), s = m < 0 ? null : call(m); if (!s) break; setOrder(s, { kind: 'freight', from: b.id, to: c.to, at: -1, found: c.found, wait: 0 }); working = true; } c.wait = working || army ? 0 : c.wait + 1; }
       if (!lost && c.wait <= CROSSING.patience) continue;
       const t = b.town!; add(t.store, c.goods); t.quay = t.quay!.filter(q => q !== c); if (!t.quay.length) delete t.quay; w.events.push({ type: 'rejected', owner: p, reason: `${sum(c.goods)} goods are back in the store, no ship could take them` });
     }

@@ -206,11 +206,11 @@ export const WOODS = { regrow: 32 * 60 * 20, room: 3, atOnce: 4 };
 export const WARBAND = { first: 2, gap: 5, gather: 90 * 20, away: 300 * 20, least: 6, perPeople: 6, perGoods: 400, most: 250 };
 /**
  * Fleets that the computer leads. A harbor is at most `reach` tiles on foot from its Forum, and ships are only paid for as long as `spare` goods of each kind stay in the store.
- * Carthage: `gap` between two ventures in raids of the computer, `gather` ticks of warning, `away` before a fleet turns back, and `peace` in gaps after its fleet was broken. Every `landing`th venture brings an army ashore.
+ * Carthage: `gap` between two ventures in raids of the computer, `gather` ticks of warning, `away` before a fleet turns back, and `peace` in gaps after its fleet was broken. An army waits up to `late` ticks for ships. Every `landing`th venture brings an army ashore.
  * Numbers follow the wealth of Rome: one more for so many people and goods. `warships` and `soldiers` give the least and the most that set out. `guards` warships stay at home, and so does half of the army.
- * An army lands at least `off` tiles from any Forum and from towers. Raiders look for ships within `hunt` tiles. `colony`: villagers of a town across the sea. `cargo`: goods worth a trip.
+ * An elephant counts as `beast` men. An army lands at least `off` tiles from any Forum and from towers. Raiders look for ships within `hunt` tiles. `colony`: villagers of a town across the sea. `cargo`: goods worth a trip.
  * `hired`: one more soldier for so much food and gold that lies idle in Carthage. `stone`: what it keeps for harbors and Forums.
  */
-export const FLEET = { reach: 45, spare: 60, gap: 3, gather: 90 * 20, away: 300 * 20, peace: 4, landing: 3, warships: { least: 2, most: 24, perPeople: 40, perGoods: 4000 }, soldiers: { least: 8, most: 150, perPeople: 8, perGoods: 600 }, guards: 2, off: 13, hunt: 40, home: 16, colony: 8, cargo: 300, hired: { per: 100, most: 160 }, stone: 400 };
+export const FLEET = { reach: 45, spare: 60, gap: 3, gather: 90 * 20, away: 300 * 20, late: 60 * 20, peace: 4, landing: 3, warships: { least: 2, most: 24, perPeople: 40, perGoods: 4000 }, soldiers: { least: 6, most: 150, perPeople: 16, perGoods: 1000 }, beast: 4, guards: 2, off: 13, hunt: 40, home: 16, colony: 8, cargo: 300, hired: { per: 100, most: 160 }, stone: 400 };
 /** Breathing room between the end of the truce and the first raid. */
 export const RAID_AFTER_TRUCE = 20 * 20;

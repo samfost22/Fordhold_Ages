@@ -113,6 +113,21 @@ describe('Carthage', { timeout: 60000 }, () => {
     while (!v.sent) s.tick(); run(s, 2); const who = mine(w).filter(u => bears(u) && u.order?.kind === 'cross'), count = (t: UnitType): number => who.filter(u => u.type === t).length; expect(who.length).toBe(v.size); expect(home.hp).toBeGreaterThan(0);
     for (const t of ['slinger', 'libyan', 'numidian'] as const) expect(Math.abs(count(t) - v.size / 3)).toBeLessThan(2);
   });
+  it('counts an elephant as four men, so that an army full of them is no larger blow', () => {
+    const { s, w } = carthage({ warships: 4, transports: 4 }); crew(w, 'elephant', 20); crew(w, 'libyan', 20); war(w, 2); listen(s, 200); const v = w.europe!.punic!.venture!, told = v.size; expect(v.kind).toBe('landing');
+    while (!v.sent) s.tick(); run(s, 2); const who = mine(w).filter(u => bears(u) && u.order?.kind === 'cross'), beasts = who.filter(u => u.type === 'elephant').length; expect(beasts).toBeGreaterThan(0); expect(who.length).toBe(v.size); expect(beasts * FLEET.beast + who.length - beasts).toBeLessThanOrEqual(told); expect(who.length).toBeGreaterThan(1);
+  });
+  it('keeps its Transports for an army that it has told of, and goods wait until that has sailed', () => {
+    const { s, w, home } = carthage({ warships: 4, soldiers: 40, transports: 2 }), [x, y] = room(w, 'townCenter', 372, 372), far = addBuilding(w, 'townCenter', SIDE, x, y, true); expect(landOf(w, (y + 4) * w.size + x + 1)).not.toBe(land(w, home)); war(w, 2); listen(s, 200, e => e.type === 'fleet'); const v = w.europe!.punic!.venture!; expect(v.kind).toBe('landing');
+    home.town!.quay = [{ to: far.id, goods: goods(3000), found: true, wait: 0 }]; const carries = (): boolean => mine(w).some(u => u.order?.kind === 'freight'); while (!v.sent) { s.tick(); expect(carries()).toBe(false); } expect(w.tick).toBeLessThan(v.leave + 40); expect(home.town!.quay!.length).toBe(1);
+    let landed = 0, took = false; for (let i = 0; i < 9000 && !(landed && took); i++) { s.tick(); took ||= carries(); landed += w.events.filter(e => e.type === 'landed' && e.owner === SIDE).length; } expect(landed).toBeGreaterThan(0); expect(took).toBe(true);
+  });
+  it('waits for ships that are still out when an army is to sail, but not for ever', () => {
+    for (const back of [true, false]) {
+      const { s, w } = carthage({ warships: 4, soldiers: 40, transports: 2 }); war(w, 2); listen(s, 200, e => e.type === 'fleet'); const v = w.europe!.punic!.venture!; while (w.tick < v.leave - 5) s.tick(); const boats = mine(w).filter(u => u.type === 'transport'); for (const b of boats) b.load = goods(10);
+      run(s, 400); expect(v.sent).toBe(false); expect(w.europe!.punic!.venture).toBe(v); if (back) { for (const b of boats) delete b.load; run(s, 40); expect(v.sent).toBe(true); expect(mine(w).some(u => bears(u) && u.order?.kind === 'cross')).toBe(true); } else { run(s, FLEET.late); expect(w.europe!.punic!.venture).toBeNull(); }
+    }
+  });
   it('never lands under a tower', () => {
     const { s, w } = carthage({ warships: 4, soldiers: 40, transports: 3 }), c = w.europe!.punic!, seen = new Set<string>();
     for (let i = 0; i < 2; i++) {

@@ -193,18 +193,32 @@ Three worlds of two hours, one on each difficulty. A script played Rome: it ente
 |---|---|---|---|
 | War begins | 12.1 min | 12.1 min | 12.1 min |
 | First raid | 22 min | 19 min | 17 min |
-| First landing | 48 min | 54 min | 32 min |
-| Raids and landings in two hours | 4 and 2 | 6 and 3 | 9 and 4 |
-| Ships in a raid, soldiers in a landing | 5, 27 to 28 | 5, 28 | 4 to 5, 21 to 28 |
-| Ships of Carthage sunk or taken | 18 | 40 | 49 |
-| Villagers, warships after two hours | 56, 8 | 67, 7 | 59, 9 |
-| Goods brought home by sea | 72,000 | 89,000 | 54,000 |
+| First landing | 48 min | 40 min | 32 min |
+| Raids and landings in two hours | 4 and 2 | 7 and 3 | 8 and 4 |
+| Ships in a raid, soldiers in a landing | 5, 14 | 5, 14 to 17 | 5, 12 to 17 |
+| Ships of Carthage sunk or taken | 25 | 33 | 45 |
+| Villagers, warships after two hours | 56, 7 | 67, 7 | 59, 7 |
+| Goods brought home by sea | 67,000 | 84,000 | 54,000 |
+| Steps over 50 ms, of 144,000 | 1 | 17 | 11 |
 
-- **It never stood idle.** After two hours it still built, traded, raided and landed. On Even only 4 trees were left near its city, but 80,000 wood lay in its store.
-- **It comes back.** Whenever more than half of its fleet was gone, it stayed away for 15 to 35 minutes, then came again.
-- **Peoples can still stand idle for a while.** The Greeks of Tarentum had 29 to 47 villagers without work for much of the world on Ruthless, because their corner had no wood and gold left. After two hours they worked again.
-- **Speed:** once a second the idle villagers of such a people all searched in vain, which took about 30 ms. Now they take turns. Played on from the slowest save, no step took more than 50 ms, apart from the first few after loading.
-- **180 new worlds were checked** for towns that are cut off or lack something nearby. Three were wrong before: a wood or a mine closed the way. The three long worlds above were played just before that correction.
+- **It never stood idle.** After two hours it still built, traded, raided and landed. On Even only 9 trees were left near its city, but 74,000 wood lay in its store.
+- **It comes back.** Whenever more than half of its fleet was gone, it stayed away for a while, then came again.
+- **The replay is exact.** The worlds on Gentle and Ruthless were loaded from a save every 10 minutes and played on. All 22 stretches ended the same.
+- **180 new worlds were checked** for towns that are cut off or lack something nearby. Three were wrong before: a wood or a mine closed the way.
+
+### 24 worlds of 40 minutes
+Eight on each difficulty, led by the computer on all sides, Rome included.
+
+| | Gentle | Even | Ruthless |
+|---|---|---|---|
+| The computer's Rome fell | 6 of 8, after 15 to 32 min | 8 of 8, after 13 to 31 min | 7 of 8, after 12 to 40 min |
+| Other peoples that fell | 1 | 0 | 6, in 2 worlds |
+| Worlds where a people had 29 or more idle villagers at the end | 0 | 0 | 7 |
+
+- **The neighbors bring this Rome down, not Carthage.** 20 of the 21 fell without any landing. Two worlds saw landings, both on Ruthless: one Rome outlasted 11 and 57 soldiers, the other fell half a minute after 41 had set out, having beaten 25 before. The computer probably plays Rome worse than a person would.
+- **On Ruthless peoples use up their land.** They grow faster, and mines never fill up again. Mostly it is the Samnites and the Greeks of Tarentum. Their villagers then stand around, and nothing else breaks.
+- 52 of 1.15 million steps took longer than 50 ms, the slowest 108 ms. Four worlds ran at the same time, so this is on the high side.
+- Three worlds were loaded from their save at 20 minutes and played on: the same end.
 
 ### Can Rome hold a landing?
 40 landings in 4 worlds, half an hour in, against a Rome of 40, 100 or 200 people. The defender only sent all its soldiers to the landing place, had no towers and trained nobody new. The larger towns had iron swords and bronze armor.

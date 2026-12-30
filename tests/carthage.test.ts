@@ -66,7 +66,7 @@ describe('Carthage', { timeout: 60000 }, () => {
   });
   it('does not raid a Rome without ships, and always keeps a ship at home', () => {
     const none = carthage({ warships: 6 }); war(none.w); expect(fleets(listen(none.s, 300))).toEqual([]); expect(none.w.europe!.punic!.gone).toBe(1);
-    const few = carthage({ warships: 3 }); moor(few.w, 'transport', 0, few.rome.tx + 3, few.rome.ty + 12); war(few.w); expect(fleets(listen(few.s, 200))[0]!.size).toBe(2); const alone = carthage({ warships: 1 }); moor(alone.w, 'transport', 0, alone.rome.tx + 3, alone.rome.ty + 12); war(alone.w); expect(fleets(listen(alone.s, 500))).toEqual([]);
+    const few = carthage({ warships: 3 }); moor(few.w, 'transport', 0, few.rome.tx + 3, few.rome.ty + 12); few.rome.town!.store = goods(1e6); expect(raidSize(few.w)).toBeGreaterThan(9); war(few.w); expect(fleets(listen(few.s, 200))[0]!.size).toBe(2); const alone = carthage({ warships: 1 }); moor(alone.w, 'transport', 0, alone.rome.tx + 3, alone.rome.ty + 12); war(alone.w); expect(fleets(listen(alone.s, 500))).toEqual([]);
   });
   it('comes in greater numbers the richer Rome is, but never with more than it has', () => {
     const { s, w, rome } = carthage({ warships: 30, soldiers: 60, transports: 6 }), poor = [raidSize(w), landingSize(w)] as const; expect(poor).toEqual([FLEET.warships.least, FLEET.soldiers.least]); rome.town!.store = goods(FLEET.warships.perGoods * 3); expect(raidSize(w)).toBe(poor[0] + 3); expect(landingSize(w)).toBe(poor[1] + (FLEET.warships.perGoods * 3) / FLEET.soldiers.perGoods);
@@ -99,6 +99,15 @@ describe('Carthage', { timeout: 60000 }, () => {
   it('never puts a harbor on a shore that a wood shuts off', () => {
     const { s, w, home, harbor } = carthage({ rich: true }), [x, y] = [harbor.tx, harbor.ty]; crew(w, 'villager', 6); removeEntity(w, harbor); for (let j = -2; j <= 4; j++) for (let i = -2; i <= 4; i++) if (Math.max(Math.abs(i - 1), Math.abs(j - 1)) === 3 && canPlace(w, 'road', x + i, y + j, SIDE)) addNode(w, 'tree', x + i, y + j); expect(canPlace(w, 'harbor', x, y, SIDE)).toBe(true);
     const yard = (): Building | undefined => [...buildings(w, SIDE)].find(b => b.type === 'harbor'); for (let i = 0; i < 4000 && !yard()?.complete; i++) s.tick(); expect(yard()?.complete).toBe(true); expect([yard()!.tx, yard()!.ty]).not.toEqual([x, y]); expect(landOf(w, yard()!.ty * w.size + yard()!.tx)).toBe(land(w, home));
+  });
+  it('never lands under a tower', () => {
+    const { s, w } = carthage({ warships: 4, soldiers: 40, transports: 3 }), c = w.europe!.punic!, seen = new Set<string>();
+    for (let i = 0; i < 2; i++) {
+      c.venture = null; war(w, 2); const e = fleets(listen(s, 200, e => e.type === 'fleet'))[0]!; expect(e.kind).toBe('landing');
+      for (const b of buildings(w, 0)) if (b.type === 'tower' || b.type === 'townCenter') expect(Math.hypot(e.x - b.tx - 1, e.y - b.ty - 1)).toBeGreaterThanOrEqual(FLEET.off); seen.add(`${e.x},${e.y}`);
+      addBuilding(w, 'tower', 0, ...room(w, 'townCenter', e.x, e.y), true); // The next one has to look elsewhere.
+    }
+    expect(seen.size).toBe(2);
   });
   it('settles in the west of Sicily and on Sardinia, builds harbors there, and its ships bring the goods home', () => {
     const { s, w, home } = carthage({ transports: 2, rich: true, soldiers: 10 }); crew(w, 'villager', 20); let sent = 0; for (let i = 0; i < 14400 && sent < 2; i++) { s.tick(); sent += w.events.filter(e => e.type === 'delivered' && e.owner === SIDE && e.place === home.town!.place).length; }

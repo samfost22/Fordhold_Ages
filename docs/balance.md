@@ -173,6 +173,26 @@ So rivals that get there first are not what brings Rome down. The era gives them
 
 **The boarding bridge decides fights between equals**, as it did at Mylae. That is on purpose. It costs 500 goods, only Rome has it, and it makes winter worse. Whether that is enough once Carthage has a fleet has to be measured then.
 
+## Carthage
+Three worlds of two hours, one on each difficulty. A script played Rome: it entered the Early Republic after 12 minutes, always had 60 soldiers, 4 Triremes and 8,000 goods, and never gave orders. So this shows what Carthage does, not how hard it is for a person.
+
+| | Gentle | Even | Ruthless |
+|---|---|---|---|
+| War begins | 12.1 min | 12.1 min | 12.1 min |
+| First raid | 22 min | 19 min | 17 min |
+| First landing | 48 min | 54 min | 32 min |
+| Raids and landings in two hours | 4 and 2 | 6 and 3 | 9 and 4 |
+| Ships in a raid, soldiers in a landing | 5, 27 to 28 | 5, 28 | 4 to 5, 21 to 28 |
+| Ships of Carthage sunk or taken | 18 | 40 | 49 |
+| Villagers, warships after two hours | 56, 8 | 67, 7 | 59, 9 |
+| Goods brought home by sea | 72,000 | 89,000 | 54,000 |
+
+- **It never stood idle.** After two hours it still built, traded, raided and landed. On Even only 4 trees were left near its city, but 80,000 wood lay in its store.
+- **It comes back.** Whenever more than half of its fleet was gone, it stayed away for 15 to 35 minutes, then came again.
+- **Peoples can still stand idle for a while.** The Greeks of Tarentum had 29 to 47 villagers without work for much of the world on Ruthless, because their corner had no wood and gold left. After two hours they worked again.
+- **Speed:** once a second the idle villagers of such a people all searched in vain, which took about 30 ms. Now they take turns. Played on from the slowest save, no step took more than 50 ms, apart from the first few after loading.
+- **180 new worlds were checked** for towns that are cut off or lack something nearby. Three were wrong before: a wood or a mine closed the way. The three long worlds above were played just before that correction.
+
 ## What these worlds changed
 - **Neighbors stay on their own land.** Latins and Romans live only 23 tiles apart. They cut the same woods, and Rome lost its villagers from minute 2 on. Now nobody attacks Rome in the first 5 minutes, and a test checks it for three worlds at Even.
 - **Raids between peoples end after a while, and Forums and villagers are spared.** Before that, 3 to 6 peoples were gone after 20 minutes.

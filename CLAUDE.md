@@ -92,7 +92,7 @@ Original RTS about the growth of Rome. The Italy chapter and four famous battles
 - It exists only in worlds with 11 peoples. `config.ai` says how many a world has (`peopling`), so older worlds start and load as before. New peoples go at the end of `PEOPLES`, and into `TOWNS` in `scripts/europe.py`.
 - `World.europe.punic` (`PunicWar`) is its memory, hashed and checked in `readSnapshot`. A `Venture` is a raid or a landing. Every one is told of `FLEET.gather` ticks ahead by a `fleet` event, and nothing may set out without it.
 - **It pays for everything.** Sizes follow the wealth of Rome (`raidSize`, `landingSize`), but never exceed what it has: one warship and half of the army stay at home. `tests/carthage.test.ts` checks that nobody appears whom nobody trained.
-- A landing takes a cross-section of the army (`some`). In order of age it would be hardly anything but slingers.
+- A landing takes a cross-section of the army (`some`). In order of age it would be hardly anything but slingers. An elephant counts as `FLEET.beast` men. While an army gathers, `conduct` sends no goods, so that its ships are there.
 - `sim/ai.ts` leads only those on the land of its first Forum. Colonies, crossings and ventures belong to `fleets.ts`. Peoples go for each other only on the same land (`chooseRivals`).
 - Its city has woods and finds of its own, so every change to `createEurope` has to be checked over 100 worlds or more: in one of 50 a vein of gold closed its gate. `trails` with `past` goes around mines, which cannot be felled.
 

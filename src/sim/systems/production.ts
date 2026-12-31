@@ -1,4 +1,5 @@
 import { HEALING, NODES } from '../data';
+import { earned } from '../eras';
 import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks, techCost, trainsAt } from '../upgrades';
 import { ONE, RESOURCES, type Building, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
 import { addUnit, afloat, fights, blockedAt, getBuilding, inMap, isSea, buildings, getNode, population, tileOf, units } from '../world';
@@ -48,8 +49,8 @@ function autoTrain(w: World, b: Building): void {
   const pop = population(w, b.owner); if (pop.used + pop.queued >= pop.cap) return;
   const have = {} as Partial<Record<UnitType, number>>, add = (t: UnitType): void => { have[t] = (have[t] ?? 0) + 1; }; let rising = false, armed = 0;
   for (const e of w.actors.values()) if (e.kind === 'unit' && e.owner === b.owner) { add(e.type); if (fights(e)) armed++; } else if (e.kind === 'building' && e.owner === b.owner) for (const q of e.queue) if (isTech(q.type)) rising ||= eraOf(q.type) > 0; else add(q.type);
-  // With several towns only the oldest one saves up for the era, or a small one could never raise anybody.
-  const store = storeOf(w, b), next = p.auto.saving && (!w.europe || townOf(w, b) === forums(w, b.owner).next().value) && !rising && p.level < w.maxEra ? techCost(w, b.owner, `era${p.level + 1}` as TechId) : {};
+  // Nobody saves for an era that is not earned yet, or the people it asks for would never come. With several towns only the oldest one saves up, or a small one could never raise anybody.
+  const store = storeOf(w, b), next = p.auto.saving && (!w.europe || townOf(w, b) === forums(w, b.owner).next().value) && !rising && p.level < w.maxEra && earned(w, b.owner, p.level + 1) ? techCost(w, b.owner, `era${p.level + 1}` as TechId) : {};
   for (const t of pick.sort((x, y) => (have[x] ?? 0) - (have[y] ?? 0))) {
     if (t === 'villager' && (have.villager ?? 0) >= p.auto.villagers) continue;
     // A Temple trains nobody else, so it needs a measure.

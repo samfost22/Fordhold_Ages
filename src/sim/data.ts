@@ -91,6 +91,16 @@ export const ERAS = ['Village', 'Kingdom', 'Early Republic', 'Punic Wars', 'Late
 export const LAST_ERA: Era = 3;
 /** The living Europe goes one era further than towns, scenarios and the campaign. */
 export const EUROPE_ERA: Era = 4;
+/**
+ * Living Europe: eras are earned. These buildings have to stand, and from the third era on a people needs that many people or that many towns, whichever it reaches first.
+ * It counts at the moment the research begins. An era once reached is kept. In return it costs only `ERA_PRICE` percent.
+ */
+export const EARN: Readonly<Record<number, { buildings: readonly BuildingType[]; growth?: { people: number; towns: number } }>> = {
+  2: { buildings: ['barracks', 'market', 'mill'] },
+  3: { buildings: ['stable', 'temple'], growth: { people: 40, towns: 2 } },
+  4: { buildings: ['workshop'], growth: { people: 60, towns: 3 } },
+};
+export const ERA_PRICE = 80;
 export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number;
   /** When Rome had it, for the timeline. Sources are in docs/history.md. */ date: string;
   /** Learned from a defeated people. Offered only to players who beat them. */ lesson?: true;

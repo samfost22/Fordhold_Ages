@@ -1,4 +1,4 @@
-import { BATTLE, BUILDINGS, CORVUS, DOMUS_ROOM, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS, WINTER } from './data';
+import { BATTLE, BUILDINGS, CORVUS, DOMUS_ROOM, ERA_PRICE, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS, WINTER } from './data';
 import { HEADINGS } from './math';
 import { afloat, fights, inCover, stormy, warship } from './world';
 import { ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
@@ -12,7 +12,7 @@ export const isTech = (t: UnitType | TechId): t is TechId => t in TECHS;
 export const eraOf = (t: TechId): number => (/^era\d$/.test(t) ? Number(t[3]) : 0);
 const hasBoon = (w: World, p: PlayerId, b: BoonId): boolean => w.players[p].boons.includes(b);
 /** What research costs a side. Nobody reads `TECHS[t].cost` directly. */
-export const techCost = (_w: World, _p: PlayerId, t: TechId): Cost => TECHS[t].cost;
+export function techCost(w: World, _p: PlayerId, t: TechId): Cost { const c = TECHS[t].cost; return w.europe && eraOf(t) ? (Object.fromEntries(Object.entries(c).map(([r, n]) => [r, Math.floor((n * ERA_PRICE) / 100)])) as Cost) : c; }
 export function queueCost(w: World, p: PlayerId, t: UnitType | TechId): Cost {
   if (isTech(t)) return techCost(w, p, t);
   const percent = [t !== 'villager' && hasBoon(w, p, 'levy') ? 85 : 100, t === 'rider' && hasTech(w, p, 'latinAllies') ? 75 : 100], silver = t !== 'ram' && !UNITS[t].sea && hasTech(w, p, 'denarius') ? 80 : 100, cost = UNITS[t].cost;

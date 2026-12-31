@@ -10,9 +10,9 @@ import { Sim } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { boards, wear } from '../src/sim/systems/seafight';
 import type { TechId, Unit, UnitType, World } from '../src/sim/types';
-import { eraOf, knows, maxHp, queueCost, techsAt, unitDamage, unitSpeed } from '../src/sim/upgrades';
+import { eraOf, knows, maxHp, queueCost, techCost, techsAt, unitDamage, unitSpeed } from '../src/sim/upgrades';
 import { addBuilding, addUnit, buildings, population, stormy, units } from '../src/sim/world';
-import { europe, field, forum, goods, mid, run, second, store } from './helpers';
+import { earn, europe, field, forum, goods, mid, run, second, store } from './helpers';
 import { port, reasons } from './port';
 
 const NEW: TechId[] = ['swords', 'denarius', 'rowers', 'corvus'], X = 364, Y = 226, rich = goods(9000, 9000, 9000, 9000);
@@ -22,8 +22,8 @@ const winter = (w: World): void => { w.tick += WINTER_DAY - dayOf(w.tick) + 20; 
 
 describe('the Punic Wars', () => {
   it('follow the Early Republic at a Forum of the living Europe, for goods and time', () => {
-    const { s, w } = at(3), tc = forum(w, 0); w.players[0]!.techs.push('era2', 'era3'); tc.town!.store = goods(100); const go: Command = { player: 0, type: 'research', building: tc.id, tech: 'era4' };
-    s.tick([go]); expect(reasons(w)).toEqual(['Not enough food']); tc.town!.store = { ...rich }; s.tick([go]); const c = TECHS.era4.cost; expect([store(tc).food, store(tc).gold, store(tc).stone]).toEqual([9000 - c.food!, 9000 - c.gold!, 9000 - c.stone!]);
+    const { s, w } = at(3), tc = forum(w, 0); w.players[0]!.techs.push('era2', 'era3'); tc.town!.store = goods(100); earn(w, 4); const go: Command = { player: 0, type: 'research', building: tc.id, tech: 'era4' };
+    s.tick([go]); expect(reasons(w)).toEqual(['Not enough food']); tc.town!.store = { ...rich }; s.tick([go]); const c = techCost(w, 0, 'era4'); expect([store(tc).food, store(tc).gold, store(tc).stone]).toEqual([9000 - c.food!, 9000 - c.gold!, 9000 - c.stone!]);
     run(s, TECHS.era4.ticks - 5); expect(w.players[0]!.level).toBe(3); run(s, 10); expect(w.players[0]!.level).toBe(4); expect(w.maxEra).toBe(EUROPE_ERA); expect(techsAt(w, 0, 'townCenter').some(t => eraOf(t) > 0)).toBe(false);
   });
   it('do not come in towns, scenarios and the campaign', () => {
@@ -89,4 +89,4 @@ describe('a quinquereme', () => {
   it('takes a lone trireme', () => { const { s, w } = at(4), q = ship(w, 'quinquereme', 0, 0), t = ship(w, 'trireme', 1, 4); s.tick([{ player: 0, type: 'attack', units: [q.id], target: t.id }]); for (let i = 0; i < 4000 && w.entities.has(t.id) && t.owner === 1; i++) s.tick(); expect(w.entities.has(q.id) && q.owner === 0).toBe(true); expect(w.entities.has(t.id) && t.owner === 1).toBe(false); });
 });
 
-describe('several towns', () => { it('advance together: the era belongs to the whole people', () => { const { s, w } = at(3), b = second(w); w.players[0]!.techs.push('era2', 'era3'); b.town!.store = { ...rich }; s.tick([{ player: 0, type: 'research', building: b.id, tech: 'era4' }]); run(s, TECHS.era4.ticks + 5); expect(w.players[0]!.level).toBe(4); }); });
+describe('several towns', () => { it('advance together: the era belongs to the whole people', () => { const { s, w } = at(3), b = second(w); w.players[0]!.techs.push('era2', 'era3'); earn(w, 4); b.town!.store = { ...rich }; s.tick([{ player: 0, type: 'research', building: b.id, tech: 'era4' }]); run(s, TECHS.era4.ticks + 5); expect(w.players[0]!.level).toBe(4); }); });

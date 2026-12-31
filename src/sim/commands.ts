@@ -14,6 +14,7 @@ import { engageTrader, partner } from './systems/trade';
 import { choose, help, relocate, sendCarts } from './systems/towns';
 import { add, canAfford, census, empty, isForum, missing, pay, placeName, storeAt, storeOf, sum } from './towns';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type Order, type PlayerId, type ResourceKind, type Stock, type Tactic, type TechId, type Unit, type UnitType, type World } from './types';
+import { unearned } from './eras';
 import { buildCost, knows, levelOf, queueCost, techCost, techsAt, trainsAt } from './upgrades';
 import { addBuilding, afloat, canAttack, canPlace, centerX, centerY, tileOf, clearFootprint, crowded, distanceTo, drives, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity, warship } from './world';
 
@@ -174,6 +175,7 @@ export function applyCommand(w: World, c: Command): void {
       if (!b || !b.complete || !techsAt(w, c.player, b.type).includes(c.tech)) return;
       if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
       if ([...buildings(w, c.player)].some(o => o.queue.some(q => q.type === c.tech))) return reject('Already in progress');
+      const early = unearned(w, c.player, c.tech); if (early) return reject(early);
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
       const cost = techCost(w, c.player, c.tech), store = storeOf(w, b), lack = missing(store, cost); if (lack) return reject(`Not enough ${lack}`);
       pay(store, cost); b.queue.push({ type: c.tech, progress: 0 });

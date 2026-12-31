@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Command } from '../src/sim/commands';
-import { BUILDINGS, CART, FOUNDING, TECHS, UNITS } from '../src/sim/data';
+import { BUILDINGS, CART, FOUNDING, UNITS } from '../src/sim/data';
 import { PEOPLES } from '../src/sim/europe';
 import { PLACES, TOWNS } from '../src/sim/europeMap';
 import { hashWorld } from '../src/sim/math';
@@ -9,9 +9,9 @@ import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
 import { damage } from '../src/sim/systems/combat';
 import { forums, placeName, storeAt, storeOf, sum, townOf, wealth } from '../src/sim/towns';
 import { ONE, RESOURCES, type Building, type PlayerId, type Stock, type Unit, type World } from '../src/sim/types';
-import { maxHp } from '../src/sim/upgrades';
+import { maxHp, techCost } from '../src/sim/upgrades';
 import { addBuilding, addUnit, buildings, canPlace, distanceTo, population, removeEntity, units } from '../src/sim/world';
-import { all, arrive, carts, europe, field, forum, goods, mid, run, second, spot, store } from './helpers';
+import { all, arrive, carts, earn, europe, field, forum, goods, mid, run, second, spot, store } from './helpers';
 
 /** The name of the chief town of a side. */
 const chief = (w: World, p: PlayerId): string => (w.europe!.peoples[p - 1] === 'carthaginians' ? 'Carthago' : PLACES[Object.keys(TOWNS).indexOf(p ? w.europe!.peoples[p - 1]! : 'rome')]![0]);
@@ -35,7 +35,7 @@ describe('every town has a store of its own', { timeout: 60000 }, () => {
   });
   it('only the oldest town saves up for the next era', () => {
     const s = europe(), w = s.world, rome = forum(w, 0), b = second(w); w.players[0]!.auto = { units: ['militia'], villagers: 0, saving: true }; const camp = (f: Building): Building => { for (let r = 4; r < 14; r++) for (let i = -r; i <= r; i++) for (const [x, y] of [[f.tx + i, f.ty + r], [f.tx + r, f.ty + i], [f.tx + i, f.ty - r], [f.tx - r, f.ty + i]] as const) if (canPlace(w, 'barracks', x, y, 0)) return addBuilding(w, 'barracks', 0, x, y, true); throw new Error('no room'); };
-    const a = camp(rome), c = camp(b), cost = TECHS.era2.cost; for (const f of [rome, b]) f.town!.store = goods(cost.food!, cost.wood!, cost.gold ?? 0, cost.stone ?? 0); expect(townOf(w, a)).toBe(rome); expect(townOf(w, c)).toBe(b); run(s, 40); expect(a.queue.length).toBe(0); expect(c.queue.length).toBeGreaterThan(0);
+    const a = camp(rome), c = camp(b), cost = techCost(w, 0, 'era2'); earn(w, 2); for (const f of [rome, b]) f.town!.store = goods(cost.food!, cost.wood!, cost.gold ?? 0, cost.stone ?? 0); expect(townOf(w, a)).toBe(rome); expect(townOf(w, c)).toBe(b); run(s, 40); expect(a.queue.length).toBe(0); expect(c.queue.length).toBeGreaterThan(0);
   });
   it('outside the living Europe there is one store as before', () => { const w = field().world, b = townCenterOf(w); expect(b.town).toBeUndefined(); expect(storeOf(w, b)).toBe(w.players[0].stock); expect(storeAt(w, 0, 5, 5)).toBe(w.players[0].stock); });
 });

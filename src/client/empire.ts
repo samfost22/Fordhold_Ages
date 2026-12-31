@@ -2,6 +2,7 @@ import { FOUNDING, UNITS } from '../sim/data';
 import { sideName } from '../sim/europe';
 import { empty, placeName, sum, wealth } from '../sim/towns';
 import { RESOURCES, TICK_RATE, type Building, type ResourceKind, type SimEvent, type UnitType } from '../sim/types';
+import { waryUntil } from '../sim/systems/trade';
 import { afloat, canPlace, getBuilding, getUnit, inMap, isSea, warship } from '../sim/world';
 import { bandName, EmpireMap, type Band } from '../render/empireMap';
 import { icon } from '../render/icons';
@@ -11,7 +12,7 @@ import { put } from './dom';
 import { GLYPH } from './glyphs';
 import type { Loop } from './loop';
 import type { MovePanel } from './movePanel';
-import { Flows, reports, targetOf, townNear, type Report } from './realm';
+import { Flows, reports, targetOf, townNear, tradeRoutes, type Report, type TradeRoute } from './realm';
 import { say, type ClientState } from './state';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -26,9 +27,9 @@ const isBand = (x: Building | Band | null): x is Band => x !== null && 'units' i
 /** The view of the whole empire: a map of Europe, a list of your towns with the neediest first, and what one can order from up here. */
 export class Empire {
   readonly map: EmpireMap; private readonly flows = new Flows(); private at: number | null = null; private mode: 'move' | 'settle' | null = null; private pointer: [number, number] | null = null; private readonly struck = new Map<number, number>();
-  private seen: Report[] = []; private field: ReturnType<typeof reports>['field'] = []; private listSig = ''; private cardSig = ''; private newsSig = ''; private fresh = true;
+  private routes: TradeRoute[] = []; private asked = -Infinity; private seen: Report[] = []; private field: ReturnType<typeof reports>['field'] = []; private listSig = ''; private cardSig = ''; private newsSig = ''; private fresh = true;
   private drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null; private readonly touches = new Map<number, [number, number]>(); private pinch = 0; private tapped = -1e9;
-  constructor(private readonly loop: Loop, private readonly c: ClientState, view: Renderer, mini: Minimap, private readonly move: MovePanel, private readonly go: (x: number, y: number) => void, private readonly changed: () => void) {
+  constructor(private readonly loop: Loop, private readonly c: ClientState, private readonly view: Renderer, mini: Minimap, private readonly move: MovePanel, private readonly go: (x: number, y: number) => void, private readonly changed: () => void) {
     this.map = new EmpireMap(el<HTMLCanvasElement>('em-map'), loop, view, mini); const m = this.map.canvas;
     m.addEventListener('pointerdown', e => this.down(e)); m.addEventListener('pointermove', e => this.moved(e)); m.addEventListener('pointerup', e => this.up(e)); m.addEventListener('pointercancel', e => { this.touches.delete(e.pointerId); this.drag = null; }); m.addEventListener('pointerleave', () => { this.pointer = null; });
     m.addEventListener('contextmenu', e => e.preventDefault()); m.addEventListener('wheel', e => { e.preventDefault(); this.wheel(e); }, { passive: false }); m.addEventListener('dblclick', e => { const [x, y] = this.tile(e); this.leaveTo(x, y); });
@@ -38,9 +39,11 @@ export class Empire {
   }
   /** Food that came into a town and was eaten there, per minute. */
   food(town: number): number | null { return this.flows.rate(town, this.loop.sim.world.tick)?.food ?? null; }
+  /** Every route of your Traders. Looked up once a second, because the safety of a way asks for everyone on it. */
+  trade(): TradeRoute[] { const now = performance.now(); if (now - this.asked > 1000) { this.asked = now; this.routes = tradeRoutes(this.loop.sim.world, this.c.me, this.flows, e => this.view.visible(e)); } return this.routes; }
   get open(): boolean { return this.c.empire; }
   /** After a change of match. */
-  reset(): void { this.close(); this.flows.reset(this.loop.sim.world.tick); this.struck.clear(); this.c.news = []; this.at = null; this.fresh = true; this.listSig = this.cardSig = this.newsSig = ''; }
+  reset(): void { this.close(); this.routes = []; this.asked = -Infinity; this.flows.reset(this.loop.sim.world.tick); this.struck.clear(); this.c.news = []; this.at = null; this.fresh = true; this.listSig = this.cardSig = this.newsSig = ''; }
   toggle(): void { if (this.open) this.close(); else this.show(); }
   show(): void {
     if (this.open || !this.loop.sim.world.europe || this.c.mode !== 'play') return; const { c } = this; c.empire = true; c.placing = null; c.wallFrom = null; c.attackMove = c.patrol = false; c.box = null; this.move.close(); this.changed(); this.resize();
@@ -134,24 +137,25 @@ export class Empire {
     this.map.muster(this.marks()); this.drawList(); this.drawCard(); this.drawNews(); this.hint();
   }
   private drawList(): void {
-    const box = el('em-list'), { seen, field } = this, rich = wealth(this.loop.sim.world, this.c.me), sig = JSON.stringify([seen.map(r => r.town.id), field.length > 0]);
+    const box = el('em-list'), { seen, field } = this, rich = wealth(this.loop.sim.world, this.c.me), gain = this.trade().reduce((n, r) => n + r.rate, 0), sig = JSON.stringify([seen.map(r => r.town.id), field.length > 0]);
     if (sig !== this.listSig) { this.listSig = sig; const f = (document.activeElement as HTMLElement | null)?.dataset['n'], cell = (k: string, g: string): string => `<span class="n">${g}<b data-v="${k}"></b><small data-v="${k}-r"></small></span>`; box.innerHTML = seen.map(({ town: { id } }) => `<button data-n="${id}"><span class="t"><b data-v="${id}"></b><em data-v="${id}-w"></em></span><span class="ns">${cell(`${id}-p`, HEAD)}${cell(`${id}-s`, SHIELD)}${RESOURCES.map(r => cell(`${id}-${r}`, GLYPH[r])).join('')}</span></button>`).join('') + (field.length ? '<button data-k="field"><span class="t"><b>In the field</b><em data-v="field"></em></span></button>' : ''); if (f) box.querySelector<HTMLElement>(`[data-n="${f}"]`)?.focus(); }
     const v: Record<string, string> = { field: `${field.length} soldier${field.length > 1 ? 's' : ''}` };
     for (const r of seen) { const id = r.town.id, { store, place } = r.town.town!; v[id] = placeName(place); v[`${id}-w`] = r.what; v[`${id}-p`] = short(r.folk.villagers.length); v[`${id}-s`] = short(r.soldiers); v[`${id}-s-r`] = r.coming ? `+${r.coming}` : ''; for (const g of RESOURCES) { v[`${id}-${g}`] = short(store[g]); v[`${id}-${g}-r`] = r.rate ? signed(r.rate[g]) : ''; } }
     put(box, v); box.querySelectorAll<HTMLElement>('button[data-n]').forEach(b => { const r = seen.find(s => s.town.id === Number(b.dataset['n']))!; b.setAttribute('aria-pressed', String(r.town.id === this.at)); b.dataset['need'] = String(r.need); });
-    put(el('em-sum'), { sum: `${seen.length} town${seen.length > 1 ? 's' : ''}. In all stores: ${RESOURCES.map(r => `${rich[r]} ${r}`).join(', ')}.` });
+    put(el('em-sum'), { sum: `${seen.length} town${seen.length > 1 ? 's' : ''}. In all stores: ${RESOURCES.map(r => `${rich[r]} ${r}`).join(', ')}.${gain ? ` Trade brings ${gain} gold a minute.` : ''}` });
   }
   private drawCard(): void {
     const box = el('em-card'), r = this.seen.find(s => s.town.id === this.at), w = this.loop.sim.world; box.hidden = !r; if (!r) { this.cardSig = ''; return; }
-    const one = this.seen.length < 2, kinds = ([...new Set(r.folk.guards.map(u => u.type))] as UnitType[]).sort((a, b) => UNITS[a].level - UNITS[b].level || (a < b ? -1 : 1)), sig = JSON.stringify([this.at, one, kinds, r.need === 3]);
+    const trade = this.trade().filter(t => t.from === r.town || t.to === r.town), one = this.seen.length < 2, kinds = ([...new Set(r.folk.guards.map(u => u.type))] as UnitType[]).sort((a, b) => UNITS[a].level - UNITS[b].level || (a < b ? -1 : 1)), sig = JSON.stringify([this.at, one, kinds, r.need === 3, trade.length]);
     if (sig !== this.cardSig) {
       this.cardSig = sig; const old = document.activeElement as HTMLElement | null, focus = old && box.contains(old) ? JSON.stringify(old.dataset) : null, row = (k: string, g: string, name: string): string => `<tr><th>${g}<span>${name}</span></th><td data-v="${k}"></td><td data-v="${k}-r"></td><td data-v="${k}-c"></td>${one ? '' : `<td class="k"><button data-k="less" data-r="${k}" aria-label="Keep less ${name}">−</button><b data-v="${k}-k"></b><button data-k="more" data-r="${k}" aria-label="Keep more ${name}">+</button></td>`}</tr>`;
-      box.innerHTML = `<div class="hd"><h2 data-v="name"></h2><button data-k="go">Go there</button></div>${r.need === 3 && !one ? '<button class="hot big" data-k="help">Call for help</button>' : ''}<p data-v="who"></p><div class="kinds">${kinds.map(t => `<span title="${UNITS[t].name}"><i data-icon="${t}"></i><b data-v="n-${t}"></b></span>`).join('')}</div><table><thead><tr><th></th><td>Here</td><td>A minute</td><td>Coming</td>${one ? '' : '<td>Keep</td>'}</tr></thead><tbody>${row('soldiers', SHIELD, 'Soldiers')}${RESOURCES.map(g => row(g, GLYPH[g], g[0]!.toUpperCase() + g.slice(1))).join('')}</tbody></table><p>${one ? 'Found a second town, and the two can look after each other.' : 'Keep: when some of it is missing, your other towns send it if they can spare it.'}</p><div class="row"><button data-k="move"${one ? ' disabled' : ''}>Move from here</button><button data-k="settle">Found a town</button></div>`;
+      box.innerHTML = `<div class="hd"><h2 data-v="name"></h2><button data-k="go">Go there</button></div>${r.need === 3 && !one ? '<button class="hot big" data-k="help">Call for help</button>' : ''}<p data-v="who"></p><div class="kinds">${kinds.map(t => `<span title="${UNITS[t].name}"><i data-icon="${t}"></i><b data-v="n-${t}"></b></span>`).join('')}</div><table><thead><tr><th></th><td>Here</td><td>A minute</td><td>Coming</td>${one ? '' : '<td>Keep</td>'}</tr></thead><tbody>${row('soldiers', SHIELD, 'Soldiers')}${RESOURCES.map(g => row(g, GLYPH[g], g[0]!.toUpperCase() + g.slice(1))).join('')}</tbody></table>${trade.map((_, i) => `<p class="trade" data-v="t${i}"></p>`).join('')}<p>${one ? 'Found a second town, and the two can look after each other.' : 'Keep: when some of it is missing, your other towns send it if they can spare it.'}</p><div class="row"><button data-k="move"${one ? ' disabled' : ''}>Move from here</button><button data-k="settle">Found a town</button></div>`;
       box.querySelectorAll<HTMLElement>('[data-icon]').forEach(i => i.replaceWith(icon(i.dataset['icon'] as UnitType, w.players[this.c.me]!.level - 1))); if (focus) [...box.querySelectorAll<HTMLElement>('button')].find(b => JSON.stringify(b.dataset) === focus)?.focus();
     }
-    const { store, wary } = r.town.town!, n = r.folk.villagers.length, moving = r.folk.coming.length - r.coming, v: Record<string, string> = { name: placeName(r.town.town!.place), who: `${n} villager${n === 1 ? '' : 's'}${r.idle ? `, ${r.idle} without work` : ''}${moving ? `, ${moving} on the way` : ''}.${r.need > 1 ? ` ${r.what}.` : ''}${wary > w.tick && sum(r.keep.goods) ? ` A cart was robbed, so no others set out by themselves for ${Math.ceil((wary - w.tick) / TICK_RATE / 60)} min.` : ''}`, soldiers: String(r.soldiers), 'soldiers-r': '', 'soldiers-c': r.coming ? `+${r.coming}` : '', 'soldiers-k': r.keep.soldiers ? String(r.keep.soldiers) : '–' };
+    const { store, wary } = r.town.town!, n = r.folk.villagers.length, moving = r.folk.coming.filter(u => u.type === 'villager').length, v: Record<string, string> = { name: placeName(r.town.town!.place), who: `${n} villager${n === 1 ? '' : 's'}${r.idle ? `, ${r.idle} without work` : ''}${moving ? `, ${moving} on the way` : ''}.${r.need > 1 ? ` ${r.what}.` : ''}${wary > w.tick && sum(r.keep.goods) ? ` A cart was robbed, so no others set out by themselves for ${Math.ceil((wary - w.tick) / TICK_RATE / 60)} min.` : ''}`, soldiers: String(r.soldiers), 'soldiers-r': '', 'soldiers-c': r.coming ? `+${r.coming}` : '', 'soldiers-k': r.keep.soldiers ? String(r.keep.soldiers) : '–' };
     for (const t of kinds) v[`n-${t}`] = String(r.folk.guards.filter(u => u.type === t).length); const rate = r.rate ?? empty(); for (const g of RESOURCES) { v[g] = String(store[g]); v[`${g}-r`] = r.rate ? signed(rate[g]) : '…'; v[`${g}-c`] = r.folk.goods[g] ? `+${r.folk.goods[g]}` : ''; v[`${g}-k`] = r.keep.goods[g] ? String(r.keep.goods[g]) : '–'; }
-    put(box, v); for (const g of RESOURCES) box.querySelector(`[data-v="${g}-r"]`)!.classList.toggle('bad', rate[g] < 0); box.querySelector('[data-k=move]')!.classList.toggle('act', this.mode === 'move' || this.move.from !== null); box.querySelector('[data-k=settle]')!.classList.toggle('act', this.mode === 'settle');
+    trade.forEach((t, i) => { const here = t.from === r.town, other = here ? t.to : t.from, who = `${t.traders} Trader${t.traders > 1 ? 's' : ''}`; v[`t${i}`] = `${here ? `Trade with ${other ? placeName(other.town!.place) : 'another town'}: ${who}, ${t.rate} gold a minute.${waryUntil(this.loop.sim.world, t.away) > this.loop.sim.world.tick ? ' One was struck down, so they wait before they set out again.' : ''}` : `${who} of ${other ? placeName(other.town!.place) : 'another town'} come${t.traders > 1 ? '' : 's'} here.`} ${t.safe.text}.`; });
+    put(box, v); trade.forEach((t, i) => box.querySelector(`[data-v=t${i}]`)!.classList.toggle('bad', t.safe.bad)); for (const g of RESOURCES) box.querySelector(`[data-v="${g}-r"]`)!.classList.toggle('bad', rate[g] < 0); box.querySelector('[data-k=move]')!.classList.toggle('act', this.mode === 'move' || this.move.from !== null); box.querySelector('[data-k=settle]')!.classList.toggle('act', this.mode === 'settle');
   }
   private drawNews(): void {
     const { news } = this.c, last = news.map((n, i) => ({ n, i })).slice(-4).reverse(), box = el('em-news'), sig = JSON.stringify(last); box.hidden = !last.length;
@@ -160,7 +164,7 @@ export class Empire {
   }
   private marks(): Parameters<EmpireMap['draw']>[1] {
     const { seen } = this, notes = new Map<number, string>(), alarm = new Set<number>(), guards = new Set<number>(); for (const r of seen) { notes.set(r.town.id, r.need === 3 ? r.what : `${r.folk.villagers.length} villager${r.folk.villagers.length === 1 ? '' : 's'}, ${r.soldiers} soldier${r.soldiers === 1 ? '' : 's'}`); if (r.need === 3) alarm.add(r.town.id); for (const u of r.folk.guards) guards.add(u.id); }
-    const fleet = this.c.me === 0 ? this.loop.sim.world.europe?.punic?.venture : null, site = this.mode === 'settle' && this.pointer ? this.site(...this.map.cam.toTile(...this.pointer)) : this.move.at ? { x: this.move.at[0], y: this.move.at[1], ok: true } : null; return { me: this.c.me, at: this.at, selection: new Set(this.c.selection), guards, notes, alarm, way: this.move.way, danger: this.move.danger, site, settling: this.mode === 'settle', coast: fleet ? { x: fleet.x, y: fleet.y, army: fleet.kind === 'landing' } : null };
+    const fleet = this.c.me === 0 ? this.loop.sim.world.europe?.punic?.venture : null, site = this.mode === 'settle' && this.pointer ? this.site(...this.map.cam.toTile(...this.pointer)) : this.move.at ? { x: this.move.at[0], y: this.move.at[1], ok: true } : null; return { me: this.c.me, at: this.at, selection: new Set(this.c.selection), guards, notes, alarm, way: this.move.way, danger: this.move.danger, routes: this.trade(), site, settling: this.mode === 'settle', coast: fleet ? { x: fleet.x, y: fleet.y, army: fleet.kind === 'landing' } : null };
   }
   draw(now: number): void { this.map.draw(now, this.marks()); }
 }

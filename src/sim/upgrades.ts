@@ -1,6 +1,6 @@
 import { BATTLE, BUILDINGS, CORVUS, DOMUS_ROOM, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS, WINTER } from './data';
 import { HEADINGS } from './math';
-import { afloat, bears, inCover, stormy, warship } from './world';
+import { afloat, fights, inCover, stormy, warship } from './world';
 import { ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 
 /** Every place where era and research change a number. Systems ask here instead of reading techs themselves. */
@@ -11,8 +11,10 @@ export const isTech = (t: UnitType | TechId): t is TechId => t in TECHS;
 /** Era a tech leads to, or 0 for ordinary research. */
 export const eraOf = (t: TechId): number => (/^era\d$/.test(t) ? Number(t[3]) : 0);
 const hasBoon = (w: World, p: PlayerId, b: BoonId): boolean => w.players[p].boons.includes(b);
+/** What research costs a side. Nobody reads `TECHS[t].cost` directly. */
+export const techCost = (_w: World, _p: PlayerId, t: TechId): Cost => TECHS[t].cost;
 export function queueCost(w: World, p: PlayerId, t: UnitType | TechId): Cost {
-  if (isTech(t)) return TECHS[t].cost;
+  if (isTech(t)) return techCost(w, p, t);
   const percent = [t !== 'villager' && hasBoon(w, p, 'levy') ? 85 : 100, t === 'rider' && hasTech(w, p, 'latinAllies') ? 75 : 100], silver = t !== 'ram' && !UNITS[t].sea && hasTech(w, p, 'denarius') ? 80 : 100, cost = UNITS[t].cost;
   return silver === 100 && percent.every(n => n === 100) ? cost : Object.fromEntries(Object.entries(cost).map(([r, n]) => [r, Math.floor((n * percent[0]! * percent[1]! * (r === 'gold' ? silver : 100)) / 1000000)]));
 }
@@ -22,6 +24,10 @@ export function queueTicks(w: World, p: PlayerId, t: UnitType | TechId): number 
 }
 /** Work it takes to finish a building. */
 export const buildTicks = (w: World, p: PlayerId, t: BuildingType): number => (hasBoon(w, p, 'builders') ? Math.floor((BUILDINGS[t].buildTicks * 100) / 125) : BUILDINGS[t].buildTicks);
+/** In the living Europe riders and rams have a building of their own. */
+const APART: ReadonlySet<UnitType> = new Set([...BUILDINGS.stable.trains, ...BUILDINGS.workshop.trains]), ON_FOOT = BUILDINGS.barracks.trains.filter(t => !APART.has(t));
+/** Whom a building trains in this match, whatever the side and its era. Nobody reads `BUILDINGS[t].trains` directly. */
+export const trainsAt = (w: World, type: BuildingType): readonly UnitType[] => (w.europe && type === 'barracks' ? ON_FOOT : BUILDINGS[type].trains);
 /** Units a side has at all, whatever its era. */
 export const knows = (w: World, p: PlayerId, t: UnitType): boolean => (UNITS[t].sea ? w.europe !== null : UNITS[t].battle ? w.europe !== null && UNITS[t].peoples?.includes(w.players[p].side) === true : UNITS[t].side === undefined || UNITS[t].side === w.players[p].side);
 export const canTrain = (w: World, p: PlayerId, t: UnitType): boolean => knows(w, p, t) && w.players[p].level >= UNITS[t].level;
@@ -58,8 +64,8 @@ export function gatherTicks(w: World, p: PlayerId, r: ResourceKind, base: number
   const n = r === 'food' ? count(w, p, 'ploughs1', 'ploughs2') : r === 'wood' ? count(w, p, 'saws1', 'saws2') : count(w, p, 'shafts1', 'shafts2');
   return Math.floor((base * [100, 80, 66][n]! * (100 - 5 * eraStep(w, p))) / 10000);
 }
-/** People who carry gear. Rams do not benefit from it. */
-export const isSoldier = (u: Unit): boolean => bears(u) && u.type !== 'ram';
+/** People who carry gear. Rams and healers do not benefit from it. */
+export const isSoldier = (u: Unit): boolean => fights(u) && u.type !== 'ram';
 export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): number => Math.floor((UNITS[u.type].hp * (100 + 8 * eraStep(w, u.owner)) * (w.battle ? BATTLE.toughness : 100)) / 10000);
 const fed = (u: Unit, n: number): number => (u.hungry ? Math.max(1, Math.floor((n * HUNGRY_PERCENT) / 100)) : n);
 export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {

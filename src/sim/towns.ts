@@ -1,7 +1,7 @@
 import { KEEPING } from './data';
 import { OVERSEAS, OVERSEAS_FROM, PLACES, TOWNS } from './europeMap';
 import { ONE, RESOURCES, Vis, type Building, type Cost, type PlayerId, type ResourceKind, type Stock, type Keep, type Town, type Unit, type World } from './types';
-import { afloat, bears, tileOf, units } from './world';
+import { afloat, bears, fights, tileOf, units } from './world';
 
 /**
  * Who pays for what. In the living Europe every Forum is a town with a store of its own, and whatever stands or happens somewhere belongs to the closest one.
@@ -61,7 +61,7 @@ export const walkSeconds = (way: number, speed: number): number => Math.round(((
 /** Who lives in a town, and what is on its way there. */
 export interface Folk { villagers: Unit[]; /** Soldiers around the Forum. */ guards: Unit[]; /** People under way to it. */ coming: Unit[]; /** Goods on carts bound for it. */ goods: Stock }
 /** The order to walk somewhere that someone has, or goes back to after a fight. */
-const walk = (u: Unit): Extract<Unit['order'], { kind: 'move' }> | null => { const now = u.order?.kind === 'attack' ? u.order.resume : u.order, o = now?.kind === 'cross' ? now.then : now; return o?.kind === 'move' ? o : null; };
+const walk = (u: Unit): Extract<Unit['order'], { kind: 'move' }> | null => { const now = u.order?.kind === 'attack' || u.order?.kind === 'heal' ? u.order.resume : u.order, o = now?.kind === 'cross' ? now.then : now; return o?.kind === 'move' ? o : null; };
 /** The town that someone moves to over the sea, or is going to build there. */
 const bound = (u: Unit): number | undefined => { const o = u.order?.kind === 'cross' ? u.order.then : u.order; return o?.kind === 'build' ? o.target : walk(u)?.to; };
 /**
@@ -72,6 +72,7 @@ export function census(w: World, p: PlayerId): { towns: Map<number, Folk>; field
   const all = [...forums(w, p)], towns = new Map<number, Folk>(), field: Unit[] = []; for (const b of w.sites.values()) if (b.owner === p && b.town) towns.set(b.id, { villagers: [], guards: [], coming: [], goods: empty() });
   const home = (x: number, y: number, reach = Infinity): number | null => { let best: number | null = null, bd = reach * reach; for (const b of all) { const d = far(b, x, y); if (d < bd) { bd = d; best = b.id; } } return best; };
   for (const u of units(w, p)) {
+    if (u.type === 'trader') continue; // They belong to a route and not to a town.
     if (u.type === 'cart') { const f = u.order?.kind === 'haul' && towns.get(u.order.to); if (f) add(f.goods, u.load!); continue; }
     if (afloat(u)) { // Whoever and whatever is on board counts where it is going.
       if (u.order?.kind === 'freight' && u.load) { const f = towns.get(u.order.to); if (f) add(f.goods, u.load); } for (const v of u.aboard ?? []) towns.get(bound(v) ?? -1)?.coming.push(v); continue;
@@ -87,6 +88,6 @@ export function census(w: World, p: PlayerId): { towns: Map<number, Folk>; field
 /** Enemy soldiers close to each Forum of a side, as far as that side can see them. */
 export function threats(w: World, p: PlayerId): Map<number, number> {
   const all = [...forums(w, p)], out = new Map(all.map(b => [b.id, 0])), { vis } = w.players[p]!;
-  for (const u of units(w)) if (u.owner !== p && bears(u)) { const x = tileOf(u.x), y = tileOf(u.y); if (vis.length && vis[y * w.size + x] !== Vis.Visible) continue; for (const b of all) if (far(b, x, y) < KEEPING.alarm * KEEPING.alarm) out.set(b.id, out.get(b.id)! + 1); }
+  for (const u of units(w)) if (u.owner !== p && fights(u)) { const x = tileOf(u.x), y = tileOf(u.y); if (vis.length && vis[y * w.size + x] !== Vis.Visible) continue; for (const b of all) if (far(b, x, y) < KEEPING.alarm * KEEPING.alarm) out.set(b.id, out.get(b.id)! + 1); }
   return out;
 }

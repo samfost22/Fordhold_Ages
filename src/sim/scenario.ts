@@ -84,7 +84,7 @@ export function readScenario(raw: unknown): Parsed {
   const int = (v: unknown, lo: number, hi: number, or: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : or);
   const obj = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {});
   const list = <T extends string>(v: unknown[], known: Record<T, unknown>, max: number): [T, PlayerId, number, number][] => v.filter((e): e is [T, PlayerId, number, number] => Array.isArray(e) && typeof e[0] === 'string' && Object.hasOwn(known, e[0]) && (e[1] === 0 || e[1] === 1) && Number.isInteger(e[2]) && Number.isInteger(e[3]) && (e[2] as number) >= 0 && (e[3] as number) >= 0 && (e[2] as number) < N && (e[3] as number) < N).slice(0, max).map(e => [e[0], e[1], e[2], e[3]]);
-  const gaps = (v: unknown): string => (typeof v === 'string' ? cleanGaps(v.slice(0, 20000)) : ''), { road: _site, harbor: _sea, ...placeable } = BUILDINGS, laid = Array.isArray(r['roads']) ? (r['roads'] as unknown[]) : [];
+  const gaps = (v: unknown): string => (typeof v === 'string' ? cleanGaps(v.slice(0, 20000)) : ''), placeable = Object.fromEntries(Object.entries(BUILDINGS).filter(([t, d]) => t !== 'road' && !d.europe)) as typeof BUILDINGS, laid = Array.isArray(r['roads']) ? (r['roads'] as unknown[]) : [];
   const stock = obj(r['stock']), n = obj(r['nodes']), packed = {} as Record<TownNode, string>;
   for (const t of NODE_TYPES) packed[t] = gaps(n[t]);
   // Version 1 had three eras that version 2 counted from 2. Anything past the last playable era becomes that era.

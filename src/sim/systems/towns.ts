@@ -5,7 +5,7 @@ import { landOf } from '../routes';
 import { clearQuay, cross, fleetOf, harborOf, overseas, quay, reach } from './crossings';
 import { add, census, empty, forums, isForum, noKeep, storeAt, sum, threats, townAt, townOf, type Folk } from '../towns';
 import { maxHp, maxUnitHp, queueCost } from '../upgrades';
-import { addUnit, afloat, bears, buildings, centerX, centerY, defeat, distanceTo, getBuilding, removeEntity, tileOf, units } from '../world';
+import { addUnit, afloat, bears, buildings, centerX, centerY, defeat, distanceTo, fights, getBuilding, removeEntity, tileOf, units } from '../world';
 import { travel } from './movement';
 import { setOrder } from './orders';
 import { exit } from './production';
@@ -43,6 +43,10 @@ export function rob(w: World, u: Unit, by: PlayerId | null): boolean {
   const home = nearby(w, u, by);
   if (!home) { add(storeAt(w, by, tileOf(u.x), tileOf(u.y)), u.load!); removeEntity(w, u); return true; }
   u.owner = by; u.hp = maxUnitHp(w, u); setOrder(u, { kind: 'haul', to: home.id }); return true;
+}
+/** A Trader is struck down. Whoever did it takes the gold he had with him to his closest town. The others wait for a while before they go that way again. */
+export function plunder(w: World, u: Unit, by: PlayerId | null): void {
+  if (by === null) return; const goal = u.order?.kind === 'trade' ? getBuilding(w, u.order.away) : null, town = goal?.owner === u.owner ? townOf(w, goal)?.town : null; if (town) town.wary = w.tick + KEEPING.wary; if (u.load) add(storeAt(w, by, tileOf(u.x), tileOf(u.y)), u.load); w.events.push({ type: 'robbed', owner: u.owner, by, x: u.x, y: u.y, goods: sum(u.load ?? {}), trader: true });
 }
 /** A finished Forum falls. A person moves in: its buildings, villagers and goods come along. A computer side razes it and carries the goods home. True if it still stands. */
 export function seize(w: World, b: Building, by: PlayerId | null): boolean {
@@ -82,7 +86,7 @@ export function choose(folk: Folk, people: Partial<Record<UnitType, number>>): U
 /** Other towns with a way to `b`, closest first. With `ships` that may lead over the sea. */
 const byWay = (w: World, all: readonly Building[], b: Building, ships: boolean): { o: Building; sea: boolean }[] => { const door = (o: Building): number => (o.ty + 2) * w.size + o.tx + 2; return all.filter(o => o !== b).flatMap(o => { const r = reach(w, door(o), door(b), ships); return r ? [{ o, ...r }] : []; }).sort((p, q) => p.d - q.d || p.o.id - q.o.id); };
 /** Soldiers of a town who stand idle beyond what it needs itself. */
-const spare = (b: Building, folk: Folk): Unit[] => folk.guards.filter(u => !u.order).slice(0, Math.max(0, folk.guards.length - Math.max(b.town!.keep.soldiers, KEEPING.soldiers)));
+const spare = (b: Building, folk: Folk): Unit[] => folk.guards.filter(u => !u.order && fights(u)).slice(0, Math.max(0, folk.guards.filter(fights).length - Math.max(b.town!.keep.soldiers, KEEPING.soldiers)));
 
 /** Standing orders: towns below their target get what is missing from the closest ones that can spare it. Nobody gives below his own target, and nobody under attack gives at all. */
 export function refill(w: World): void {
@@ -92,7 +96,7 @@ export function refill(w: World): void {
     // Ships that nobody else is waiting for. Standing orders never make a queue at the shore.
     let spareShips = fleetOf(w, p).free.length - all.reduce((n, b) => n + (b.town!.quay?.length ?? 0), 0); for (const u of units(w, p)) if (u.order?.kind === 'cross' && !u.order.ship) { spareShips = 0; break; }
     for (const b of all) {
-      const { keep, store, wary } = b.town!, folk = towns.get(b.id)!, givers = byWay(w, all, b, spareShips > 0).filter(({ o }) => !danger.get(o.id)); let lack = keep.soldiers - folk.guards.length - folk.coming.filter(bears).length;
+      const { keep, store, wary } = b.town!, folk = towns.get(b.id)!, givers = byWay(w, all, b, spareShips > 0).filter(({ o }) => !danger.get(o.id)); let lack = keep.soldiers - folk.guards.filter(fights).length - folk.coming.filter(fights).length;
       for (const { o: g, sea } of givers) { if (lack <= 0) break; if (sea && spareShips <= 0) continue; const from = towns.get(g.id)!, us = spare(g, from).slice(0, lack); if (sea && us.length) spareShips--; relocate(w, us, b); lack -= us.length; from.guards = from.guards.filter(u => !us.includes(u)); folk.coming.push(...us); }
       if (w.tick < wary || danger.get(b.id)) continue;
       const need = empty(); for (const r of RESOURCES) { const n = keep.goods[r] - store[r] - folk.goods[r]; if (n > 0 && n * KEEPING.share >= keep.goods[r]) need[r] = n; }
@@ -109,7 +113,7 @@ export function refill(w: World): void {
 }
 /** A call for help: the closest soldiers without anything to do set out, twice as many as there are enemies. How many that are. */
 export function help(w: World, p: PlayerId, b: Building): number {
-  const { towns, field } = census(w, p), danger = threats(w, p), t = (b.ty + 2) * w.size + b.tx + 2, many = Math.max(KEEPING.help, 2 * (danger.get(b.id) ?? 0)), free = field.filter(u => !u.order), ships = fleetOf(w, p).all > 0;
+  const { towns, field } = census(w, p), danger = threats(w, p), t = (b.ty + 2) * w.size + b.tx + 2, many = Math.max(KEEPING.help, 2 * (danger.get(b.id) ?? 0)), free = field.filter(u => !u.order && fights(u)), ships = fleetOf(w, p).all > 0;
   for (const o of forums(w, p)) if (o !== b && !danger.get(o.id)) free.push(...spare(o, towns.get(o.id)!));
   const us = free.flatMap(u => { const r = reach(w, tileOf(u.y) * w.size + tileOf(u.x), t, ships); return r ? [{ u, d: r.d }] : []; }).sort((x, y) => x.d - y.d || x.u.id - y.u.id).slice(0, many).map(e => e.u); relocate(w, us, b); return us.length;
 }

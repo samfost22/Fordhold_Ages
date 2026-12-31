@@ -12,6 +12,7 @@ import { createWorld } from './mapgen';
 import { broken, stepBlocks } from './systems/blocks';
 import { defeat, offshore, units } from './world';
 import { projectiles, towers } from './systems/combat';
+import { temples } from './systems/healing';
 import { separate } from './systems/movement';
 import { stepUnit } from './systems/orders';
 import { produce, stranded } from './systems/production';
@@ -21,6 +22,7 @@ import { feed, feedCrew, updateSupply } from './systems/supply';
 import { updateVision } from './systems/vision';
 import { chooseRivals } from './rivals';
 import { regrow } from './systems/woods';
+import { settlePrices } from './market';
 import { leadWarband } from './warbands';
 import { leadFleets } from './fleets';
 import { dayOf, WINTER_DAY } from './calendar';
@@ -62,8 +64,8 @@ export class Sim {
     for (const command of commands) { this.log.push({ tick: w.tick, command }); applyCommand(w, command); }
     if (w.battle) return this.fight();
     for (const [p, { ai, out }] of w.players.entries()) if (ai && !out) { const every = AI_LEVELS[ai.difficulty].thinkEvery; if (w.tick % every === (p * 7) % every) for (const c of think(w, p)) applyCommand(w, c); }
-    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); if (w.tick % 20 === 0) for (const c of leadFleets(w)) applyCommand(w, c); if (w.tick % KEEPING.every === 50) refill(w); if (w.tick % 20 === 5) conduct(w); if (w.tick % 20 === 15) wear(w); tellSeason(w); regrow(w); }
-    sortUnits(w);
+    if (w.europe) { if (w.tick % 200 === 0) chooseRivals(w); if (w.tick % 20 === 10) for (const c of leadWarband(w)) applyCommand(w, c); if (w.tick % 20 === 0) for (const c of leadFleets(w)) applyCommand(w, c); if (w.tick % KEEPING.every === 50) refill(w); if (w.tick % 20 === 5) conduct(w); if (w.tick % 20 === 15) wear(w); tellSeason(w); regrow(w); settlePrices(w); }
+    sortUnits(w); if (w.europe && w.tick % 20 === 12) temples(w);
     for (const e of [...w.actors.values()]) {
       if (!w.entities.has(e.id)) continue;
       if (e.kind === 'unit') { feed(w, e); if (e.aboard) feedCrew(w, e); stepUnit(w, e); }

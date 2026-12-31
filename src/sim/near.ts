@@ -20,13 +20,13 @@ export function sortUnits(w: World): Squares {
   for (const u of units(w)) { const at = place(u.order); if (at !== null) { const all = s.work.get(at); if (all) all.push(u); else s.work.set(at, [u]); } const c = (s.cells[cellOf(u.y, s.side) * s.side + cellOf(u.x, s.side)] ??= []); if (!c.length) s.used.push(c); c.push(u); }
   return s;
 }
-/** Where someone gathers, or will go on gathering after bringing the load home. */
-const place = (o: Order | null): number | null => (o?.kind === 'gather' ? o.target : o?.kind === 'return' ? o.resume : null);
-/** Everyone sent to gather since the last sorting, in whichever world that was. */
+/** Where someone gathers, or will go on gathering after bringing the load home, or whom he heals. */
+const place = (o: Order | null): number | null => (o?.kind === 'gather' || o?.kind === 'heal' ? o.target : o?.kind === 'return' ? o.resume : null);
+/** Everyone sent to gather or heal since the last sorting, in whichever world that was. */
 let turn = 0; const hired: Unit[] = [];
 /** Has to hear of every new order, so that `workersAt` stays right within a tick. */
 export function noteOrder(u: Unit, o: Order | null): void { if (place(o) !== null) hired.push(u); }
-/** How many of this side besides `u` gather at the place with this id. */
+/** How many of this side besides `u` gather at the place with this id, or heal the person with it. */
 export function workersAt(w: World, u: Unit, id: number): number {
   const s = squares.get(w), counts = (v: Unit): boolean => v.id !== u.id && v.owner === u.owner && place(v.order) === id && w.actors.get(v.id) === v; let n = 0;
   if (!s || s.tick !== w.tick || s.turn !== turn) { for (const v of units(w, u.owner)) if (counts(v)) n++; return n; }
@@ -49,6 +49,12 @@ export function nearestFoe(w: World, u: Unit, tiles: number, guard = false): Uni
   return best;
 }
 
+/** Visits everyone who may be within `tiles` of a point. Whoever is called has to look at the exact distance himself. */
+export function around(w: World, x: number, y: number, tiles: number, visit: (u: Unit) => void): void {
+  let s = squares.get(w); if (!s || s.tick !== w.tick) s = sortUnits(w);
+  const { cells, side } = s, R = (tiles + 1) * ONE, x1 = cellOf(x + R, side), y1 = cellOf(y + R, side);
+  for (let j = cellOf(y - R, side); j <= y1; j++) for (let i = cellOf(x - R, side); i <= x1; i++) { const c = cells[j * side + i]; if (c) for (const u of c) if (w.entities.get(u.id) === u) visit(u); }
+}
 /** The closest enemy whose center is nearer than `reach` units, for less than a tile. Reads where people are now, not where they stood when sorted. */
 export function foeWithin(w: World, u: Unit, reach: number): Unit | null {
   let s = squares.get(w); if (!s || s.tick !== w.tick) s = sortUnits(w);

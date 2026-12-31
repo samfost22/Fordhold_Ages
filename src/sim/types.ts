@@ -14,8 +14,10 @@ export type Stock = Record<ResourceKind, number>;
 export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus' | 'princeps' | 'triarius' | 'hillman' | 'javelineer' | 'ram'
   /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian'
   /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart'
+  /* Walks with an army of the living Europe and heals. */ | 'healer'
+  /* Goes to and fro between two Markets of the living Europe and brings gold home. */ | 'trader'
   /* Ships of the living Europe. */ | 'transport' | 'trireme' | 'quinquereme';
-export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe. */ | 'harbor';
+export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe, see `BuildingDef.europe`. */ | 'harbor' | 'stable' | 'workshop' | 'temple' | 'market';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
   | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads'
@@ -35,7 +37,7 @@ export type Era = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export const enum Terrain { Grass = 0, Water = 1, Ford = 2, /** Nobody crosses. */ Rock = 3 }
 export const enum Vis { Hidden = 0, Explored = 1, Visible = 2 }
 
-export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking';
+export type UnitState = 'idle' | 'moving' | 'gathering' | 'returning' | 'building' | 'chasing' | 'attacking' | 'healing';
 
 export type Order =
   /** With `via`, a group walks toward one tile together until everyone is `near` it, and only then to their own places. `to` is the Forum of the town they are moving to. */
@@ -44,8 +46,12 @@ export type Order =
   | { kind: 'return'; resource: ResourceKind; resume: number | null }
   | { kind: 'build'; target: number }
   | { kind: 'attack'; target: number; resume: Order | null }
+  /** Healers: go to this wounded friend and heal him, then carry on with `resume`. */
+  | { kind: 'heal'; target: number; resume: Order | null }
   /** Carts: bring the load to this Forum. */
   | { kind: 'haul'; to: number }
+  /** Traders: to and fro between two Markets. The gold goes to the town of `home`. `back` is true on the way there, `wait` counts how often the way was shut. */
+  | { kind: 'trade'; home: number; away: number; back: boolean; wait: number }
   /** People: go to the beach at (x, y) and step aboard this ship. `wait` counts how often they looked for it in vain. */
   | { kind: 'board'; ship: number; x: number; y: number; wait: number }
   /** Ships: lie at this spot off the beach until everyone who is coming is on board. */
@@ -77,13 +83,13 @@ export interface Unit {
   state: UnitState; order: Order | null;
   /** Remaining waypoints as tile indices, and the goal they were computed for. */
   path: number[]; goal: PathGoal | null;
-  cooldown: number; think: number; work: number;
+  cooldown: number; think: number; /** Progress of work. For Traders with a load: the tile where they took it on. */ work: number;
   /** Ticks until this unit has javelins to throw again. Only matters for units with a volley. */
   volley: number;
   /** Missed a meal outside supply. Weaker and slower until fed. */
   hungry: boolean;
   carry: { resource: ResourceKind; amount: number } | null;
-  /** Carts and ships: the goods on it. */ load?: Stock;
+  /** Carts, Traders and ships: the goods on it. */ load?: Stock;
   /** Ships only: who is on board. They are out of `World.entities` until they land, and then get a new id. */ aboard?: Unit[];
   /** Warships: men on board who fight. */ marines?: number; /** Warships: how to fight. Without it the captain decides, see `boards`. */ tactic?: Tactic;
   /** Ships only: lashed to an enemy ship up to this tick. `by` is the one that came first. */ held?: { by: number; until: number };
@@ -157,8 +163,11 @@ export type SimEvent =
   | { type: 'raid'; owner: PlayerId; /** Whom it is meant for. */ on: PlayerId }
   /** Gauls gather beyond the Alps and will set out in so many ticks. */ | { type: 'gathering'; on: PlayerId; ticks: number }
   /** A Forum has fallen to `by`, who either lives in it now or has razed it. */ | { type: 'taken'; owner: PlayerId; by: PlayerId; place: number; razed: boolean; people: number }
-  | { type: 'robbed'; owner: PlayerId; by: PlayerId; x: number; y: number; goods: number }
+  | { type: 'robbed'; owner: PlayerId; by: PlayerId; x: number; y: number; goods: number; /** A Trader with so much gold, not a cart. */ trader?: true }
+  /** A Trader has brought `gold` home. */ | { type: 'traded'; owner: PlayerId; unit: number; home: number; away: number; gold: number }
+  /** Something happened to the route of a Trader: another Market instead of a lost one, no Market left, or no way through. */ | { type: 'route'; owner: PlayerId; x: number; y: number; what: 'moved' | 'over' | 'shut' }
   | { type: 'delivered'; owner: PlayerId; place: number; goods: number }
+  /** A Market swapped goods for gold, or gold for goods if `buy`. */ | { type: 'swapped'; owner: PlayerId; ware: ResourceKind; goods: number; gold: number; buy: boolean }
   /** Living Europe: goods that people brought into the store of a town, or ate from it. */ | { type: 'flow'; owner: PlayerId; town: number; resource: ResourceKind; amount: number }
   /** Someone went on board or came ashore. `was` is the id from before. */ | { type: 'boarded'; owner: PlayerId; id: number; ship: number } | { type: 'landed'; owner: PlayerId; id: number; was: number; ship: number }
   /** People go to the shore to be fetched by ships. */ | { type: 'crossing'; owner: PlayerId; people: number; ships: number }
@@ -191,6 +200,7 @@ export interface Battle { id: string; blocks: Block[]; /** One for each block. *
 export interface Europe { peoples: string[];
   /** Whom each side goes for, or null for nobody. */ rivals: (PlayerId | null)[];
   warband: Warband;
+  /** What food, wood and stone cost each side at its Markets, see `sim/market.ts`. */ prices: number[][];
   /** Carthage at sea. Worlds from before it came have none. */ punic?: PunicWar }
 /** What Carthage does at sea, see `sim/fleets.ts`. */
 export interface PunicWar { side: PlayerId; /** The tick in which it went to war with Rome, or null. */ war: number | null; /** Ticks between one venture and the next. */ gap: number; /** When the next one is announced. */ next: number; /** Ventures so far. */ gone: number;

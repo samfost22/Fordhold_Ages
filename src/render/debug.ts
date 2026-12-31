@@ -6,7 +6,7 @@ import { centerX, centerY, isBlocked, pathGrid, tileOf, units } from '../sim/wor
 import { iso, type Camera, type Pt } from './camera';
 import type { Pen } from './pen';
 
-export const STATE_COLOR: Record<UnitState, string> = { idle: '#ffffff', moving: '#7fd4ff', gathering: '#9be36a', returning: '#ffd24a', building: '#ff9d52', chasing: '#ff8ac0', attacking: '#ff5148' };
+export const STATE_COLOR: Record<UnitState, string> = { idle: '#ffffff', moving: '#7fd4ff', gathering: '#9be36a', returning: '#ffd24a', building: '#ff9d52', chasing: '#ff8ac0', attacking: '#ff5148', healing: '#c9f7ff' };
 const at = (N: number, t: number): Pt => iso((t % N) + 0.5, Math.floor(t / N) + 0.5);
 
 /** World-space layer: blocked tiles, every live path, order targets, and A* expansion for one selected unit. Read-only. */

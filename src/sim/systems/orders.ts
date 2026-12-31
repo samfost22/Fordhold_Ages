@@ -6,6 +6,7 @@ import type { Order, Unit, World } from '../types';
 import { acquire, attack, idle } from './combat';
 import { construct } from './construction';
 import { gather, returnCargo } from './gathering';
+import { follow, heal, rest } from './healing';
 import { sight, travel } from './movement';
 import { findWork } from './production';
 import { astray, haul } from './towns';
@@ -13,6 +14,7 @@ import { ferry, freight, waitAshore } from './crossings';
 import { escort, patrol } from './seafight';
 import { board, fetch, land } from './ships';
 import { soldier } from './soldiers';
+import { trade } from './trade';
 
 export function setOrder(u: Unit, o: Order | null): void { noteOrder(u, o); u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
 
@@ -22,13 +24,15 @@ export function stepUnit(w: World, u: Unit): void {
   if (u.volley > 0) u.volley--;
   if (u.block !== undefined) return soldier(w, u);
   const o = u.order;
-  if (!o) return idle(w, u);
+  if (!o) return u.type === 'healer' ? rest(w, u) : idle(w, u);
   switch (o.kind) {
     case 'gather': return gather(w, u, o);
     case 'return': return returnCargo(w, u, o);
     case 'build': return construct(w, u, o);
     case 'attack': return attack(w, u, o);
+    case 'heal': return heal(w, u, o);
     case 'haul': return haul(w, u, o);
+    case 'trade': return trade(w, u, o);
     case 'board': return board(w, u, o);
     case 'fetch': return fetch(w, u, o);
     case 'land': return land(w, u, o);
@@ -40,7 +44,8 @@ export function stepUnit(w: World, u: Unit): void {
     case 'rank': return;
     case 'move':
       if (o.to !== undefined && astray(w, u, o.to)) return;
-      if (o.aggressive && --u.think <= 0) {
+      if (o.aggressive && u.type === 'healer') { if (!follow(w, u, o)) return; }
+      else if (o.aggressive && --u.think <= 0) {
         u.think = 8;
         const t = acquire(w, u, UNITS[u.type].sight, !afloat(u));
         if (t) return setOrder(u, { kind: 'attack', target: t.id, resume: o });

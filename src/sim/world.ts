@@ -85,8 +85,12 @@ export function* foes(w: World, me: PlayerId): Generator<Unit> { for (const u of
 export function* foeBuildings(w: World, me: PlayerId): Generator<Building> { for (const b of buildings(w)) if (hostile(w, me, b.owner)) yield b; }
 /** What soldiers may attack without being told to. In the living Europe a people goes only for the buildings of its rival, and leaves the Forum of another people standing. Rome takes on whatever is there. */
 export const prey = (w: World, me: PlayerId, b: Building): boolean => !w.europe || me === 0 || (b.owner === w.europe.rivals[me] && (b.owner === 0 || b.type !== 'townCenter'));
-/** Everyone who fights on land. Villagers, carts and ships do not. */
-export const bears = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'cart' && !afloat(u);
+/** Carts and Traders: they follow the road and stay out of every fight. */
+export const drives = (u: { type: Unit['type'] }): boolean => u.type === 'cart' || u.type === 'trader';
+/** Everyone who goes with an army on land and eats like a soldier, healers too. Villagers, carts, Traders and ships do not. */
+export const bears = (u: Unit): boolean => u.type !== 'villager' && !drives(u) && !afloat(u);
+/** Everyone who fights on land. */
+export const fights = (u: Unit): boolean => bears(u) && u.type !== 'healer';
 /** Raiders of one people let the villagers of another work on. Rome neither gives nor gets that mercy. */
 export const spares = (w: World, me: PlayerId, u: Unit): boolean => w.europe !== null && me !== 0 && u.owner !== 0 && !bears(u) && !warship(u);
 /** Guards of a computer side leave everyone alone who stays on their own land, unless they are struck themselves. Only raiders, who march, go there. */
@@ -194,7 +198,7 @@ export function onShore(w: World, tx: number, ty: number): boolean {
 }
 /** Water, fords and banks stay clear so nobody can wall off a crossing. Roads may use fords and run under your own gates. */
 export function canPlace(w: World, type: BuildingType, tx: number, ty: number, p: PlayerId, margin = 0): boolean {
-  const s = BUILDINGS[type].size; if (type === 'harbor' && (!w.europe || !onShore(w, tx, ty))) return false; if (type === 'townCenter' && w.europe && crowded(w, tx, ty)) return false;
+  const s = BUILDINGS[type].size; if ((BUILDINGS[type].europe && !w.europe) || (type === 'harbor' && !onShore(w, tx, ty))) return false; if (type === 'townCenter' && w.europe && crowded(w, tx, ty)) return false;
   if (type === 'gate' && inMap(w, tx, ty)) { const on = w.entities.get(w.occupancy[ty * w.size + tx]!); if (on?.kind === 'building' && on.type === 'wall' && on.owner === p) return true; }
   if (type === 'road') {
     const t = ty * w.size + tx; if (tx < 1 || ty < 1 || tx >= w.size - 1 || ty >= w.size - 1) return false;

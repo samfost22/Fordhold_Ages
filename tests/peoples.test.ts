@@ -18,7 +18,7 @@ const forum = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b =
 const side = (id: string): PlayerId => PEOPLES.findIndex(p => p.id === id) + 1;
 const far = (a: Building, b: Building): number => (a.tx - b.tx) ** 2 + (a.ty - b.ty) ** 2;
 const put = (w: World, t: UnitType, p: PlayerId, tx: number, ty: number): Unit => addUnit(w, t, p, tx * ONE + 512, ty * ONE + 512);
-const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle && t !== 'healer' && t !== 'cart' && !UNITS[t].sea);
+const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle && t !== 'healer' && t !== 'trader' && t !== 'cart' && !UNITS[t].sea);
 
 describe('the peoples of Europe', { timeout: 60000 }, () => {
   it('train the soldiers of their own people and nobody else\'s', () => {

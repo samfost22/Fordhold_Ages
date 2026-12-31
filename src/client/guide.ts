@@ -1,5 +1,5 @@
 import { landOf } from '../sim/routes';
-import { BUILDINGS, FOUNDING, HEALING } from '../sim/data';
+import { BUILDINGS, FOUNDING, HEALING, UNITS } from '../sim/data';
 import { techCost } from '../sim/upgrades';
 import type { Sim } from '../sim/sim';
 import { RESOURCES, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type World } from '../sim/types';
@@ -40,6 +40,7 @@ const STEPS: readonly Step[] = [
   { title: 'Feed your army', text: 'Far from home, each soldier eats 1 food every 15 seconds. Near a road that starts at your Forum, or near a Granary or Castra, they eat nothing. Click a soldier to see the land you can feed.', done: (w, me) => [...units(w, me)].filter(bears).length >= 8 && w.roads.filter(r => r === me + 1).length >= 8 },
   { title: 'Found a second town', text: `Select a villager, press F and click good land at least ${FOUNDING.apart} tiles from any other Forum. The closest town pays, ${bill(BUILDINGS.townCenter.cost)}. A new town has a store of its own, and that starts empty. You can also take the Forum of another people: beat it down and it is yours.`, done: europe((w, me) => [...forums(w, me)].length >= 2) },
   { title: 'Send people and goods', text: 'Click a Forum and press N. Choose villagers, soldiers and goods for another town. Everyone is faster on roads. Whoever strikes a cart down drives off with the load, so guard the way.', done: europe((w, me) => [...units(w, me)].some(u => u.type === 'cart')) },
+  { title: 'Send Traders out', text: `Once two of your towns have a Market, click one and press C for a Trader. It costs ${bill(UNITS.trader.cost)} and needs room in a Domus. He goes to the other Market and back by himself and brings gold each time: 1 for every tile between the two. A road makes him faster. Right-click another Market to change his route, and guard the way.`, done: europe((w, me) => [...units(w, me)].some(u => u.type === 'trader')) },
   { title: 'Build a harbor', text: `Select a villager, press U and click flat ground on the shore, where the open sea is. It costs ${bill(BUILDINGS.harbor.cost)}. Ships do not sail on rivers.`, done: europe(has('harbor')) },
   { title: 'Cross the sea', text: 'Click the Harbor and press Q for a Transport. Then select people and right-click a far shore, such as Sicily to the south. They walk to the beach, free ships fetch them, 30 at a time, and they go on to where you clicked. You can also lead a ship yourself: right-click it with people chosen, then the sea or a shore.', done: europe((w, me) => [...units(w, me)].some(u => u.aboard || u.load && u.type !== 'cart')) },
   { title: 'Guard your ships', text: 'In the Early Republic a Harbor builds Triremes. Right-click a Transport with one to escort it, or press V and click the sea to patrol. Strike from the side or behind: that hurts three times as much. In winter ships are slower and wear down out at sea.', done: europe((w, me) => [...units(w, me)].some(warship)) },

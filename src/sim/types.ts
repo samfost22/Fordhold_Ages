@@ -15,6 +15,7 @@ export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus'
   /* In famous battles, and some of them among the peoples of Europe. */ | 'veles' | 'gaul' | 'chariot' | 'pikeman' | 'archer' | 'elephant' | 'libyan' | 'spaniard' | 'numidian'
   /* Carries goods from town to town in the living Europe. Nobody trains it. */ | 'cart'
   /* Walks with an army of the living Europe and heals. */ | 'healer'
+  /* Goes to and fro between two Markets of the living Europe and brings gold home. */ | 'trader'
   /* Ships of the living Europe. */ | 'transport' | 'trireme' | 'quinquereme';
 export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe, see `BuildingDef.europe`. */ | 'harbor' | 'stable' | 'workshop' | 'temple' | 'market';
 export type TechId =
@@ -49,6 +50,8 @@ export type Order =
   | { kind: 'heal'; target: number; resume: Order | null }
   /** Carts: bring the load to this Forum. */
   | { kind: 'haul'; to: number }
+  /** Traders: to and fro between two Markets. The gold goes to the town of `home`. `back` is true on the way there, `wait` counts how often the way was shut. */
+  | { kind: 'trade'; home: number; away: number; back: boolean; wait: number }
   /** People: go to the beach at (x, y) and step aboard this ship. `wait` counts how often they looked for it in vain. */
   | { kind: 'board'; ship: number; x: number; y: number; wait: number }
   /** Ships: lie at this spot off the beach until everyone who is coming is on board. */
@@ -80,13 +83,13 @@ export interface Unit {
   state: UnitState; order: Order | null;
   /** Remaining waypoints as tile indices, and the goal they were computed for. */
   path: number[]; goal: PathGoal | null;
-  cooldown: number; think: number; work: number;
+  cooldown: number; think: number; /** Progress of work. For Traders with a load: the tile where they took it on. */ work: number;
   /** Ticks until this unit has javelins to throw again. Only matters for units with a volley. */
   volley: number;
   /** Missed a meal outside supply. Weaker and slower until fed. */
   hungry: boolean;
   carry: { resource: ResourceKind; amount: number } | null;
-  /** Carts and ships: the goods on it. */ load?: Stock;
+  /** Carts, Traders and ships: the goods on it. */ load?: Stock;
   /** Ships only: who is on board. They are out of `World.entities` until they land, and then get a new id. */ aboard?: Unit[];
   /** Warships: men on board who fight. */ marines?: number; /** Warships: how to fight. Without it the captain decides, see `boards`. */ tactic?: Tactic;
   /** Ships only: lashed to an enemy ship up to this tick. `by` is the one that came first. */ held?: { by: number; until: number };
@@ -160,7 +163,9 @@ export type SimEvent =
   | { type: 'raid'; owner: PlayerId; /** Whom it is meant for. */ on: PlayerId }
   /** Gauls gather beyond the Alps and will set out in so many ticks. */ | { type: 'gathering'; on: PlayerId; ticks: number }
   /** A Forum has fallen to `by`, who either lives in it now or has razed it. */ | { type: 'taken'; owner: PlayerId; by: PlayerId; place: number; razed: boolean; people: number }
-  | { type: 'robbed'; owner: PlayerId; by: PlayerId; x: number; y: number; goods: number }
+  | { type: 'robbed'; owner: PlayerId; by: PlayerId; x: number; y: number; goods: number; /** A Trader with so much gold, not a cart. */ trader?: true }
+  /** A Trader has brought `gold` home. */ | { type: 'traded'; owner: PlayerId; unit: number; home: number; away: number; gold: number }
+  /** Something happened to the route of a Trader: another Market instead of a lost one, no Market left, or no way through. */ | { type: 'route'; owner: PlayerId; x: number; y: number; what: 'moved' | 'over' | 'shut' }
   | { type: 'delivered'; owner: PlayerId; place: number; goods: number }
   /** A Market swapped goods for gold, or gold for goods if `buy`. */ | { type: 'swapped'; owner: PlayerId; ware: ResourceKind; goods: number; gold: number; buy: boolean }
   /** Living Europe: goods that people brought into the store of a town, or ate from it. */ | { type: 'flow'; owner: PlayerId; town: number; resource: ResourceKind; amount: number }

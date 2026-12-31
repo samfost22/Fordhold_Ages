@@ -10,7 +10,7 @@ import { canTrain, knows, strike } from '../src/sim/upgrades';
 import { addUnit } from '../src/sim/world';
 import { field, run } from './helpers';
 
-const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle && t !== 'healer' && t !== 'cart' && !UNITS[t].sea);
+const FIGHTERS = (Object.keys(UNITS) as UnitType[]).filter(t => UNITS[t].battle && t !== 'healer' && t !== 'trader' && t !== 'cart' && !UNITS[t].sea);
 const block = (owner: 0 | 1, t: UnitType, n: number, at: [number, number], o: Partial<BlockDef> = {}): BlockDef => ({ owner, name: t, ranks: [[t, n]], at, heading: owner ? 2 : 6, files: n, ...o });
 const fight = (...blocks: BlockDef[]): Sim => new Sim({ seed: 5, ai: [false, false], battle: { id: 'test', ground: [], breaks: [100, 100], blocks } satisfies Battlefield });
 /** Figures left on each side after a while of fighting head on. */

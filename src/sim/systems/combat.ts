@@ -11,7 +11,7 @@ import { face, travel } from './movement';
 import { setOrder } from './orders';
 import { engage, lookout } from './seafight';
 import { sink } from './ships';
-import { rob, seize } from './towns';
+import { plunder, rob, seize } from './towns';
 
 type Target = Unit | Building;
 const MELEE = Math.floor(ONE * 1.1), MISSILE_SPEED = 560;
@@ -152,6 +152,7 @@ export function damage(w: World, t: Target, amount: number, source: number): voi
   // Nobody strikes back at a Forum that his people spares.
   const hitter = w.entities.get(source); if (t.kind === 'unit' && (isSoldier(t) || (warship(t) && hitter?.kind === 'unit' && afloat(hitter))) && !t.order && hitter && (hitter.kind !== 'building' || prey(w, t.owner, hitter))) setOrder(t, { kind: 'attack', target: source, resume: { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: false } });
   if (t.hp > 0 || (w.europe && (t.type === 'cart' ? rob(w, t, culprit(w, t, source)) : t.kind === 'building' && t.type === 'townCenter' && t.complete && seize(w, t, culprit(w, t, source))))) return;
+  if (t.kind === 'unit' && t.type === 'trader') plunder(w, t, culprit(w, t, source));
   if (t.kind === 'unit' && afloat(t)) sink(w, t); else w.events.push({ type: 'death', x: centerX(t), y: centerY(t), owner: t.owner, size: t.kind === 'unit' ? 0 : t.size });
   removeEntity(w, t);
   // Whoever threw the javelin may be dead by the time it hits. With two sides it is still clear whose it was.

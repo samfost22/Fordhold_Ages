@@ -72,6 +72,7 @@ export function census(w: World, p: PlayerId): { towns: Map<number, Folk>; field
   const all = [...forums(w, p)], towns = new Map<number, Folk>(), field: Unit[] = []; for (const b of w.sites.values()) if (b.owner === p && b.town) towns.set(b.id, { villagers: [], guards: [], coming: [], goods: empty() });
   const home = (x: number, y: number, reach = Infinity): number | null => { let best: number | null = null, bd = reach * reach; for (const b of all) { const d = far(b, x, y); if (d < bd) { bd = d; best = b.id; } } return best; };
   for (const u of units(w, p)) {
+    if (u.type === 'trader') continue; // They belong to a route and not to a town.
     if (u.type === 'cart') { const f = u.order?.kind === 'haul' && towns.get(u.order.to); if (f) add(f.goods, u.load!); continue; }
     if (afloat(u)) { // Whoever and whatever is on board counts where it is going.
       if (u.order?.kind === 'freight' && u.load) { const f = towns.get(u.order.to); if (f) add(f.goods, u.load); } for (const v of u.aboard ?? []) towns.get(bound(v) ?? -1)?.coming.push(v); continue;

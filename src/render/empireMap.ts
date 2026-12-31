@@ -3,7 +3,7 @@ import { BUILDINGS, FOUNDING } from '../sim/data';
 import { wayOf } from '../sim/routes';
 import { placeName } from '../sim/towns';
 import { ONE, Terrain, type Building, type PlayerId, type Unit, type World } from '../sim/types';
-import { afloat, bears, buildings, getBuilding, tileOf, units, warship } from '../sim/world';
+import { afloat, bears, buildings, drives, getBuilding, tileOf, units, warship } from '../sim/world';
 import { Camera, HX, HY, iso, type Pt } from './camera';
 import type { Minimap } from './minimap';
 import { Pen, type Ctx } from './pen';
@@ -16,6 +16,7 @@ export interface Marks {
   me: PlayerId; /** Chosen town. */ at: number | null; selection: ReadonlySet<number>;
   /** Soldiers standing guard at a town, who are counted there and not drawn beside it. */ guards: ReadonlySet<number>;
   /** One line under the name of each of your towns, and the ones under attack. */ notes: ReadonlyMap<number, string>; alarm: ReadonlySet<number>;
+  /** Where Traders go to and fro. */ routes: readonly { way: readonly number[]; safe: { bad: boolean } }[];
   /** The way people would take, and whether there is danger. */ way: readonly number[] | null; danger: boolean;
   /** Settling: the upper corner of the Forum under the pointer, and whether it may stand there. */ site: { x: number; y: number; ok: boolean } | null; settling: boolean;
   /** The stretch of coast that a fleet of Carthage is bound for. */ coast: { x: number; y: number; army: boolean } | null;
@@ -26,7 +27,7 @@ export interface Band { owner: PlayerId; units: Unit[]; x: number; y: number; ca
 const heading = (w: World, u: Unit): number | null => { const o = u.order; return !o ? null : o.kind === 'cross' ? o.land : !afloat(u) ? null : o.kind === 'land' ? o.at : o.kind === 'ferry' ? o.sea : o.kind === 'freight' ? (o.at < 0 ? null : o.at) : o.kind === 'move' || o.kind === 'fetch' ? o.y * w.size + o.x : o.kind === 'patrol' ? (o.back ? o.ay * w.size + o.ax : o.y * w.size + o.x) : null; };
 /** What to call such a group. */
 export function bandName(b: Band): string {
-  const n = b.units.length, some = (k: number, what: string): string => `${k} ${what}${k > 1 ? 's' : ''}`, on = b.units.reduce((k, u) => k + (u.aboard?.length ?? 0), 0); const war = b.units.filter(warship).length; return b.ships ? `${war ? `${some(war, 'warship')}${n > war ? ` and ${some(n - war, 'transport')}` : ''}` : some(n, 'ship')}${on ? ` with ${on} people` : ''}` : some(n, b.carts ? 'cart' : 'soldier');
+  const n = b.units.length, some = (k: number, what: string): string => `${k} ${what}${k > 1 ? 's' : ''}`, on = b.units.reduce((k, u) => k + (u.aboard?.length ?? 0), 0); const war = b.units.filter(warship).length; return b.ships ? `${war ? `${some(war, 'warship')}${n > war ? ` and ${some(n - war, 'transport')}` : ''}` : some(n, 'ship')}${on ? ` with ${on} people` : ''}` : some(n, b.carts ? (b.units[0]!.type === 'trader' ? 'Trader' : 'cart') : 'soldier');
 }
 /** Screen pixels between two mountains, and within which soldiers count as one band. */
 const PEAKS = 17, NEAR = 30;
@@ -79,8 +80,8 @@ export class EmpireMap {
   muster(m: Marks): void {
     const w = this.loop.sim.world, r = NEAR / this.cam.zoom; this.bands = [];
     for (const u of units(w)) {
-      const cart = u.type === 'cart', ship = afloat(u); if ((!cart && !ship && (!bears(u) || m.guards.has(u.id))) || !this.view.visible(u)) continue; const [x, y] = iso(u.x / ONE, u.y / ONE), town = u.owner !== m.me || !u.order ? null : u.order.kind === 'haul' ? u.order.to : u.order.kind === 'move' && !ship ? u.order.to ?? null : null, goal = town === null ? null : getBuilding(w, town), to = goal ? (goal.ty + 2) * w.size + goal.tx + 2 : u.owner === m.me ? heading(w, u) : null;
-      const b = this.bands.find(b => b.owner === u.owner && b.carts === cart && b.ships === ship && b.to === to && Math.abs(b.x - x) < r && Math.abs(b.y - y) < r); if (b) b.units.push(u); else this.bands.push({ owner: u.owner, units: [u], x, y, carts: cart, ships: ship, to });
+      const cart = drives(u), ship = afloat(u); if ((!cart && !ship && (!bears(u) || m.guards.has(u.id))) || !this.view.visible(u)) continue; const [x, y] = iso(u.x / ONE, u.y / ONE), town = u.owner !== m.me || !u.order ? null : u.order.kind === 'haul' ? u.order.to : u.order.kind === 'move' && !ship ? u.order.to ?? null : null, goal = town === null ? null : getBuilding(w, town), to = goal ? (goal.ty + 2) * w.size + goal.tx + 2 : u.owner === m.me ? heading(w, u) : null;
+      const b = this.bands.find(b => b.owner === u.owner && b.carts === cart && (!cart || b.units[0]!.type === u.type) && b.ships === ship && b.to === to && Math.abs(b.x - x) < r && Math.abs(b.y - y) < r); if (b) b.units.push(u); else this.bands.push({ owner: u.owner, units: [u], x, y, carts: cart, ships: ship, to });
     }
     for (const b of this.bands) { let x = 0, y = 0; for (const u of b.units) { const q = iso(u.x / ONE, u.y / ONE); x += q[0]; y += q[1]; } b.x = x / b.units.length; b.y = y / b.units.length; }
   }
@@ -107,6 +108,7 @@ export class EmpireMap {
     if (m.settling) for (const b of this.towns()) this.ring(b.tx + 2, b.ty + 2, FOUNDING.apart, '#ff9d8a90', 1.5, '#ff514826');
     for (const b of this.bands) if (b.to !== null) { const u = b.units[0]!, way = wayOf(w, tileOf(u.y) * N + tileOf(u.x), b.to, b.ships); if (way) this.dashes(way, b.carts ? '#ffd98a' : b.ships ? '#bfe3ff' : '#ffffff', 1.6, now); }
     if (m.coast) { const { x, y, army } = m.coast, k = (now / 1400) % 1; this.ring(x + 0.5, y + 0.5, 5 + 9 * k, `rgba(255,81,64,${(1 - k).toFixed(2)})`, 3); this.ring(x + 0.5, y + 0.5, 9, '#ff7a5c', 2, army ? '#ff514838' : '#ff514822'); }
+    for (const r of m.routes) this.dashes(r.way, r.safe.bad ? '#ff7a5c' : '#ffcf4a', 2.4, now);
     if (m.way) this.dashes(m.way, m.danger ? '#ff7a5c' : '#9be07a', 3.4, now);
     for (const b of this.bands) this.band(b, m);
     // Names keep out of each other's way. Your own towns choose first.
@@ -129,7 +131,7 @@ export class EmpireMap {
   /** Soldiers as a shield with their number, carts as a wheel, ships as a sail with the number of people on board. */
   private band(b: Band, m: Marks): void {
     const { g, pen: p } = this, [x, y] = this.at([b.x, b.y]), t = TEAMS[b.owner]!, n = b.units.length;
-    if (b.carts) { p.dot(x, y, 6.5, '#161b2d'); p.dot(x, y, 5, b.owner === m.me ? '#d9a05b' : t.base); p.line([[x - 4, y], [x + 4, y]], '#4d3b30', 1.4); p.line([[x, y - 4], [x, y + 4]], '#4d3b30', 1.4); return; }
+    if (b.carts) { p.dot(x, y, 6.5, '#161b2d'); p.dot(x, y, 5, b.owner !== m.me ? t.base : b.units[0]!.type === 'trader' ? '#ffcf4a' : '#d9a05b'); p.line([[x - 4, y], [x + 4, y]], '#4d3b30', 1.4); p.line([[x, y - 4], [x, y + 4]], '#4d3b30', 1.4); return; }
     if (b.ships) {
       const on = b.units.some(u => m.selection.has(u.id)), crew = b.units.reduce((k, u) => k + (u.aboard?.length ?? 0), 0), rim = on ? '#ffffff' : '#161b2d'; g.lineWidth = on ? 3 : 1.8; p.poly([[x - 8, y - 15], [x + 9, y - 13], [x + 7, y + 1], [x - 7, y + 1]], t.base, rim); p.line([[x, y - 17], [x, y + 4]], '#3b2a20', 1.6);
       p.poly([[x - 14, y + 2], [x + 14, y + 2], [x + 9, y + 9], [x - 9, y + 9]], '#8a5a34', rim); const label = [n > 1 ? `${n}×` : '', crew ? String(crew) : ''].filter(Boolean).join(' '); if (label) { g.font = '700 12px Barlow, sans-serif'; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#161b2d'; g.lineWidth = 3; g.strokeText(label, x, y - 2); g.fillStyle = '#ffffff'; g.fillText(label, x, y - 2); } return;

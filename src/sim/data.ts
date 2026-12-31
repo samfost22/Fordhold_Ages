@@ -43,6 +43,7 @@ export const UNITS: Record<UnitType, UnitDef> = {
   numidian: { ...FIELD, name: 'Numidian Rider', peoples: ['punic'], cost: { food: 65, gold: 40 }, trainTicks: 320, vsBuilding: 3, level: 2, hp: 72, attack: 8, range: 3584, reload: 34, speed: 196, sight: 9, armor: 0, versus: { elephant: 250 }, places: 2, blurb: 'The fastest on the field. Throws javelins and is gone.' },
   cart: { ...FIELD, name: 'Ox Cart', hp: 60, attack: 0, reload: 30, speed: 84, sight: 5, armor: 0, blurb: 'Carries goods to another town. Whoever strikes it down drives away with the load.' },
   healer: { ...FIELD, name: 'Healer', peoples: ['rome', 'italic', 'gallic', 'greek', 'macedonian', 'iberian', 'punic'], cost: { food: 60, gold: 40 }, trainTicks: 340, level: 3, hp: 44, attack: 0, reload: 20, speed: 106, sight: 8, armor: 0, blurb: 'Walks with an army and heals the wounded, one after the other. Cannot fight, and stays back on its own when enemies are close.' },
+  trader: { ...FIELD, name: 'Trader', peoples: ['rome', 'italic', 'gallic', 'greek', 'macedonian', 'iberian', 'punic'], cost: { food: 50, wood: 60 }, trainTicks: 300, hp: 45, attack: 0, reload: 20, speed: 92, sight: 5, armor: 0, blurb: 'Goes to and fro between the Markets of two towns and brings gold home each time, more for a longer way. Faster on roads. Whoever strikes him down takes the gold.' },
   transport: { ...FIELD, name: 'Transport', sea: true, hold: 1500, cost: { wood: 120, gold: 30 }, trainTicks: 500, level: 2, hp: 260, attack: 0, reload: 30, speed: 205, sight: 8, armor: 0, blurb: 'Carries 30 people or 1500 goods across the sea. Unarmed.' },
   trireme: { ...FIELD, name: 'Trireme', sea: true, marines: 10, cost: { food: 60, wood: 160, gold: 60 }, trainTicks: 700, level: 3, hp: 240, attack: 46, reload: 110, speed: 290, sight: 10, armor: 0, blurb: 'Fast and light. Rams ships from the side, or boards them and takes them. Cannot fight on land.' },
   quinquereme: { ...FIELD, name: 'Quinquereme', sea: true, marines: 25, cost: { food: 140, wood: 360, gold: 140 }, trainTicks: 1100, level: 4, hp: 420, attack: 64, reload: 130, speed: 225, sight: 10, armor: 0, blurb: 'Big and slow, with 25 marines on deck. Hard to sink and dangerous alongside. Three Triremes get the better of it.' },
@@ -82,7 +83,7 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   harbor: { name: 'Harbor', size: 3, hp: 450, cost: { wood: 150, stone: 50 }, buildTicks: 500, pop: 0, sight: 9, accepts: ALL, trains: ['transport', 'trireme', 'quinquereme'], attack: 0, range: 0, level: 2, europe: true, blurb: 'Builds ships and mends those that lie close by. Takes in goods of every kind. Has to stand on the shore of the open sea.' },
   stable: { name: 'Stable', size: 3, hp: 500, cost: { wood: 150 }, buildTicks: 440, pop: 0, sight: 6, accepts: [], trains: ['rider', 'chariot', 'numidian', 'elephant'], attack: 0, range: 0, level: 1, europe: true, blurb: 'Trains everyone who rides. Light Riders wait for the Kingdom.' },
   workshop: { name: 'Workshop', size: 3, hp: 500, cost: { wood: 180, stone: 60 }, buildTicks: 520, pop: 0, sight: 5, accepts: [], trains: ['ram'], attack: 0, range: 0, level: 3, europe: true, blurb: 'Builds Rams. New buildings of its town go up 25% faster.' },
-  market: { name: 'Market', size: 3, hp: 480, cost: { food: 120 }, buildTicks: 440, pop: 0, sight: 6, accepts: [], trains: [], attack: 0, range: 0, level: 1, europe: true, blurb: 'Swaps food, wood and stone for gold, or gold for those. Selling lowers the price, buying raises it, and within a few minutes it recovers.' },
+  market: { name: 'Market', size: 3, hp: 480, cost: { food: 120 }, buildTicks: 440, pop: 0, sight: 6, accepts: [], trains: ['trader'], attack: 0, range: 0, level: 1, europe: true, blurb: 'Swaps food, wood and stone for gold, or gold for those. Selling lowers the price, buying raises it, and within a few minutes it recovers. Trains Traders, who go to the Market of another town of yours.' },
   temple: { name: 'Temple', size: 3, hp: 550, cost: { wood: 120, stone: 120 }, buildTicks: 600, pop: 0, sight: 6, accepts: [], trains: ['healer'], attack: 0, range: 0, level: 2, europe: true, blurb: 'Slowly heals your people within 9 tiles. Trains Healers from the Early Republic on.' },
 };
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
@@ -157,6 +158,8 @@ export const WORKSHOP = 4;
  * Computer sides sell what they have `plenty` more of than they need while it is not too `cheap`, and in any case from a `heap` on. They buy what they lack unless it is too `dear`.
  */
 export const MARKET = { lot: 100, normal: 100, least: 30, most: 300, spread: 20, step: 4, settle: 80, plenty: 200, heap: 900, cheap: 84, dear: 170 };
+/** Traders: `gold` for every 100 tiles between two Markets, how many ticks they `stop` at each of them, and how many times they try a way that is shut, once in 5 seconds. */
+export const TRADE = { gold: 100, stop: 60, patience: 12 };
 /** Everywhere else each soldier eats 1 food this often. */
 export const MEAL_TICKS = 15 * 20;
 /** What is left of a hungry soldier's damage and speed, in percent. */

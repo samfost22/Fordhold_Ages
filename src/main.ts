@@ -57,6 +57,7 @@ function boot(saved: Saved): void {
 
   /** People on board who were chosen when they stepped onto the ship. */
   const riders = new Set<number>();
+  const rerouted = new Map<string, number>();
   function announce(e: SimEvent, now: number): void {
     if (e.type === 'researched') { const era = eraOf(e.tech) > 0, name = TECHS[e.tech].name; if (e.owner === client.me) say(client, era ? `Your people enter the ${name} era` : `${name} ready`); else if (era && !loop.sim.world.europe) say(client, `The enemy enters the ${name} era`); }
     if (e.type === 'truceOver') say(client, 'Prep time is over. Fighting is now allowed');
@@ -68,7 +69,10 @@ function boot(saved: Saved): void {
     if (e.type === 'fallen' && loop.sim.world.europe && e.owner !== client.me) tell(`The ${sideName(loop.sim.world, e.owner)} have fallen`, null);
     if (e.type === 'built' && e.owner === client.me && e.building === 'townCenter' && loop.sim.world.europe) { const f = [...forums(loop.sim.world, client.me)].at(-1); if (f?.town) tell(`${placeName(f.town.place)} is founded`, [f.tx + 2, f.ty + 2]); }
     if (e.type === 'taken') { const town = placeName(e.place), mine = e.owner === client.me, f = [...buildings(loop.sim.world)].find(b => b.town?.place === e.place), at: [number, number] | null = f ? [f.tx + 2, f.ty + 2] : null; if (e.by === client.me) tell(`${town} is yours, with its stores${e.people ? ` and ${e.people} people` : ''}`, at); else if (mine) tell(`${town} is lost. The ${sideName(loop.sim.world, e.by)} carry off its stores`, at, true); }
-    if (e.type === 'robbed') { const at: [number, number] = [e.x / ONE, e.y / ONE]; if (e.owner === client.me) tell(`The ${sideName(loop.sim.world, e.by)} have robbed a cart with ${e.goods} goods`, at, true); else if (e.by === client.me) tell(`You have taken a cart with ${e.goods} goods`, at); }
+    if (e.type === 'robbed' && e.trader) { const at: [number, number] = [e.x / ONE, e.y / ONE], gold = e.goods ? ` with ${e.goods} gold` : ''; if (e.owner === client.me) { if (loop.sim.world.tick - (rerouted.get('struck') ?? -1e9) > 200) { rerouted.set('struck', loop.sim.world.tick); tell(`The ${sideName(loop.sim.world, e.by)} have struck down a Trader${gold}. The others wait before they set out again`, at, true); } } else if (e.by === client.me && e.goods) tell(`You have taken ${e.goods} gold from a Trader`, at); }
+    else if (e.type === 'robbed') { const at: [number, number] = [e.x / ONE, e.y / ONE]; if (e.owner === client.me) tell(`The ${sideName(loop.sim.world, e.by)} have robbed a cart with ${e.goods} goods`, at, true); else if (e.by === client.me) tell(`You have taken a cart with ${e.goods} goods`, at); }
+    // Many Traders share a route, so one message has to do for all of them.
+    if (e.type === 'route' && e.owner === client.me && loop.sim.world.tick - (rerouted.get(e.what) ?? -1e9) > 200) { rerouted.set(e.what, loop.sim.world.tick); tell({ moved: 'A Market is gone. Its Traders go to your closest other one', over: 'Trade has stopped. The Traders cannot reach a Market in another of your towns', shut: 'A Trader finds no way through and has stopped' }[e.what], [e.x / ONE, e.y / ONE], e.what !== 'moved'); }
     if (e.type === 'swapped' && e.owner === client.me) say(client, e.buy ? `Bought ${e.goods} ${e.ware} for ${e.gold} gold` : `Sold ${e.goods} ${e.ware} for ${e.gold} gold`);
     if (e.type === 'delivered' && e.owner === client.me) say(client, `${e.goods} goods have reached ${placeName(e.place)}`);
     if (e.type === 'crossing' && e.owner === client.me) say(client, `${e.people} ${e.people > 1 ? 'people go' : 'person goes'} to the shore. ${e.ships ? 'Ships come for them' : 'They wait for a free ship'}${stormy(loop.sim.world) ? '. In winter ships are slower and wear down out at sea' : ''}`);
@@ -87,7 +91,7 @@ function boot(saved: Saved): void {
       if (w.europe) tell(town ? `${placeName(town.town!.place)} is under attack` : o.kind === 'unit' && afloat(o) ? 'Your ships are under attack' : 'Your people in the field are under attack', [x / ONE, y / ONE], true); else say(client, 'You are under attack', [x / ONE, y / ONE]);
     }
   }
-  hud.eaten = id => empire.food(id);
+  hud.eaten = id => empire.food(id); hud.routes = () => empire.trade();
   const tell = (text: string, place: [number, number] | null, bad = false): void => report(client, loop.sim.world.tick, text, place, bad);
   const visit = (place: [number, number] | null | undefined): void => { if (!place) return; empire.close(); cam.lookAt(...place); client.messageUntil = 0; };
   const home = (): void => { const own = loop.sim.world.battle ? [...units(loop.sim.world, client.me)] : []; if (own.length) { cam.zoom = Math.max(0.5, Math.min(1, innerWidth / 2300)); return cam.lookAt(own.reduce((n, u) => n + u.x, 0) / own.length / ONE, own.reduce((n, u) => n + u.y, 0) / own.length / ONE); } const tc = [...buildings(loop.sim.world, client.me)].find(b => b.type === 'townCenter'); if (tc) cam.lookAt(tc.tx + 2.5, tc.ty + 4); };

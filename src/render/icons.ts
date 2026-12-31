@@ -29,6 +29,6 @@ export function icon(t: UnitType | BuildingType | TechId | NodeType | 'shieldWal
   }
   if (!(t in UNITS) || isShip(t as UnitType)) return fit(isShip(t as UnitType) ? shipSprite(t as ShipType, owner, { heading: 0, sail: true, people: 0, goods: null }) : t in NODES ? nodeSprite(t as NodeType, 0) : buildingSprite(t as BuildingType, owner, era));
   const c = document.createElement('canvas'); c.width = 80; c.height = 72; const g = c.getContext('2d')!;
-  const k = ({ ram: 1.35, rider: 1.35, triarius: 1.5, hastatus: 1.75, princeps: 1.75, hillman: 1.7, javelineer: 1.8, numidian: 1.35, chariot: 0.95, cart: 0.98, elephant: 0.95, pikeman: 1.02, veles: 1.8, gaul: 1.8, libyan: 1.8, spaniard: 1.8, archer: 1.9, healer: 1.8 } as Partial<Record<string, number>>)[t] ?? 2; g.translate(t === 'chariot' || t === 'cart' ? 39 : t === 'pikeman' ? 32 : k < 1.4 ? 38 : k < 1.6 ? 30 : 36, 66); g.scale(k, k); drawUnit(new Pen(g), t as UnitType, TEAMS[owner], 0, 0, null, era);
+  const k = ({ ram: 1.35, rider: 1.35, triarius: 1.5, hastatus: 1.75, princeps: 1.75, hillman: 1.7, javelineer: 1.8, numidian: 1.35, chariot: 0.95, cart: 0.98, trader: 1.02, elephant: 0.95, pikeman: 1.02, veles: 1.8, gaul: 1.8, libyan: 1.8, spaniard: 1.8, archer: 1.9, healer: 1.8 } as Partial<Record<string, number>>)[t] ?? 2; g.translate(t === 'chariot' || t === 'cart' || t === 'trader' ? 39 : t === 'pikeman' ? 32 : k < 1.4 ? 38 : k < 1.6 ? 30 : 36, 66); g.scale(k, k); drawUnit(new Pen(g), t as UnitType, TEAMS[owner], 0, 0, null, era);
   return c;
 }

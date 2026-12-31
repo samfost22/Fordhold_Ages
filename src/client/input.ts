@@ -2,8 +2,8 @@ import { BUILDINGS, UNITS } from '../sim/data';
 import { ONE } from '../sim/types';
 import { maxHp, trainsAt } from '../sim/upgrades';
 import { curable } from '../sim/systems/healing';
-import { isForum } from '../sim/towns';
-import { afloat, bears, buildings, inMap, isSea, lineTiles, units, warship } from '../sim/world';
+import { isForum, townOf } from '../sim/towns';
+import { afloat, bears, buildings, drives, inMap, isSea, lineTiles, units, warship } from '../sim/world';
 import type { Loop } from './loop';
 import { mine } from './battleHud';
 import { headingOf } from '../sim/math';
@@ -68,7 +68,7 @@ export class Input {
     if (this.c.aim) { const { x0, y0, x1, y1 } = this.c.aim, [ax, ay] = this.cam.toTile(x0, y0), [bx, by] = this.cam.toTile(x1, y1); this.c.aim = null; return this.lead(x0, y0, Math.hypot(x1 - x0, y1 - y0) > 24 ? headingOf(bx - ax, by - ay) : null); }
     if (this.c.wallFrom) { this.run(this.c.wallFrom); return; }
     this.touches.delete(e.pointerId); const { c } = this, d = this.drag, box = c.box; this.drag = null; c.box = null; if (!d) return;
-    if (box) { let us = unitsInBox(this.loop.sim, this.view, this.cam, c.me, box); if (this.loop.sim.world.battle) { const hit = us.map(u => u.block!); c.blocks = [...new Set([...(d.add ? c.blocks : []), ...hit])].sort((a, b) => a - b); return; } if (us.some(bears)) us = us.filter(bears); const ids = us.map(u => u.id); c.selection = d.add ? [...new Set([...myUnits(c, this.loop.sim.world).map(u => u.id), ...ids])] : ids; return; }
+    if (box) { let us = unitsInBox(this.loop.sim, this.view, this.cam, c.me, box); if (this.loop.sim.world.battle) { const hit = us.map(u => u.block!); c.blocks = [...new Set([...(d.add ? c.blocks : []), ...hit])].sort((a, b) => a - b); return; } if (us.some(bears)) us = us.filter(bears); else if (us.some(u => u.type === 'villager')) us = us.filter(u => !drives(u)); const ids = us.map(u => u.id); c.selection = d.add ? [...new Set([...myUnits(c, this.loop.sim.world).map(u => u.id), ...ids])] : ids; return; }
     if (d.moved || e.button === 1) return;
     if (this.loop.sim.world.battle) return this.tap(d.x0, d.y0, d.add, d.touch);
     if (d.touch) { if (c.placing) return this.place(false); const h = pick(this.loop.sim, this.view, this.cam, d.x0, d.y0); if (c.attackMove || c.patrol || (myUnits(c, this.loop.sim.world).length && !(h && h.kind !== 'node' && h.owner === c.me && (h.kind === 'unit' || (h.complete && h.type !== 'farm'))))) { this.order(d.x0, d.y0, c.attackMove); c.attackMove = c.patrol = false; return; } }
@@ -110,7 +110,7 @@ export class Input {
       const full = ships.filter(s => s.aboard).map(s => s.id), rest = ships.filter(s => !s.aboard || onSea).map(s => s.id); if (full.length && !onSea) c.send({ type: 'land', units: full, x, y, aggressive }); if (rest.length) c.send({ type: 'move', units: rest, x, y, aggressive });
       return this.view.mark(x, y, aggressive ? '#ff6a4a' : '#ffffff');
     }
-    if (!us.length) { const b = selected(c, w)[0]; if (b?.kind === 'building' && b.owner === c.me && trainsAt(w, b.type).length) { c.send({ type: 'rally', building: b.id, x, y, target: t && (t.kind === 'node' || (t.kind === 'building' && t.type === 'farm' && t.owner === c.me)) ? t.id : null }); this.view.mark(x, y, '#ffffff'); } return; }
+    if (!us.length) { const b = selected(c, w)[0]; if (b?.kind === 'building' && b.owner === c.me && trainsAt(w, b.type).length) { c.send({ type: 'rally', building: b.id, x, y, target: t && (t.kind === 'node' || (t.kind === 'building' && t.type === 'farm' && t.owner === c.me) || (t.kind === 'building' && t.type === 'market' && b.type === 'market' && t.id !== b.id && t.owner === c.me)) ? t.id : null }); this.view.mark(x, y, '#ffffff'); } return; }
     const vills = us.filter(u => u.type === 'villager').map(u => u.id), rest = us.filter(u => u.type !== 'villager').map(u => u.id), go = (units: number[]): void => { if (units.length) c.send({ type: 'move', units, x, y, aggressive }); };
     // Healers look after a wounded friend who is clicked. Everyone else goes there.
     const healers = us.filter(u => u.type === 'healer').map(u => u.id); if (!aggressive && healers.length && t?.kind === 'unit' && t.owner === c.me && curable(w, t)) { c.send({ type: 'heal', units: healers, target: t.id }); const others = ids.filter(i => !healers.includes(i) && i !== t.id); if (others.length) go(others); return this.view.mark(x, y, '#c9f7ff'); }
@@ -118,6 +118,8 @@ export class Input {
     else if (t.kind === 'node') { if (vills.length) c.send({ type: 'gather', units: vills, target: t.id }); go(rest); this.view.mark(x, y, '#86d052'); }
     else if (t.owner !== c.me) { c.send({ type: 'attack', units: ids, target: t.id }); this.view.mark(x, y, '#ff6a4a'); }
     else if (t.kind === 'building') {
+      const traders = us.filter(u => u.type === 'trader').map(u => u.id), stall = !traders.length ? null : t.type === 'market' ? t : isForum(t) ? [...buildings(w, c.me)].find(b => b.type === 'market' && b.complete && townOf(w, b) === t) ?? null : null;
+      if (stall) { c.send({ type: 'trade', units: traders, to: stall.id }); if (traders.length === ids.length) return this.view.mark(x, y, '#ffcf4a'); ids.splice(0, ids.length, ...ids.filter(i => !traders.includes(i))); rest.splice(0, rest.length, ...rest.filter(i => !traders.includes(i))); } else if (traders.length === ids.length && isForum(t)) say(c, 'There is no Market in that town');
       const carts = us.filter(u => u.type === 'cart').map(u => u.id); if (carts.length && isForum(t) && t.complete) { c.send({ type: 'haul', units: carts, to: t.id }); if (carts.length === ids.length) return this.view.mark(x, y, '#8fb4f5'); ids.splice(0, ids.length, ...ids.filter(i => !carts.includes(i))); rest.splice(0, rest.length, ...rest.filter(i => !carts.includes(i))); }
       if (!t.complete || t.hp < maxHp(w, t)) { if (vills.length) c.send({ type: 'assist', units: vills, target: t.id }); go(rest); }
       else if (t.type === 'farm' && vills.length) { c.send({ type: 'gather', units: vills, target: t.id }); go(rest); }

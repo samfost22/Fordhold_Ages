@@ -1,11 +1,12 @@
 import { HEALING, NODES } from '../data';
 import { canTrain, completeTech, eraOf, isTech, queueCost, queueTicks, techCost, trainsAt } from '../upgrades';
 import { ONE, RESOURCES, type Building, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from '../types';
-import { addUnit, afloat, fights, blockedAt, inMap, isSea, buildings, getNode, population, tileOf, units } from '../world';
+import { addUnit, afloat, fights, blockedAt, getBuilding, inMap, isSea, buildings, getNode, population, tileOf, units } from '../world';
 import { around, moorings } from '../ranks';
 import { canAfford, forums, pay, storeOf, townOf } from '../towns';
 import { farmFor, nearestSource } from './gathering';
 import { setOrder } from './orders';
+import { engageTrader, partner } from './trade';
 
 export function produce(w: World, b: Building): void {
   if (!b.queue.length && !w.players[b.owner].ai) autoTrain(w, b);
@@ -19,6 +20,7 @@ export function produce(w: World, b: Building): void {
   b.queue.shift();
   const u = addUnit(w, q.type, b.owner, at[0] * ONE + ONE / 2, at[1] * ONE + ONE / 2);
   w.players[b.owner].stats.trained++; w.events.push({ type: 'trained', owner: b.owner });
+  if (u.type === 'trader') { const flag = b.rally?.target == null ? null : getBuilding(w, b.rally.target), to = flag?.type === 'market' && flag.owner === b.owner && flag.complete ? flag : b.rally && b.rally.target === null ? null : partner(w, b); if (to && !engageTrader(w, u, to, b)) return; }
   if (!b.rally) { if (u.type === 'villager' && !w.players[b.owner].ai) findWork(w, u); return; }
   if (sails) { const [x, y] = moorings(w, [u], b.rally.x, b.rally.y).get(u.id)!; return setOrder(u, { kind: 'move', x, y, aggressive: false }); }
   const n = b.rally.target === null ? null : getNode(w, b.rally.target);

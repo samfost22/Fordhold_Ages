@@ -44,6 +44,10 @@ export function rob(w: World, u: Unit, by: PlayerId | null): boolean {
   if (!home) { add(storeAt(w, by, tileOf(u.x), tileOf(u.y)), u.load!); removeEntity(w, u); return true; }
   u.owner = by; u.hp = maxUnitHp(w, u); setOrder(u, { kind: 'haul', to: home.id }); return true;
 }
+/** A Trader is struck down. Whoever did it takes the gold he had with him to his closest town. The others wait for a while before they go that way again. */
+export function plunder(w: World, u: Unit, by: PlayerId | null): void {
+  if (by === null) return; const goal = u.order?.kind === 'trade' ? getBuilding(w, u.order.away) : null, town = goal?.owner === u.owner ? townOf(w, goal)?.town : null; if (town) town.wary = w.tick + KEEPING.wary; if (u.load) add(storeAt(w, by, tileOf(u.x), tileOf(u.y)), u.load); w.events.push({ type: 'robbed', owner: u.owner, by, x: u.x, y: u.y, goods: sum(u.load ?? {}), trader: true });
+}
 /** A finished Forum falls. A person moves in: its buildings, villagers and goods come along. A computer side razes it and carries the goods home. True if it still stands. */
 export function seize(w: World, b: Building, by: PlayerId | null): boolean {
   if (by === null) { b.hp = 1; return true; }

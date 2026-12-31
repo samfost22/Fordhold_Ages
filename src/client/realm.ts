@@ -1,20 +1,22 @@
 import type { Command, People } from '../sim/commands';
 import { sideName } from '../sim/europe';
-import { ABOARD, BUILDINGS, KEEPING, UNITS, WINTER } from '../sim/data';
+import { ABOARD, BUILDINGS, KEEPING, TRADE, UNITS, WINTER } from '../sim/data';
 import { footway, voyage, wayOf } from '../sim/routes';
 import { fleetOf } from '../sim/systems/crossings';
-import { add, census, empty, forums, isForum, threats, townAt, walkSeconds, type Folk } from '../sim/towns';
+import { fare } from '../sim/systems/trade';
+import { add, census, empty, forums, isForum, threats, townAt, townOf, walkSeconds, type Folk } from '../sim/towns';
 import { ONE, RESOURCES, TICK_RATE, type Building, type Keep, type PlayerId, type ResourceKind, type SimEvent, type Stock, type UnitType, type World } from '../sim/types';
 import { buildCost } from '../sim/upgrades';
-import { bears, buildings, fights, stormy, tileOf, units, warship } from '../sim/world';
+import { bears, buildings, fights, getBuilding, stormy, tileOf, units, warship } from '../sim/world';
 
 /** What a person can tell about their towns, worked out from the world and never written to it. No page code in here, so that tests can ask the same questions. */
 
 /** What came into each store and was eaten from it over the last minute of the match. Building and training are not counted, because nobody does those steadily. */
 export class Flows {
   private list: { tick: number; town: number; resource: ResourceKind; amount: number }[] = []; private since = 0;
-  reset(tick: number): void { this.list = []; this.since = tick; }
-  note(events: readonly SimEvent[], tick: number, me: PlayerId): void { for (const e of events) if (e.type === 'flow' && e.owner === me) this.list.push({ tick, town: e.town, resource: e.resource, amount: e.amount }); }
+  /** When each Trader last came home, and how many ticks the whole trip took. */ readonly trips = new Map<number, { tick: number; home: number; away: number; took: number | null }>();
+  reset(tick: number): void { this.list = []; this.since = tick; this.trips.clear(); }
+  note(events: readonly SimEvent[], tick: number, me: PlayerId): void { for (const e of events) if (e.type === 'flow' && e.owner === me) this.list.push({ tick, town: e.town, resource: e.resource, amount: e.amount }); else if (e.type === 'traded' && e.owner === me) { const last = this.trips.get(e.unit); this.trips.set(e.unit, { tick, home: e.home, away: e.away, took: last && last.home === e.home && last.away === e.away ? tick - last.tick : null }); } }
   /** Per minute, or null as long as there is too little to go by. */
   rate(town: number, tick: number): Stock | null {
     const MINUTE = 60 * TICK_RATE, old = this.list.findIndex(f => f.tick > tick - MINUTE); if (old > 0) this.list.splice(0, old); else if (old < 0) this.list = [];
@@ -54,6 +56,17 @@ export function safety(w: World, me: PlayerId, way: readonly number[], sees: (e:
   for (const u of units(w)) if (u.owner !== me && bears(u) && !there.has(u.owner) && sees(u) && close(u.x / ONE, u.y / ONE, WIDE)) there.add(u.owner); if (there.size) return { bad: true, text: `Soldiers of ${names(there)} are on the way` };
   for (const b of buildings(w)) if (b.owner !== me && isForum(b) && !gates.has(b.owner) && sees(b) && close(b.tx + 2, b.ty + 2, GATE)) gates.add(b.owner); if (gates.size) return { bad: true, text: `Leads past a town of ${names(gates)}` };
   const { vis } = w.players[me]!; return vis.length && way.some(t => !vis[t]) ? { bad: true, text: 'Leads through land nobody has seen' } : { bad: false, text: 'No danger in sight' };
+}
+/** Traders between the same two Markets. `trip` is the gold that one of them brings each time, `rate` what all of them bring in a minute: measured on their last trips, or reckoned without roads before there were any. */
+export interface TradeRoute { home: Building; away: Building; from: Building | null; to: Building | null; traders: number; trip: number; rate: number; way: number[]; safe: { bad: boolean; text: string } }
+export function tradeRoutes(w: World, me: PlayerId, flows: Flows, sees: Parameters<typeof safety>[3]): TradeRoute[] {
+  const all = new Map<string, { home: Building; away: Building; ids: number[] }>(), door = (b: Building): number => (b.ty + 1) * w.size + b.tx + 1; for (const id of flows.trips.keys()) if (!w.entities.has(id)) flows.trips.delete(id);
+  for (const u of units(w, me)) if (u.order?.kind === 'trade') { const home = getBuilding(w, u.order.home), away = getBuilding(w, u.order.away); if (!home || !away) continue; const k = `${home.id}/${away.id}`, r = all.get(k); if (r) r.ids.push(u.id); else all.set(k, { home, away, ids: [u.id] }); }
+  return [...all.values()].map(({ home, away, ids }) => {
+    const trip = fare(w, home, away), way = wayOf(w, door(home), door(away)) ?? [], long = 2 * (((footway(w, door(home), door(away)) ?? 0) / 1000) * (ONE / UNITS.trader.speed) + TRADE.stop); let rate = 0;
+    for (const id of ids) { const t = flows.trips.get(id); rate += (trip * 60 * TICK_RATE) / (t?.took && t.home === home.id && t.away === away.id ? t.took : long); }
+    return { home, away, from: townOf(w, home), to: townOf(w, away), traders: ids.length, trip, rate: Math.round(rate), way, safe: safety(w, me, way, sees) };
+  }).sort((a, b) => b.rate - a.rate || a.home.id - b.home.id || a.away.id - b.away.id);
 }
 /** Whether the sea on a way is safe as far as this side can know: no enemy warship is there, nobody shoots at it from the shore, and it is not winter. */
 export function waters(w: World, me: PlayerId, way: readonly number[], sees: Parameters<typeof safety>[3]): { bad: boolean; text: string } {

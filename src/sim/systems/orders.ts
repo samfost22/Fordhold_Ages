@@ -14,6 +14,7 @@ import { ferry, freight, waitAshore } from './crossings';
 import { escort, patrol } from './seafight';
 import { board, fetch, land } from './ships';
 import { soldier } from './soldiers';
+import { trade } from './trade';
 
 export function setOrder(u: Unit, o: Order | null): void { noteOrder(u, o); u.order = o; u.goal = null; u.path = []; u.state = o ? u.state : 'idle'; }
 
@@ -31,6 +32,7 @@ export function stepUnit(w: World, u: Unit): void {
     case 'attack': return attack(w, u, o);
     case 'heal': return heal(w, u, o);
     case 'haul': return haul(w, u, o);
+    case 'trade': return trade(w, u, o);
     case 'board': return board(w, u, o);
     case 'fetch': return fetch(w, u, o);
     case 'land': return land(w, u, o);

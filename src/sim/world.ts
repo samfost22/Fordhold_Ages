@@ -85,8 +85,10 @@ export function* foes(w: World, me: PlayerId): Generator<Unit> { for (const u of
 export function* foeBuildings(w: World, me: PlayerId): Generator<Building> { for (const b of buildings(w)) if (hostile(w, me, b.owner)) yield b; }
 /** What soldiers may attack without being told to. In the living Europe a people goes only for the buildings of its rival, and leaves the Forum of another people standing. Rome takes on whatever is there. */
 export const prey = (w: World, me: PlayerId, b: Building): boolean => !w.europe || me === 0 || (b.owner === w.europe.rivals[me] && (b.owner === 0 || b.type !== 'townCenter'));
-/** Everyone who goes with an army on land and eats like a soldier, healers too. Villagers, carts and ships do not. */
-export const bears = (u: Unit): boolean => u.type !== 'villager' && u.type !== 'cart' && !afloat(u);
+/** Carts and Traders: they follow the road and stay out of every fight. */
+export const drives = (u: { type: Unit['type'] }): boolean => u.type === 'cart' || u.type === 'trader';
+/** Everyone who goes with an army on land and eats like a soldier, healers too. Villagers, carts, Traders and ships do not. */
+export const bears = (u: Unit): boolean => u.type !== 'villager' && !drives(u) && !afloat(u);
 /** Everyone who fights on land. */
 export const fights = (u: Unit): boolean => bears(u) && u.type !== 'healer';
 /** Raiders of one people let the villagers of another work on. Rome neither gives nor gets that mercy. */

@@ -10,11 +10,12 @@ import { curable } from './systems/healing';
 import { isWare, swap } from './market';
 import { workersAt } from './near';
 import { landing, meet, roomOn, stow, unstow } from './systems/ships';
+import { engageTrader, partner } from './systems/trade';
 import { choose, help, relocate, sendCarts } from './systems/towns';
 import { add, canAfford, census, empty, isForum, missing, pay, placeName, storeAt, storeOf, sum } from './towns';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type Order, type PlayerId, type ResourceKind, type Stock, type Tactic, type TechId, type Unit, type UnitType, type World } from './types';
 import { buildCost, knows, levelOf, queueCost, techCost, techsAt, trainsAt } from './upgrades';
-import { addBuilding, afloat, canAttack, canPlace, centerX, centerY, tileOf, clearFootprint, crowded, distanceTo, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity, warship } from './world';
+import { addBuilding, afloat, canAttack, canPlace, centerX, centerY, tileOf, clearFootprint, crowded, distanceTo, drives, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity, warship } from './world';
 
 /** How many of each kind. */
 export type People = Partial<Record<UnitType, number>>;
@@ -51,6 +52,8 @@ export type Command = { player: PlayerId } & (
   | { type: 'swap'; market: number; ware: ResourceKind; lots: number; buy: boolean }
   /** Living Europe: carts on the way go to this Forum instead. */
   | { type: 'haul'; units: number[]; to: number }
+  /** Traders go to and fro between this Market and their own. */
+  | { type: 'trade'; units: number[]; to: number }
   /** Living Europe: people go on board this ship, which comes to meet them at the shore. */
   | { type: 'board'; units: number[]; ship: number }
   /** Living Europe: ships put everyone on board ashore near (x, y). */
@@ -105,7 +108,7 @@ export function applyCommand(w: World, c: Command): void {
       if (ships.length) for (const [id, [x, y]] of moorings(w, ships, c.x, c.y)) { const s = getUnit(w, id)!; setOrder(s, { kind: 'move', x, y, aggressive: c.aggressive === true && warship(s) }); }
       if (!us.length) return;
       const { x, y, near, spots } = muster(w, us, c.x, c.y), via = near ? { via: { x, y, near } } : {};
-      for (const u of us) { const [px, py] = spots.get(u.id)!; setOrder(u, { kind: 'move', x: px, y: py, aggressive: c.aggressive && u.type !== 'cart', ...via }); }
+      for (const u of us) { const [px, py] = spots.get(u.id)!; setOrder(u, { kind: 'move', x: px, y: py, aggressive: c.aggressive && !drives(u), ...via }); }
       break;
     }
     case 'gather': {
@@ -125,7 +128,7 @@ export function applyCommand(w: World, c: Command): void {
     case 'attack': {
       const t = w.entities.get(c.target); if (!t || t.kind === 'node' || t.owner === c.player || !canAttack(t)) return;
       if (inTruce(w)) return reject('No fighting during prep time');
-      const us = own(c.units).filter(u => u.type !== 'cart' && u.type !== 'healer' && !afloat(u)), fleet = own(c.units).filter(warship), healers = own(c.units).filter(u => u.type === 'healer');
+      const us = own(c.units).filter(u => !drives(u) && u.type !== 'healer' && !afloat(u)), fleet = own(c.units).filter(warship), healers = own(c.units).filter(u => u.type === 'healer');
       // Healers come along, but stay behind those who fight.
       if (us.length && healers.length && !(t.kind === 'unit' && afloat(t))) go(healers, tileOf(centerX(t)), tileOf(centerY(t)), (u) => ({ kind: 'move', x: tileOf(centerX(t)), y: tileOf(centerY(t)), aggressive: true }));
       if (fleet.length) { if (t.kind === 'unit' && afloat(t)) for (const s of fleet) { s.work = 0; setOrder(s, { kind: 'attack', target: t.id, resume: null }); } else if (!us.length) return reject('Warships only fight ships'); }
@@ -164,7 +167,7 @@ export function applyCommand(w: World, c: Command): void {
       if (first !== null) for (const u of us) setOrder(u, { kind: 'build', target: first });
       break;
     }
-    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit] && !UNITS[c.unit].sea && knows(w, c.player, c.unit)) a.units.push(c.unit); break; }
+    case 'auto': { const a = w.players[c.player].auto; a.units = a.units.filter(u => u !== c.unit); if (c.on && UNITS[c.unit] && !UNITS[c.unit].sea && c.unit !== 'trader' && knows(w, c.player, c.unit)) a.units.push(c.unit); break; }
     case 'autoRules': { const a = w.players[c.player].auto; a.villagers = clamp(Math.floor(c.villagers) || 0, 0, 9999); a.saving = c.saving; break; }
     case 'research': {
       const b = site(c.building), d = TECHS[c.tech];
@@ -180,6 +183,7 @@ export function applyCommand(w: World, c: Command): void {
       const b = site(c.building), cost = UNITS[c.unit] && queueCost(w, c.player, c.unit);
       if (!b || !b.complete || !trainsAt(w, b.type).includes(c.unit) || !knows(w, c.player, c.unit)) return;
       if (UNITS[c.unit].level > w.players[c.player].level) return reject(`Needs the ${ERAS[UNITS[c.unit].level - 1]} era`);
+      if (c.unit === 'trader' && !partner(w, b)) return reject('A Trader needs a Market in another of your towns on this land');
       const store = storeOf(w, b), p = population(w, c.player), count = clamp(Math.floor(c.count ?? 1) || 1, 1, MAX_BATCH);
       for (let i = 0; i < count; i++) {
         const stop = b.queue.length >= MAX_QUEUE ? 'Queue is full' : !canAfford(store, cost) ? `Not enough ${missing(store, cost)}` : !UNITS[c.unit].sea && p.used + p.queued + i >= p.cap ? 'Build a Domus for more people' : null;
@@ -232,6 +236,10 @@ export function applyCommand(w: World, c: Command): void {
       const t = getUnit(w, c.target), us = own(c.units).filter(u => u.type === 'healer' && u.id !== c.target).sort((a, b) => a.id - b.id); if (!t || t.owner !== c.player || !us.length) return;
       if (!curable(w, t)) return reject('Nobody is wounded there'); const at = nearestTo(us, t), others = us.filter(u => u !== at); if (workersAt(w, at, t.id)) return reject('A Healer is already with him');
       setOrder(at, { kind: 'heal', target: t.id, resume: null }); for (const u of others) setOrder(u, { kind: 'move', x: tileOf(t.x), y: tileOf(t.y), aggressive: true }); break;
+    }
+    case 'trade': {
+      const to = site(c.to); if (to?.type !== 'market') return; if (!to.complete) return reject('That Market is still being built'); let stop: string | null = null;
+      for (const u of own(c.units)) if (u.type === 'trader') stop = engageTrader(w, u, to) ?? stop; if (stop) reject(stop); break;
     }
     case 'haul': {
       const to = site(c.to); if (!to?.complete || !isForum(to)) return; let bad = false;

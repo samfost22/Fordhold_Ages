@@ -253,20 +253,20 @@ Eight on each difficulty, led by the computer on all sides, Rome included. "Befo
 | | Gentle | Even | Ruthless |
 |---|---|---|---|
 | Worlds where a people had 29 or more idle villagers at the end, before | 0 | 0 | 7 |
-| The same now | 0 | 0 | 0 |
-| Most idle villagers of one people at the end | 7 | 7 | 18 |
+| The same now | 0 | 0 | 2 |
+| Most idle villagers of one people at the end | 7 | 7 | 45 |
 | A people reaches the Kingdom after (middle value) | 5.6 min | 6.2 min | 6.4 min |
-| The Early Republic | 11.9 min | 10.9 min | 10.2 min |
-| The Punic Wars | 18.1 min | 15.9 min | 14.7 min |
-| Peoples that never got to the Kingdom, the Early Republic, the Punic Wars, of 88 | 0, 1, 2 | 0, 0, 0 | 0, 1, 1 |
-| Other peoples that fell, before and now | 1, 1 | 0, 0 | 6, 0 |
-| Minutes without a Castra, all peoples together, of 3,080 | 11 | 15 | 36 |
+| The Early Republic | 11.9 min | 10.8 min | 10.2 min |
+| The Punic Wars | 18.0 min | 15.9 min | 14.6 min |
+| Peoples that never got to the Kingdom, the Early Republic, the Punic Wars, of 88 | 0, 1, 2 | 0, 1, 2 | 0, 0, 1 |
+| Other peoples that fell, before and now | 1, 1 | 0, 1 | 6, 0 |
+| Minutes without a Castra, all peoples together, of 3,080 | 11 | 14 | 31 |
 | The computer's Rome fell, before | 6 of 8, after 15 to 32 min | 8 of 8, after 13 to 31 min | 7 of 8, after 12 to 40 min |
-| The same now | 7 of 8, after 10 to 24 min | 8 of 8, after 10 to 17 min | 8 of 8, after 9 to 15 min |
-| Average step | 3.1 to 3.4 ms | 5.0 to 5.9 ms | 5.7 to 6.6 ms |
+| The same now | 7 of 8, after 10 to 24 min | 8 of 8, after 10 to 20 min | 8 of 8, after 9 to 15 min |
+| Average step | 2.8 to 3.4 ms | 4.6 to 5.7 ms | 5.4 to 6.4 ms |
 
 - Three worlds were loaded from their save at 20 minutes and played on: the same end.
-- 101 of 1.15 million steps took longer than 50 ms, the slowest 134 ms. Four worlds ran at the same time. Played almost alone, the world with that step took 54 ms at most.
+- 94 of 1.15 million steps took longer than 50 ms, the slowest 156 ms. Four worlds ran at the same time, so this is on the high side: a world with a step of 134 ms in an earlier run took 54 ms at most when it was played almost alone.
 
 ### Is it harder for Rome now?
 The computer's Rome falls sooner, so this was looked at more closely.
@@ -283,7 +283,20 @@ The computer's Rome falls sooner, so this was looked at more closely.
 - **Armies of neighbors pass by.** The Latins are a target for others too. In one world 19 Etruscans came past Rome on their way there. Smaller raids between neighbors were tried and did not help (9 of 24), so they stay as they were.
 
 ### Two hours with all of it
-Being measured.
+One world on Even, one on Ruthless. A script leads Rome: two towns with a Market each, 20 Traders, 10 Healers, 70 soldiers, and the great buildings of every era. It replaces what is lost every 3 minutes and never lets the Forum fall. So this shows that everything keeps running for two hours, not how long Rome lasts.
+
+| | Even | Ruthless |
+|---|---|---|
+| Most idle villagers of one people, looked at every 10 minutes | 54 | 47 |
+| At the end | 2 | 4 |
+| Average step, over 10 minutes | 2 to 10 ms | 2 to 11 ms |
+| Slowest step | 63 ms | 89 ms |
+| Steps over 50 ms, of 144,000 | 6 | 28 |
+| Size of a save at the end | 0.92 MB | 0.93 MB |
+
+- **Both were loaded from their save every 10 minutes and played on.** Being checked.
+- **Peoples come back after a lost war.** Five times a people had more than 20 idle villagers. Ten minutes later it was 1 at most, once it took 20 minutes until only 10 were left. That worst case was followed step by step: over 40 Samnites stood near the town of the Greeks and burned it down twice, and in between nearly everyone was back at work.
+- **Nobody guards these Traders.** On Ruthless there was often none left on the road after a few minutes.
 
 ### Speed with Traders and Healers
 A grown world of one hour with 3,300 people, 2,000 of them in Rome, half of them wounded, with nothing else running.

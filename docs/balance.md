@@ -265,6 +265,7 @@ Eight on each difficulty, led by the computer on all sides, Rome included. "Befo
 | The same now | 7 of 8, after 10 to 24 min | 8 of 8, after 10 to 20 min | 8 of 8, after 9 to 15 min |
 | Average step | 2.8 to 3.4 ms | 4.6 to 5.7 ms | 5.4 to 6.4 ms |
 
+- **The two worlds on Ruthless that still end with 43 and 45 idle villagers are at war.** Both were played on. Neighbors had just burned the town down, one of them four times in eight minutes, because a war goes on until most of a town lies in ruins. By minute 50 one people had work for everybody, and the other still had 17 idle.
 - Three worlds were loaded from their save at 20 minutes and played on: the same end.
 - 94 of 1.15 million steps took longer than 50 ms, the slowest 156 ms. Four worlds ran at the same time, so this is on the high side: a world with a step of 134 ms in an earlier run took 54 ms at most when it was played almost alone.
 
@@ -294,21 +295,21 @@ One world on Even, one on Ruthless. A script leads Rome: two towns with a Market
 | Steps over 50 ms, of 144,000 | 6 | 28 |
 | Size of a save at the end | 0.92 MB | 0.93 MB |
 
-- **Both were loaded from their save every 10 minutes and played on.** Being checked.
+- **Both were loaded from their save every 10 minutes and played on.** All 22 stretches ended the same.
 - **Peoples come back after a lost war.** Five times a people had more than 20 idle villagers. Ten minutes later it was 1 at most, once it took 20 minutes until only 10 were left. That worst case was followed step by step: over 40 Samnites stood near the town of the Greeks and burned it down twice, and in between nearly everyone was back at work.
 - **Nobody guards these Traders.** On Ruthless there was often none left on the road after a few minutes.
 
 ### Speed with Traders and Healers
-A grown world of one hour with 3,300 people, 2,000 of them in Rome, half of them wounded, with nothing else running.
+A grown world of one hour with 3,350 people, 2,000 of them in Rome, half of them wounded, with nothing else running.
 
 | | Average step | Slowest step |
 |---|---|---|
-| At home, with 100 Traders and 100 Healers | 16 ms | 46 ms |
-| On the march, with both | 17 ms | 58 ms |
-| At home, without Traders and with 10 Healers | 18 ms | 43 ms |
-| On the march, the same | 17 ms | 68 ms |
+| At home, with 100 Traders and 100 Healers | 14 ms | 41 ms |
+| On the march, with both | 14 ms | 39 ms |
+| At home, with 20 Traders and 10 Healers | 14 ms | 41 ms |
+| On the march, the same | 14 ms | 71 ms |
 
-So Traders and Healers cost nothing that can be measured. The order to march is a single short hitch of 86 to 194 ms, as it was before.
+So Traders and Healers cost nothing that can be measured. The order to march is a single short hitch of 118 and 135 ms, much as before.
 
 ### What these worlds changed
 - **Fields come before soldiers.** With 41 of 51 people idle, a town needed 240 gold to buy wood for a field, but everything above 120 went into soldiers. It never got there. Now that town has work for all but one within 3 minutes.

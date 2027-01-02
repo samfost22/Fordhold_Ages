@@ -70,7 +70,7 @@ describe('computer sides and the Market', () => {
     const { w } = town(), want = { food: 300, wood: 200, gold: 100, stone: 0 }, b = (food: number, wood: number, gold: number, stone: number) => bargain(w, 0, { food, wood, gold, stone }, want);
     expect(b(300, 200, 100, 0)).toBe(null); expect(b(450, 350, 400, 100)).toBe(null); expect(b(300, 50, 400, 0)).toEqual({ ware: 'wood', lots: 2, buy: true }); expect(b(300, 50, 150, 0)).toBe(null);
     expect(b(900, 50, 100, 0)).toEqual({ ware: 'food', lots: 5, buy: false }); expect(b(600, 200, 0, 0)).toEqual({ ware: 'food', lots: 2, buy: false }); expect(b(1300, 200, 500, 0)).toMatchObject({ ware: 'food', buy: false });
-    w.europe!.prices[0]![1] = MARKET.dear + 1; expect(b(300, 50, 900, 0)).toBe(null); w.europe!.prices[0]![0] = MARKET.cheap - 1; expect(b(3000, 200, 0, 0)).toBe(null); expect(bargain(w, 0, { food: 300, wood: 50, gold: 900, stone: 0 }, want, true)).toMatchObject({ ware: "wood", buy: true }); expect(bargain(w, 0, { food: 3000, wood: 50, gold: 0, stone: 0 }, want, true)).toMatchObject({ ware: 'food', buy: false });
+    w.europe!.prices[0]![1] = MARKET.dear + 1; expect(b(300, 50, 900, 0)).toBe(null); w.europe!.prices[0]![0] = MARKET.cheap - 1; expect(b(1100, 200, 0, 0)).toBe(null); expect(b(3000, 200, 100, 0)).toBe(null); expect(b(3000, 200, 0, 0), 'a heap is sold at any price where gold is short').toMatchObject({ ware: 'food', buy: false }); expect(bargain(w, 0, { food: 300, wood: 50, gold: 900, stone: 0 }, want, true)).toMatchObject({ ware: "wood", buy: true }); expect(bargain(w, 0, { food: 3000, wood: 50, gold: 0, stone: 0 }, want, true)).toMatchObject({ ware: 'food', buy: false });
   });
   it('send villagers without work to new fields', () => {
     const { s, w, p, f } = barren();
@@ -105,6 +105,11 @@ describe('computer sides and the Market', () => {
   }, 60000);
   it('keep gold for the next field while people wait for work', () => {
     const { s, w, p, f } = barren(); stall(w, f); const c = [...Array(12)].map((_, i) => addUnit(w, 'villager', p, (f.tx + 1 + (i % 6)) * ONE, (f.ty + 5) * ONE)); expect(c).toHaveLength(12); Object.assign(store(f), { food: 600, wood: 0, gold: 125, stone: 0 }); run(s, 300); expect(store(f).wood + [...buildings(w, p)].filter(b => b.type === 'farm').length * 60).toBeGreaterThanOrEqual(100);
+  }, 60000);
+  it('pay for fields before soldiers while many wait, and get out of poverty', () => {
+    const { s, w, p, f } = barren(); stall(w, f); w.players[p]!.level = 2; const put = (t: 'farm' | 'barracks' | 'house' | 'stable' | 'temple' | 'mill', n: number): void => { for (let r = 5; r < 30 && n; r++) for (let y = f.ty - r; y <= f.ty + r; y++) for (let x = f.tx - r; x <= f.tx + r; x++) if (n && canPlace(w, t, x, y, p, 1)) { addBuilding(w, t, p, x, y, true); n--; } expect(n).toBe(0); };
+    put('farm', 5); for (const t of ['barracks', 'stable', 'temple', 'mill'] as const) put(t, 1); put('house', 12); for (let i = 0; i < 40; i++) addUnit(w, 'villager', p, (f.tx + 1 + (i % 6)) * ONE, (f.ty + 5) * ONE);
+    Object.assign(store(f), { food: 430, wood: 20, gold: 130, stone: 190 }); const farms = (): number => [...buildings(w, p)].filter(b => b.type === 'farm' && b.complete).length; run(s, 4800); expect(farms()).toBeGreaterThanOrEqual(12);
   }, 60000);
   it('lay out fields while there is still wood to spare and nobody waits', () => {
     const { s, w, p, f } = barren(); stall(w, f); for (let i = 0; i < 36; i++) addUnit(w, 'villager', p, (f.tx + 1 + (i % 6)) * ONE, (f.ty + 5 + (i >> 3)) * ONE); let trees = 0;

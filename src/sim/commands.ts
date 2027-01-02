@@ -14,7 +14,9 @@ import { engageTrader, partner } from './systems/trade';
 import { choose, help, relocate, sendCarts } from './systems/towns';
 import { add, canAfford, census, empty, isForum, missing, pay, placeName, storeAt, storeOf, sum } from './towns';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type Order, type PlayerId, type ResourceKind, type Stock, type Tactic, type TechId, type Unit, type UnitType, type World } from './types';
-import { buildCost, knows, levelOf, queueCost, techCost, techsAt, trainsAt } from './upgrades';
+import { unearned } from './eras';
+import { barredGreat } from './great';
+import { buildCost, knows, levelOf, queueCost, refund, techCost, techsAt, trainsAt } from './upgrades';
 import { addBuilding, afloat, canAttack, canPlace, centerX, centerY, tileOf, clearFootprint, crowded, distanceTo, drives, getBuilding, getNode, getUnit, inTruce, buildings, population, removeEntity, warship } from './world';
 
 /** How many of each kind. */
@@ -145,6 +147,7 @@ export function applyCommand(w: World, c: Command): void {
       const cost = buildCost(w, c.player, c.building), us = own(c.units).filter(u => u.type === 'villager');
       if (!us.length) return;
       if (levelOf(w, c.building) > w.players[c.player].level) return reject(`Needs the ${ERAS[levelOf(w, c.building) - 1]} era`);
+      const final = barredGreat(w, c.player, c.building); if (final) return reject(final);
       if (outpost(w, c.player, c.building, c.tx, c.ty)) return reject('First found a town on this land');
       const store = storeAt(w, c.player, c.tx, c.ty), lack = missing(store, cost); if (lack) return reject(`Not enough ${lack}`);
       if (!canPlace(w, c.building, c.tx, c.ty, c.player)) return reject(c.building === 'townCenter' && w.europe && crowded(w, c.tx, c.ty) ? 'Too close to another Forum' : 'Cannot build there');
@@ -174,6 +177,7 @@ export function applyCommand(w: World, c: Command): void {
       if (!b || !b.complete || !techsAt(w, c.player, b.type).includes(c.tech)) return;
       if (d.level > w.players[c.player].level) return reject(`Needs the ${ERAS[d.level - 1]} era`);
       if ([...buildings(w, c.player)].some(o => o.queue.some(q => q.type === c.tech))) return reject('Already in progress');
+      const early = unearned(w, c.player, c.tech); if (early) return reject(early);
       if (b.queue.length >= MAX_QUEUE) return reject('Queue is full');
       const cost = techCost(w, c.player, c.tech), store = storeOf(w, b), lack = missing(store, cost); if (lack) return reject(`Not enough ${lack}`);
       pay(store, cost); b.queue.push({ type: c.tech, progress: 0 });
@@ -192,7 +196,7 @@ export function applyCommand(w: World, c: Command): void {
       }
       break;
     }
-    case 'cancel': { const b = site(c.building), q = b?.queue.splice(c.index, 1)[0]; if (b && q) add(storeOf(w, b), queueCost(w, c.player, q.type)); break; }
+    case 'cancel': { const b = site(c.building), q = b?.queue.splice(c.index, 1)[0]; if (b && q) add(storeOf(w, b), refund(w, c.player, q.type)); break; }
     case 'rally': { const b = site(c.building); if (b && trainsAt(w, b.type).length) b.rally = { x: Math.floor(c.x), y: Math.floor(c.y), target: c.target }; break; }
     case 'endTruce':
       if (!inTruce(w)) return;
@@ -203,7 +207,7 @@ export function applyCommand(w: World, c: Command): void {
     case 'demolish': {
       const b = site(c.building); if (!b || (b.type === 'townCenter' && b.complete)) return;
       if (!b.complete) add(storeOf(w, b), buildCost(w, c.player, b.type));
-      for (const q of b.queue) add(storeOf(w, b), queueCost(w, c.player, q.type));
+      for (const q of b.queue) add(storeOf(w, b), refund(w, c.player, q.type));
       removeEntity(w, b); break;
     }
     case 'send': {
@@ -248,7 +252,7 @@ export function applyCommand(w: World, c: Command): void {
     }
     case 'board': {
       const s = getUnit(w, c.ship), us = own(c.units).filter(u => !afloat(u) && u.type !== 'cart').sort((a, b) => a.id - b.id); if (!s || s.owner !== c.player || !afloat(s) || !us.length) return; if (!UNITS[s.type].hold) return reject('Only Transports take people on board');
-      const go = meet(w, us, s).length; if (!go) return reject(roomOn(s) < ABOARD.each ? 'No room left on board' : 'The ship cannot reach them'); if (go < us.length) reject(`Room for ${go} of ${us.length}`); break;
+      const go = meet(w, us, s).length; if (!go) return reject(roomOn(w, s) < ABOARD.each ? 'No room left on board' : 'The ship cannot reach them'); if (go < us.length) reject(`Room for ${go} of ${us.length}`); break;
     }
     case 'land': {
       if (!Number.isFinite(c.x) || !Number.isFinite(c.y)) return; const x = clamp(Math.floor(c.x), 0, w.size - 1), y = clamp(Math.floor(c.y), 0, w.size - 1); let bad = false;

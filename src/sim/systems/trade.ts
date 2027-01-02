@@ -1,8 +1,9 @@
-import { TRADE } from '../data';
+import { BOUNTY, TRADE } from '../data';
 import { len } from '../math';
 import { landOf } from '../routes';
 import { ONE, type Building, type Order, type PlayerId, type Unit, type World } from '../types';
 import { empty, storeOf, townOf } from '../towns';
+import { stands } from '../upgrades';
 import { buildings, distanceTo, getBuilding, tileOf } from '../world';
 import { travel } from './movement';
 import { setOrder } from './orders';
@@ -16,9 +17,9 @@ import { setOrder } from './orders';
 const open = (w: World, id: number, p: PlayerId): Building | null => { const b = getBuilding(w, id); return b?.type === 'market' && b.owner === p && b.complete ? b : null; };
 const middle = (w: World, b: Building): number => (b.ty + (b.size >> 1)) * w.size + b.tx + (b.size >> 1);
 const apart = (w: World, a: number, b: number): number => len((a % w.size) - (b % w.size), Math.floor(a / w.size) - Math.floor(b / w.size));
-const pays = (w: World, from: number, to: number): number => Math.floor((apart(w, from, to) * TRADE.gold) / 100);
+const pays = (w: World, p: PlayerId, from: number, to: number): number => Math.floor((apart(w, from, to) * TRADE.gold * (stands(w, p, 'saturn') ? BOUNTY.trade : 100)) / 10000);
 /** What a Trader brings home from each trip between two Markets. */
-export const fare = (w: World, home: Building, away: Building): number => pays(w, middle(w, away), middle(w, home));
+export const fare = (w: World, home: Building, away: Building): number => pays(w, home.owner, middle(w, away), middle(w, home));
 /** The finished Market of a side closest to a tile on the same land. With `not`, only those of other towns than that one's. */
 function closest(w: World, p: PlayerId, tile: number, land: number, not: Building | null): Building | null {
   const town = not && townOf(w, not); let best: Building | null = null, bd = Infinity;
@@ -60,6 +61,6 @@ export function trade(w: World, u: Unit, o: Extract<Order, { kind: 'trade' }>): 
   if (o.back) { u.load = { ...empty(), gold: fare(w, home, goal) }; u.work = middle(w, goal); return; }
   if (!u.load) return;
   // If he found a new home on the way, he only gets what the way to there is worth.
-  const gold = Math.min(u.load.gold, pays(w, u.work, middle(w, home))) || 0, town = townOf(w, home); delete u.load; u.work = 0; storeOf(w, home).gold += gold;
+  const gold = Math.min(u.load.gold, pays(w, u.owner, u.work, middle(w, home))) || 0, town = townOf(w, home); delete u.load; u.work = 0; storeOf(w, home).gold += gold;
   w.events.push({ type: 'traded', owner: u.owner, unit: u.id, home: home.id, away: o.away, gold }); if (town) w.events.push({ type: 'flow', owner: u.owner, town: town.id, resource: 'gold', amount: gold });
 }

@@ -17,7 +17,7 @@ export type UnitType = 'villager' | 'militia' | 'slinger' | 'rider' | 'hastatus'
   /* Walks with an army of the living Europe and heals. */ | 'healer'
   /* Goes to and fro between two Markets of the living Europe and brings gold home. */ | 'trader'
   /* Ships of the living Europe. */ | 'transport' | 'trireme' | 'quinquereme';
-export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe, see `BuildingDef.europe`. */ | 'harbor' | 'stable' | 'workshop' | 'temple' | 'market';
+export type BuildingType = 'townCenter' | 'house' | 'mill' | 'lumberCamp' | 'miningCamp' | 'barracks' | 'farm' | 'wall' | 'gate' | 'tower' | 'road' /* Only in the living Europe, see `BuildingDef.europe`. */ | 'harbor' | 'stable' | 'workshop' | 'temple' | 'market' /* Great buildings of Rome, see `sim/great.ts`. */ | 'curia' | 'circus' | 'campus' | 'saturn' | 'honos' | 'porticus';
 export type TechId =
   | 'era2' | 'era3' | 'stoneWalls' | 'strongTowers'
   | 'ploughs1' | 'ploughs2' | 'saws1' | 'saws2' | 'shafts1' | 'shafts2' | 'weapons1' | 'weapons2' | 'armor1' | 'armor2' | 'pay' | 'aqueduct' | 'pavedRoads'
@@ -159,6 +159,7 @@ export type SimEvent =
   | { type: 'trained'; owner: PlayerId }
   | { type: 'built'; owner: PlayerId; building: BuildingType }
   | { type: 'researched'; owner: PlayerId; tech: TechId }
+  /** A great building takes effect, or is lost. */ | { type: 'great'; owner: PlayerId; building: BuildingType; lost: boolean }
   | { type: 'truceOver' }
   | { type: 'raid'; owner: PlayerId; /** Whom it is meant for. */ on: PlayerId }
   /** Gauls gather beyond the Alps and will set out in so many ticks. */ | { type: 'gathering'; on: PlayerId; ticks: number }
@@ -201,6 +202,7 @@ export interface Europe { peoples: string[];
   /** Whom each side goes for, or null for nobody. */ rivals: (PlayerId | null)[];
   warband: Warband;
   /** What food, wood and stone cost each side at its Markets, see `sim/market.ts`. */ prices: number[][];
+  /** Great buildings that Rome has finished, in that order. `id` is the building that stands, or 0 once it is lost. */ great: { type: BuildingType; id: number }[];
   /** Carthage at sea. Worlds from before it came have none. */ punic?: PunicWar }
 /** What Carthage does at sea, see `sim/fleets.ts`. */
 export interface PunicWar { side: PlayerId; /** The tick in which it went to war with Rome, or null. */ war: number | null; /** Ticks between one venture and the next. */ gap: number; /** When the next one is announced. */ next: number; /** Ventures so far. */ gone: number;

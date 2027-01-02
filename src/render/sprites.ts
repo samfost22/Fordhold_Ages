@@ -1,11 +1,13 @@
 import { BUILDINGS } from '../sim/data';
 import type { BuildingType, PlayerId, ResourceKind } from '../sim/types';
 import { iso, type Pt } from './camera';
+import { GREAT_PAINT } from './great';
 import { Pen, type Tones } from './pen';
 
 /** `square` marks the Roman side: square banners and oblong shields against forked pennants and round shields. */
 export interface Team { base: string; dark: string; light: string; square: boolean; roof: Tones; wall: Tones }
-const TERRACOTTA: Tones = ['#cf7148', '#96492c', '#e39468'], SHAKE: Tones = ['#8d8172', '#5f574d', '#aba08f'], PLASTER: Tones = ['#f1e6cf', '#bfae92', '#e6d9bd'], LIMESTONE: Tones = ['#d3d2c8', '#96968e', '#e6e5dc'];
+const TERRACOTTA: Tones = ['#cf7148', '#96492c', '#e39468'], SHAKE: Tones = ['#8d8172', '#5f574d', '#aba08f'], PLASTER: Tones = ['#f1e6cf', '#bfae92', '#e6d9bd'];
+export const LIMESTONE: Tones = ['#d3d2c8', '#96968e', '#e6e5dc'];
 const SLATE: Tones = ['#8d8172', '#5f574d', '#aba08f'], REED: Tones = ['#c39a58', '#8d6a37', '#dcbb7f'], CLAY: Tones = ['#b9684a', '#84452d', '#d58d6e'], CHALK: Tones = ['#e9e4d6', '#b5ad99', '#f6f2e8'], LOAM: Tones = ['#c2a27a', '#8c7050', '#d6bb97'];
 const rival = (base: string, dark: string, light: string, roof: Tones = SHAKE, wall: Tones = LIMESTONE): Team => ({ base, dark, light, square: false, roof, wall });
 /** By number of the side. In Europe that is Rome and then the peoples in the order of `PEOPLES`. */
@@ -17,7 +19,7 @@ export const TEAMS: readonly Team[] = [
   rival('#4a5568', '#262d3b', '#d9e2f2', REED, LOAM), rival('#a0673a', '#643b1c', '#f7ddc3', REED, LOAM), rival('#5a7de0', '#2f4aa0', '#e0e8ff'), rival('#c44b3a', '#7e281b', '#ffe0d8'), rival('#7fbf3f', '#4b7a1e', '#efffd8'), rival('#9a9aa8', '#5e5e6c', '#ffffff'),
 ];
 export const RESOURCE_COLOR: Record<ResourceKind, string> = { food: '#d8375f', wood: '#a87a4c', gold: '#f0b92e', stone: '#a9adb8' };
-const TIMBER: Tones = ['#b98d60', '#825f41', '#a37a52'], WATTLE: Tones = ['#cdb083', '#96784f', '#dcc49b'], THATCH: Tones = ['#cf9f55', '#9a713a', '#e8c37e'], TUFA: Tones = ['#cbb48a', '#8f7b57', '#dccaa4'];
+export const TIMBER: Tones = ['#b98d60', '#825f41', '#a37a52'], WATTLE: Tones = ['#cdb083', '#96784f', '#dcc49b'], THATCH: Tones = ['#cf9f55', '#9a713a', '#e8c37e'], TUFA: Tones = ['#cbb48a', '#8f7b57', '#dccaa4'];
 
 export interface Sprite { canvas: HTMLCanvasElement; width: number; height: number; ox: number; oy: number; bounds: [number, number, number, number] }
 const cache = new Map<string, Sprite>();
@@ -29,23 +31,23 @@ export function sprite(key: string, width: number, height: number, ox: number, o
   for (let y = 0; y < canvas.height; y += 2) for (let x = 0; x < canvas.width; x += 2) if (d[(y * canvas.width + x) * 4 + 3]! > 120) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
   const s: Sprite = { canvas, width, height, ox, oy, bounds: [x0, y0, x1 - x0 + 2, y1 - y0 + 2] }; cache.set(key, s); return s;
 }
-const DARK = '#35251d';
-function frame(p: Pen, x: number, y: number, w: number, d: number, z: number, h: number): void { // timber framing on both visible walls
+export const DARK = '#35251d';
+export function frame(p: Pen, x: number, y: number, w: number, d: number, z: number, h: number): void { // timber framing on both visible walls
   for (let i = 0; i <= 3; i++) { p.line([iso(x + (w * i) / 3, y + d, z), iso(x + (w * i) / 3, y + d, z + h)], '#7a583b', 2.5); if (i % 3 === 0) p.line([iso(x + w, y + (d * i) / 3, z), iso(x + w, y + (d * i) / 3, z + h)], '#5e432e', 2.5); }
   p.line([iso(x, y + d, z + h / 2), iso(x + w, y + d, z + h / 2), iso(x + w, y, z + h / 2)], '#7a583b', 2);
 }
-const stake = (p: Pen, x: number, y: number, h = 20): void => { const [a, b] = iso(x, y); p.poly([[a - 4, b], [a - 4, b - h], [a, b - h - 7], [a + 4, b - h], [a + 4, b]], '#a98058'); p.poly([[a, b], [a, b - h - 7], [a + 4, b - h], [a + 4, b]], '#7d5b3e'); };
+export const stake = (p: Pen, x: number, y: number, h = 20): void => { const [a, b] = iso(x, y); p.poly([[a - 4, b], [a - 4, b - h], [a, b - h - 7], [a + 4, b - h], [a + 4, b]], '#a98058'); p.poly([[a, b], [a, b - h - 7], [a + 4, b - h], [a + 4, b]], '#7d5b3e'); };
 /** Openings on the right-hand wall (`doorR`) and the left-hand wall (`doorL`). */
-const doorR = (p: Pen, x: number, y: number, z: number, w = 0.45, h = 20): void => p.poly([iso(x, y + w, z), iso(x, y, z), iso(x, y, z + h), iso(x, y + w, z + h)], DARK);
-const doorL = (p: Pen, x: number, y: number, z: number, w = 0.45, h = 20, c = DARK): void => p.poly([iso(x, y, z), iso(x + w, y, z), iso(x + w, y, z + h), iso(x, y, z + h)], c);
+export const doorR = (p: Pen, x: number, y: number, z: number, w = 0.45, h = 20): void => p.poly([iso(x, y + w, z), iso(x, y, z), iso(x, y, z + h), iso(x, y + w, z + h)], DARK);
+export const doorL = (p: Pen, x: number, y: number, z: number, w = 0.45, h = 20, c = DARK): void => p.poly([iso(x, y, z), iso(x + w, y, z), iso(x + w, y, z + h), iso(x, y, z + h)], c);
 /** Block courses on a box's two visible faces. */
-function courses(p: Pen, x: number, y: number, w: number, d: number, z: number, h: number, step = 8): void {
+export function courses(p: Pen, x: number, y: number, w: number, d: number, z: number, h: number, step = 8): void {
   for (let k = step; k < h; k += step) p.line([iso(x, y + d, z + k), iso(x + w, y + d, z + k), iso(x + w, y, z + k)], '#6b583a55', 1.2);
   const n = Math.round(w * 3), m = Math.round(d * 3); for (let k = 0, row = 0; k < h; k += step, row++) { for (let i = 1; i < n; i++) { const q = x + (w * (i + (row % 2) / 2)) / n; if (q < x + w) p.line([iso(q, y + d, z + k), iso(q, y + d, z + Math.min(h, k + step))], '#6b583a45', 1); } for (let i = 1; i < m; i++) { const q = y + (d * (i + (row % 2) / 2)) / m; if (q < y + d) p.line([iso(x + w, q, z + k), iso(x + w, q, z + Math.min(h, k + step))], '#3f321e45', 1); } }
 }
 /** A colored band around the foot of a wall. */
-const band = (p: Pen, x: number, y: number, w: number, d: number, z: number, h: number, t: Team): void => { p.poly([iso(x, y + d, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], t.base); p.poly([iso(x + w, y + d, z), iso(x + w, y, z), iso(x + w, y, z + h), iso(x + w, y + d, z + h)], t.dark); };
-const flag = (p: Pen, t: Team, x: number, y: number, z: number, h: number): void => p.banner(x, y, z, h, t.base, t.light, t.square);
+export const band = (p: Pen, x: number, y: number, w: number, d: number, z: number, h: number, t: Team): void => { p.poly([iso(x, y + d, z), iso(x + w, y + d, z), iso(x + w, y + d, z + h), iso(x, y + d, z + h)], t.base); p.poly([iso(x + w, y + d, z), iso(x + w, y, z), iso(x + w, y, z + h), iso(x + w, y + d, z + h)], t.dark); };
+export const flag = (p: Pen, t: Team, x: number, y: number, z: number, h: number): void => p.banner(x, y, z, h, t.base, t.light, t.square);
 /** Wattle-and-daub hut with a deep thatched roof and a doorway toward the viewer. */
 function hut(p: Pen, t: Team, x: number, y: number, r: number, h: number, roof: number): void {
   p.drum(x, y, r, 0, h, WATTLE); const [a, b] = iso(x, y), R = r * 45; for (let i = -3; i <= 3; i++) { const q = (i / 3.6) * R, s = Math.sqrt(1 - (q / R) * (q / R)) * R * 0.5; p.line([[a + q, b + s], [a + q, b + s - h]], '#7d623e66', 1.6); }
@@ -54,10 +56,10 @@ function hut(p: Pen, t: Team, x: number, y: number, r: number, h: number, roof: 
   p.line([[a - 6, top - 7], [a, top + 3], [a + 6, top - 7]], '#6d4f36', 2.6); p.line([[a - R * 0.62, b - h + 2 - roof * 0.42], [a - R * 0.2, b - h + 5 - roof * 0.32], [a + R * 0.24, b - h + 5 - roof * 0.32], [a + R * 0.62, b - h + 2 - roof * 0.42]], t.base, 3.5);
 }
 const fire = (p: Pen, x: number, y: number): void => { const [a, b] = iso(x, y); for (let i = 0; i < 7; i++) p.dot(a + Math.cos(i * 0.9) * 11, b + Math.sin(i * 0.9) * 6, 3.6, i % 2 ? '#a7a5a0' : '#85837f', 2.8); p.poly([[a - 6, b + 2], [a - 2, b - 16], [a + 2, b - 8], [a + 4, b - 13], [a + 7, b + 2]], '#ff8a3d'); p.poly([[a - 3, b + 2], [a, b - 8], [a + 3, b + 2]], '#ffe08a'); };
-const sack = (p: Pen, x: number, y: number): void => { const [a, b] = iso(x, y); p.dot(a, b - 5, 6, '#d9c08c', 7); p.dot(a - 2, b - 7, 3, '#efdcb0', 4); p.line([[a - 3, b - 12], [a + 3, b - 12]], '#8a6a3d', 2); };
+export const sack = (p: Pen, x: number, y: number): void => { const [a, b] = iso(x, y); p.dot(a, b - 5, 6, '#d9c08c', 7); p.dot(a - 2, b - 7, 3, '#efdcb0', 4); p.line([[a - 3, b - 12], [a + 3, b - 12]], '#8a6a3d', 2); };
 /** The head and neck of a horse that looks to the left, and a whole one that stands. */
 const muzzle = (p: Pen, a: number, b: number, c: string): void => { p.poly([[a + 6, b + 3], [a + 5, b - 8], [a, b - 13], [a - 8, b - 6], [a - 6, b - 3], [a - 1, b - 5], [a - 2, b + 3]], c); p.line([[a + 6, b + 2], [a + 5, b - 9], [a + 1, b - 14]], '#2f2624', 2); p.dot(a - 2, b - 8, 0.9, '#1c1412'); };
-const steed = (p: Pen, x: number, y: number, c: string): void => { const [a, b] = iso(x, y); p.dot(a + 1, b, 14, '#1b233a40', 4); for (const d of [-7, -4, 6, 9]) p.line([[a + d, b - 11], [a + d, b]], '#3b2b25', 2.6); p.dot(a + 1, b - 15, 11.5, c, 5.6); p.line([[a + 12, b - 17], [a + 15, b - 6]], '#2f2624', 2.4); muzzle(p, a - 9, b - 18, c); };
+export const steed = (p: Pen, x: number, y: number, c: string): void => { const [a, b] = iso(x, y); p.dot(a + 1, b, 14, '#1b233a40', 4); for (const d of [-7, -4, 6, 9]) p.line([[a + d, b - 11], [a + d, b]], '#3b2b25', 2.6); p.dot(a + 1, b - 15, 11.5, c, 5.6); p.line([[a + 12, b - 17], [a + 15, b - 6]], '#2f2624', 2.4); muzzle(p, a - 9, b - 18, c); };
 /** Everything here is painted for the playable eras: 0 Village, 1 Kingdom, 2 Early Republic, 3 Punic Wars, which adds a little to the look before it. */
 const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
   townCenter(p, t, e) {
@@ -198,6 +200,7 @@ const PAINT: Record<BuildingType, (p: Pen, t: Team, era: number) => void> = {
     if (e > 2) for (const [x, y, c] of [[1.9, 2.5, '#7a3f9b'], [2.05, 2.66, '#c9414f']] as const) { const [a, b] = iso(x, y); p.poly([[a - 8, b - 1], [a - 8, b - 6], [a + 6, b - 9], [a + 8, b - 3]], c); p.dot(a + 7, b - 6, 3, '#f4ead2'); } // Rolls of cloth from overseas.
     flag(p, t, 0.32, 2.82, 0, 54);
   },
+  ...GREAT_PAINT,
   temple(p, t, e) { // Built the Italian way: a high platform, steps and deep columns only in front, and a wide low roof with painted clay on top.
     p.tile(0.05, 0.05, 2.9, 2.9, e > 1 ? '#cdbf9f' : '#b79a6a'); const base = e > 1 ? 16 : 12, H = e > 1 ? 42 : 34, W = e > 1 ? t.wall : WATTLE, z = base + H;
     p.box(0.32, 0.12, 2.36, 2.3, 0, base, TUFA); courses(p, 0.32, 0.12, 2.36, 2.3, 0, base, 8); for (let k = 0; k < 4; k++) p.box(0.85, 2.42 + k * 0.11, 1.3, 0.11, 0, base - (k + 1) * (base / 5), e > 1 ? LIMESTONE : TUFA);

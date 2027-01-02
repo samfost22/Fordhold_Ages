@@ -72,7 +72,7 @@ describe('harbors', () => {
 describe('a crossing by hand', () => {
   it('brings 30 people to Sicily, and the rest stay at home', () => {
     const { s, w, rome, ship } = port(), us = people(w, rome, 34), all = heads(w), pop = population(w, 0).used; s.tick([{ player: 0, type: 'board', units: us.map(u => u.id), ship: ship.id }]); expect(w.events.some(e => e.type === 'rejected' && e.reason === 'Room for 30 of 34')).toBe(true);
-    until(s, ship); expect(ship.aboard!.length).toBe(30); expect(roomOn(ship)).toBe(0); expect(heads(w)).toBe(all); expect(population(w, 0).used).toBe(pop); for (const u of ship.aboard!) { expect(w.entities.has(u.id)).toBe(false); expect(w.actors.has(u.id)).toBe(false); }
+    until(s, ship); expect(ship.aboard!.length).toBe(30); expect(roomOn(w, ship)).toBe(0); expect(heads(w)).toBe(all); expect(population(w, 0).used).toBe(pop); for (const u of ship.aboard!) { expect(w.entities.has(u.id)).toBe(false); expect(w.actors.has(u.id)).toBe(false); }
     s.tick([{ player: 0, type: 'land', units: [ship.id], x: SICILY[0], y: SICILY[1], aggressive: true }]); until(s, ship); run(s, 900); expect(ship.aboard).toBeUndefined(); expect(heads(w)).toBe(all);
     const there = [...units(w, 0)].filter(u => !afloat(u) && Math.hypot(u.x / ONE - SICILY[0], u.y / ONE - SICILY[1]) < 9); expect(there.length).toBe(30); expect(new Set(there.map(u => at(w, u))).size).toBeGreaterThan(22);
     const ids = [...w.entities.keys()]; expect(ids).toEqual([...ids].sort((a, b) => a - b)); expect([...w.actors.keys()]).toEqual([...w.actors.keys()].sort((a, b) => a - b)); expect(new Set(ids).size).toBe(ids.length); for (const [id, e] of w.entities) expect(e.id).toBe(id);
@@ -103,7 +103,7 @@ describe('goods on ships', () => {
   const total = (w: World): number => sum(wealth(w, 0)) + [...units(w, 0)].reduce((n, u) => n + sum(u.load ?? {}), 0);
   it('go on board and ashore at a harbor only, and none is lost', () => {
     const { s, w, ship, harbor } = port(), all = total(w), stow = (g: Partial<Stock>): string | undefined => { s.tick([{ player: 0, type: 'stow', ship: ship.id, goods: g }]); return w.events.flatMap(e => (e.type === 'rejected' ? [e.reason] : []))[0]; }; expect(dockOf(w, ship)).not.toBeNull();
-    expect(stow({ wood: 1000, food: 400 })).toBeUndefined(); expect(total(w)).toBe(all); expect(roomOn(ship)).toBe(100); expect(stow({ food: 101 })).toMatch(/room/); expect(stow({ food: -50 })).toBeUndefined(); expect(stow({ gold: 1e9 })).toMatch(/gold/); expect(total(w)).toBe(all);
+    expect(stow({ wood: 1000, food: 400 })).toBeUndefined(); expect(total(w)).toBe(all); expect(roomOn(w, ship)).toBe(100); expect(stow({ food: 101 })).toMatch(/room/); expect(stow({ food: -50 })).toBeUndefined(); expect(stow({ gold: 1e9 })).toMatch(/gold/); expect(total(w)).toBe(all);
     s.tick([{ player: 0, type: 'move', units: [ship.id], x: 300, y: 340, aggressive: false }]); run(s, 400); expect(stow({ food: 10 })).toMatch(/harbor/); s.tick([{ player: 0, type: 'unstow', ship: ship.id }]); expect(sum(ship.load!)).toBe(1400);
     s.tick([{ player: 0, type: 'move', units: [ship.id], x: harbor.tx + 1, y: harbor.ty + 1, aggressive: false }]); run(s, 400); s.tick([{ player: 0, type: 'unstow', ship: ship.id }]); expect(ship.load).toBeUndefined(); expect(total(w)).toBe(all);
   });

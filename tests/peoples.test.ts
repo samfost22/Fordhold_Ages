@@ -1,10 +1,11 @@
 import { sum, wealth } from '../src/sim/towns';
 import { describe, expect, it } from 'vitest';
 import { companions, fresh } from '../src/client/campaign';
+import { think } from '../src/sim/ai';
 import { AI_LEVELS, PEOPLE, UNITS } from '../src/sim/data';
 import { PEOPLES, sideName } from '../src/sim/europe';
 import { nearestFoe } from '../src/sim/near';
-import { chooseRivals } from '../src/sim/rivals';
+import { chooseRivals, fullArmy } from '../src/sim/rivals';
 import { close, landOf } from '../src/sim/routes';
 import { Sim } from '../src/sim/sim';
 import { damage } from '../src/sim/systems/combat';
@@ -56,6 +57,16 @@ describe('the peoples of Europe', { timeout: 60000 }, () => {
     const need = Math.ceil(AI_LEVELS[w.players[to]!.ai!.difficulty].army / 2), men = Array.from({ length: need }, (_, i) => put(w, 'militia', to, f.tx - 6 + (i % 12), f.ty + 6 + Math.floor(i / 12))); removeEntity(w, men[0]!); expect(r()).not.toContain(to); put(w, 'militia', to, f.tx, f.ty + 9); expect(r()[from]).toBe(to);
     const homes = Array.from({ length: PEOPLE.worn }, (_, i) => addBuilding(w, 'house', to, f.tx - 14 + 2 * (i % 14), f.ty - 9 - 2 * Math.floor(i / 14), true)); for (const u of [...units(w, to)]) removeEntity(w, u); expect(r()[from]).toBe(to);
     for (const h of homes) removeEntity(w, h); expect(r()).not.toContain(to); w.players[0]!.stats.lost = 5; expect(r().slice(0, 11)).toContain(0); w.players[0]!.ai = structuredClone(w.players[to]!.ai); for (const u of [...units(w, 0)]) if (bears(u)) removeEntity(w, u); w.europe!.rivals.fill(null); expect(r().slice(0, 11)).toContain(0);
+  });
+  it('raids on Rome begin later than in other matches and small, however large the army is', () => {
+    const s = europe(1), w = s.world, p = side('latins'), f = forum(w, p), ai = w.players[p]!.ai!, { firstWave, waveSize, waveGrowth } = AI_LEVELS[ai.difficulty]; for (const q of w.players) if (q.ai) expect(q.ai.nextWave).toBeGreaterThanOrEqual(AI_LEVELS[q.ai.difficulty].firstWave + PEOPLE.later); expect(PEOPLE.later + firstWave).toBeGreaterThan(firstWave);
+    for (let i = 0; i < 60; i++) put(w, 'militia', p, f.tx - 6 + (i % 12), f.ty + 6 + Math.floor(i / 12)); w.europe!.rivals[p] = 0; const sent = (waves: number, on: PlayerId): number => { for (const u of units(w, p)) u.order = null; w.europe!.rivals[p] = on; Object.assign(ai, { nextWave: 0, waves, staging: null, recall: null, alarm: null }); f.town!.store.food = 9000; return Math.max(0, ...think(w, p).map(c => (c.type === 'move' && c.aggressive ? c.units.length : 0))); };
+    expect(sent(0, 0)).toBe(waveSize + PEOPLE.extra); expect(sent(3, 0)).toBe(waveSize + 3 * waveGrowth + PEOPLE.extra + 3); const all = [...units(w, p)].filter(u => bears(u) && !u.order).length; expect(sent(40, 0)).toBeGreaterThanOrEqual(Math.ceil(all / 2)); const o = forum(w, side('samnites')); addBuilding(w, 'house', o.owner, o.tx + 6, o.ty + 6, true); expect(sent(0, o.owner), 'against a neighbor half of the army sets out').toBe(Math.ceil(all / 2));
+  });
+  it('a large people that is worn down has peace for longer, because half of its army is more', () => {
+    const w = europe(1).world, r = (): (PlayerId | null)[] => { chooseRivals(w); return w.europe!.rivals; }, from = side('samnites'), to = r()[from]!, f = forum(w, to), d = w.players[to]!.ai!.difficulty, old = Math.ceil(AI_LEVELS[d].army / 2); w.tick = 48000; w.players[to]!.stats.lost = 5;
+    for (const u of [...units(w, to)]) removeEntity(w, u); for (let i = 0; i < AI_LEVELS[d].villagers + 20; i++) put(w, 'villager', to, f.tx - 6 + (i % 12), f.ty + 6 + Math.floor(i / 12)); const need = Math.ceil(fullArmy(w, d, AI_LEVELS[d].villagers + 20) / 2); expect(need).toBeGreaterThan(old + 5);
+    const men = (n: number): void => { while ([...units(w, to)].filter(bears).length < n) put(w, 'militia', to, f.tx, f.ty + 9); w.europe!.rivals.fill(null); }; men(old); expect(r()).not.toContain(to); men(need - 1); expect(r()).not.toContain(to); men(need); expect(r()[from]).toBe(to);
   });
   it('nobody strikes back at the Forum of another people, or cuts a way through it', () => {
     const s = europe(2), w = s.world, e = side('etruscans'), l = side('latins'), f = forum(w, l); w.europe!.rivals[e] = l; const u = put(w, 'militia', e, f.tx + 1, f.ty + 6), hp = f.hp;

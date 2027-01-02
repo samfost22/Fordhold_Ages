@@ -1,10 +1,10 @@
-import { FOUNDING } from '../src/sim/data';
+import { EARN, FOUNDING } from '../src/sim/data';
 import { PEOPLES } from '../src/sim/europe';
 import { footway } from '../src/sim/routes';
 import { Sim } from '../src/sim/sim';
 import { forums, sum, wealth } from '../src/sim/towns';
-import { ONE, type Building, type PlayerId, type Stock, type Unit, type World } from '../src/sim/types';
-import { addBuilding, buildings, canPlace, removeEntity, units } from '../src/sim/world';
+import { ONE, type Building, type BuildingType, type PlayerId, type Stock, type Unit, type World } from '../src/sim/types';
+import { addBuilding, addUnit, buildings, canPlace, population, removeEntity, units } from '../src/sim/world';
 
 export const run = (s: Sim, n: number): void => { for (let i = 0; i < n; i++) s.tick(); };
 export const townCenter = (w: World, p: PlayerId): Building => [...buildings(w, p)].find(b => b.type === 'townCenter')!;
@@ -39,3 +39,11 @@ export const all = (w: World): number => w.players.reduce((n, _, p) => n + sum(w
 export const carts = (w: World): Unit[] => [...units(w)].filter(u => u.type === 'cart');
 /** Runs until nobody has a cart any more and says whether anything was ever gained or lost on the way. */
 export function arrive(s: Sim, most = 6000): boolean { const n = all(s.world); let ok = true; for (let i = 0; i < most && carts(s.world).length; i++) { s.tick(); ok &&= all(s.world) === n; } return ok && !carts(s.world).length; }
+/** Puts a finished building on the first free spot around the Forum. */
+export function put(w: World, t: BuildingType, p: PlayerId = 0, done = true): Building {
+  const f = forum(w, p); for (let r = 5; r < 28; r++) for (let y = f.ty - r; y <= f.ty + r; y++) for (let x = f.tx - r; x <= f.tx + r; x++) if (Math.max(Math.abs(x - f.tx), Math.abs(y - f.ty)) === r && canPlace(w, t, x, y, p)) return addBuilding(w, t, p, x, y, done); throw new Error('no room');
+}
+/** Fills a town with villagers up to a number of people. */
+export const crowd = (w: World, n: number, p: PlayerId = 0): void => { const f = forum(w, p); while (population(w, p).used < n) addUnit(w, 'villager', p, mid(f.tx + (population(w, p).used % 4)), mid(f.ty + 5)); };
+/** Everything a side has to show for an era. */
+export function earn(w: World, era: number, p: PlayerId = 0): void { for (const t of EARN[era]!.buildings) put(w, t, p); if (EARN[era]!.great && p === 0) put(w, 'circus'); crowd(w, EARN[era]!.growth?.people ?? 0, p); }

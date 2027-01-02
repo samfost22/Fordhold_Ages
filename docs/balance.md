@@ -244,6 +244,107 @@ A grown world after two hours, all peoples and Carthage alive.
 
 With 2,000 people about 1 step in 500 took longer than 50 ms, and none longer than 100 ms. The goal was 50 ms for every step, so it is missed by a little. The order itself is a single short hitch.
 
+## Richer towns
+What the Market, Healers, Traders, earned eras and great buildings changed in the living Europe, measured with the finished version.
+
+### 24 worlds of 40 minutes, once more
+Eight on each difficulty, led by the computer on all sides, Rome included. "Before" are the same worlds without all of this.
+
+| | Gentle | Even | Ruthless |
+|---|---|---|---|
+| Worlds where a people had 29 or more idle villagers at the end, before | 0 | 0 | 7 |
+| The same now | 0 | 0 | 2 |
+| Most idle villagers of one people at the end | 7 | 7 | 45 |
+| A people reaches the Kingdom after (middle value) | 5.6 min | 6.2 min | 6.4 min |
+| The Early Republic | 11.9 min | 10.8 min | 10.2 min |
+| The Punic Wars | 18.0 min | 15.9 min | 14.6 min |
+| Peoples that never got to the Kingdom, the Early Republic, the Punic Wars, of 88 | 0, 1, 2 | 0, 1, 2 | 0, 0, 1 |
+| Other peoples that fell, before and now | 1, 1 | 0, 1 | 6, 0 |
+| Minutes without a Castra, all peoples together, of 3,080 | 11 | 14 | 31 |
+| The computer's Rome fell, before | 6 of 8, after 15 to 32 min | 8 of 8, after 13 to 31 min | 7 of 8, after 12 to 40 min |
+| The same now | 7 of 8, after 10 to 24 min | 8 of 8, after 10 to 20 min | 8 of 8, after 9 to 15 min |
+| Average step | 2.8 to 3.4 ms | 4.6 to 5.7 ms | 5.4 to 6.4 ms |
+
+- **The two worlds on Ruthless that still end with 43 and 45 idle villagers are at war.** Both were played on. Neighbors had just burned the town down, one of them four times in eight minutes, because a war goes on until most of a town lies in ruins. By minute 50 one people had work for everybody, and the other still had 17 idle.
+- Three worlds were loaded from their save at 20 minutes and played on: the same end.
+- 94 of 1.15 million steps took longer than 50 ms, the slowest 156 ms. Four worlds ran at the same time, so this is on the high side: a world with a step of 134 ms in an earlier run took 54 ms at most when it was played almost alone.
+
+### Is it harder for Rome now?
+The computer's Rome falls sooner, so this was looked at more closely.
+
+| | Gentle | Even | Ruthless |
+|---|---|---|---|
+| First raid on a Rome that nobody leads, before | minute 9, 4 to 7 soldiers | minute 8 to 9, 6 to 9 | minute 6 to 7, 6 |
+| The same now | minute 10, 6 soldiers | minute 9 to 10, 7 to 8 | minute 7, 8 to 10 |
+| A Rome that only defends itself stands after 20 min, before | 7 of 8 | 3 of 8 | 1 of 8 |
+| The same now | 5 of 8 | 4 of 8 | 1 of 8 |
+
+- **For a Rome that stays at home it is about as hard as before:** 10 of 24 stand instead of 11. Gentle looks a little harder, but with 8 worlds that may be chance.
+- **The computer's Rome loses its soldiers abroad.** The neighbors keep more people under arms than before, about 15 after 8 minutes instead of 10. Whoever attacks them early, or runs after their raiders into their town, loses more.
+- **Armies of neighbors pass by.** The Latins are a target for others too. In one world 19 Etruscans came past Rome on their way there. Smaller raids between neighbors were tried and did not help (9 of 24), so they stay as they were.
+
+### Two hours with all of it
+One world on Even, one on Ruthless. A script leads Rome: two towns with a Market each, 20 Traders, 10 Healers, 70 soldiers, and the great buildings of every era. It replaces what is lost every 3 minutes and never lets the Forum fall. So this shows that everything keeps running for two hours, not how long Rome lasts.
+
+| | Even | Ruthless |
+|---|---|---|
+| Most idle villagers of one people, looked at every 10 minutes | 54 | 47 |
+| At the end | 2 | 4 |
+| Average step, over 10 minutes | 2 to 10 ms | 2 to 11 ms |
+| Slowest step | 63 ms | 89 ms |
+| Steps over 50 ms, of 144,000 | 6 | 28 |
+| Size of a save at the end | 0.92 MB | 0.93 MB |
+
+- **Both were loaded from their save every 10 minutes and played on.** All 22 stretches ended the same.
+- **Peoples come back after a lost war.** Five times a people had more than 20 idle villagers. Ten minutes later it was 1 at most, once it took 20 minutes until only 10 were left. That worst case was followed step by step: over 40 Samnites stood near the town of the Greeks and burned it down twice, and in between nearly everyone was back at work.
+- **Nobody guards these Traders.** On Ruthless there was often none left on the road after a few minutes.
+
+### Speed with Traders and Healers
+A grown world of one hour with 3,350 people, 2,000 of them in Rome, half of them wounded, with nothing else running.
+
+| | Average step | Slowest step |
+|---|---|---|
+| At home, with 100 Traders and 100 Healers | 14 ms | 41 ms |
+| On the march, with both | 14 ms | 39 ms |
+| At home, with 20 Traders and 10 Healers | 14 ms | 41 ms |
+| On the march, the same | 14 ms | 71 ms |
+
+So Traders and Healers cost nothing that can be measured. The order to march is a single short hitch of 118 and 135 ms, much as before.
+
+### What these worlds changed
+- **Fields come before soldiers.** With 41 of 51 people idle, a town needed 240 gold to buy wood for a field, but everything above 120 went into soldiers. It never got there. Now that town has work for all but one within 3 minutes.
+- **A town that lost its last Castra builds a new one first.** Before, fields and towers used up the wood, and it stayed without soldiers for up to 12 minutes. It also sells its last reserves for what is missing: in a world of two hours the Greeks lacked 38 stone, and 56 people did nothing for ten minutes.
+- **A people that is worn down has peace until it has half an army again, counted by its people of today.** Before, 16 soldiers were enough, however large the people.
+- **Heaps are sold at any price when gold is short.** One town sat on 9,000 food and could pay for nothing.
+- **The first raids on Rome come later and start small.** Eras that have to be earned left the neighbors with goods for soldiers: about 14 to 18 after 8 minutes instead of 9 to 11, and half of them came to Rome.
+
+## Great buildings
+Only Rome has them, and a computer never plays Rome in your game. So they are measured with a computer that leads Rome in peace, in 6 worlds of 30 minutes on Ruthless. "Without effect" means that they are built and paid for but do nothing.
+
+| Rome builds | Enters the Punic Wars, on average | Goods in store after 30 minutes | People |
+|---|---|---|---|
+| Senate House, Campus Martius, Honor and Virtue | 14.8 min | 37,600 | 137 |
+| Circus Maximus, Temple of Saturn, Porticus Aemilia | 14.9 min | 36,700 | 139 |
+| The same buildings without effect | 15.1 min | 35,500 | 138 |
+| None, and no need for one | 14.7 min | 37,800 | 139 |
+
+- They pay for themselves within half an hour and decide nothing by then. The advantage of Rome is small.
+- The two sets are about equally good for a computer in peace. It does not trade, sail or fight there, so this says little about the Temple of Saturn, the Porticus and Honor and Virtue.
+- **Honor and Virtue decides fights between equals, but counts for less than 2 more soldiers in 24.** 48 fights each on open ground: 12 Principes with it won all against 12 without, and 24 Hastati won all against 24. Against 26 they won 2, against 28 none.
+- A computer builds on its own land only. With the neighbors of Rome alive that land is full after a few minutes, and no great building finds room. A person may build anywhere: near Rome there were 73 and 83 free spots for one in the two worlds that were counted.
+
+## Healers
+Armies of the same price on open ground, without research.
+
+| Army | One fight against the same price without Healers, 48 each | Waves of a third of its size, 60 s or 3 min apart, beaten on average (6 games each) |
+|---|---|---|
+| 10 Principes and 2 Healers, instead of 12 Principes | lost all | 6.1 instead of 4.4 |
+| 21 Hastati and 3 Healers, instead of 24 Hastati | lost all | 4.5 instead of 4.8 |
+
+- **Healers never win a battle.** They pay when well-armored soldiers fight several times in a row. Hastati fall too quickly to be healed.
+- So they make no army unbeatable, and nobody has to take them along. They are not made stronger: the Temple at home heals everyone for nothing.
+- Two equal armies won 48 of 96 such fights each, whichever was put on the field first.
+
 ## What these worlds changed
 - **Neighbors stay on their own land.** Latins and Romans live only 23 tiles apart. They cut the same woods, and Rome lost its villagers from minute 2 on. Now nobody attacks Rome in the first 5 minutes, and a test checks it for three worlds at Even.
 - **Raids between peoples end after a while, and Forums and villagers are spared.** Before that, 3 to 6 peoples were gone after 20 minutes.

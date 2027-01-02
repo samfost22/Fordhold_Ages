@@ -1,10 +1,11 @@
 import type { LoggedCommand, SimConfig } from './sim';
 import { MAX_SIDES, RESOURCES, type Entity, type NodeType, type Player, type World } from './types';
-import { EUROPE_ERA, MARKET, UNITS } from './data';
+import { BOUNTY, EUROPE_ERA, MARKET, UNITS } from './data';
 import { freshPrices, WARES } from './market';
-import { roomOn } from './systems/ships';
+import { ladenWith } from './systems/ships';
 import { peoplesOf } from './europe';
 import { chartTowns, noKeep } from './towns';
+import { greatEra } from './upgrades';
 import { occupy } from './world';
 
 type Derived = 'paved' | 'occupancy' | 'fields' | 'actors' | 'sites' | 'events';
@@ -41,10 +42,11 @@ export function readSnapshot(raw: unknown): { config: SimConfig; log: LoggedComm
     w.felled ??= w.stumps.map(() => w.tick); if (w.felled.length !== w.stumps.length || !w.felled.every(t => Number.isInteger(t) && t >= 0 && t <= w.tick)) return null; // Saved before woods grew back.
     if (w.europe) { if (!w.europe.rivals) peoplesOf(w, s.config.difficulty ?? 1); else if (![...w.sites.values()].some(b => b.town)) chartTowns(w); } // Saved before the peoples had rivals, or before towns had stores.
     if (w.europe) { w.europe.prices ??= freshPrices(players.length); const { prices } = w.europe; if (!Array.isArray(prices) || prices.length !== players.length || !prices.every(row => Array.isArray(row) && row.length === WARES.length && row.every(n => Number.isInteger(n) && n >= MARKET.least && n <= MARKET.most))) return null; } // Saved before there were Markets.
+    if (w.europe) { const great = (w.europe.great ??= []); if (!Array.isArray(great) || !great.every((g, i) => greatEra(g?.type) > 0 && great.findIndex(o => greatEra(o.type) === greatEra(g.type)) === i && (g.id === 0 || (b => b?.type === g.type && b.complete && players[b.owner]!.side === 'rome')(w.sites.get(g.id))))) return null; } // Saved before there were great buildings.
     if (w.europe?.punic) { const { side, war, gap, next, gone, most, venture: v } = w.europe.punic, whole = (...all: unknown[]): boolean => all.every(n => Number.isSafeInteger(n) && (n as number) >= 0); if (!whole(side, war ?? 0, gap, next, gone, most) || !gap || side < 1 || side >= sides || (v && !((v.kind === 'raid' || v.kind === 'landing') && whole(v.x, v.y, v.place, v.size, v.leave, v.until) && v.x < size && v.y < size && typeof v.sent === 'boolean'))) return null; }
     for (const b of w.sites.values()) if (b.town) { b.town.keep ??= noKeep(); b.town.wary ??= 0; const { keep, wary } = b.town; if (![wary, keep.soldiers, ...RESOURCES.map(r => keep.goods[r])].every(n => Number.isSafeInteger(n) && n >= 0)) return null; } // Saved before towns had targets.
     for (const e of w.actors.values()) { const goods = e.kind === 'unit' ? e.load : e.town?.store; if ((goods && !RESOURCES.every(r => Number.isSafeInteger(goods[r]) && goods[r] >= 0)) || (e.kind === 'building' && e.town && !(Number.isSafeInteger(e.town.place) && e.town.place >= 0)) || (e.type === 'cart' && !goods) || (e.kind === 'unit' && e.aboard?.some(u => u.load && !RESOURCES.every(r => Number.isSafeInteger(u.load![r]) && u.load![r] >= 0))) || (w.europe && e.type === 'townCenter' && !goods)) return null; }
-    for (const e of w.actors.values()) if (e.kind === 'unit' && e.aboard !== undefined) { const { aboard } = e; if (!UNITS[e.type].hold || !Array.isArray(aboard) || !aboard.every((u, i) => u?.kind === 'unit' && UNITS[u.type] && !UNITS[u.type].sea && u.type !== 'cart' && !u.aboard && aboard.findIndex(o => o?.id === u.id) === i && u.owner === e.owner && Number.isSafeInteger(u.id) && !w.entities.has(u.id) && u.hp > 0) || roomOn(e) < 0) return null; }
+    for (const e of w.actors.values()) if (e.kind === 'unit' && e.aboard !== undefined) { const { aboard } = e; if (!UNITS[e.type].hold || !Array.isArray(aboard) || !aboard.every((u, i) => u?.kind === 'unit' && UNITS[u.type] && !UNITS[u.type].sea && u.type !== 'cart' && !u.aboard && aboard.findIndex(o => o?.id === u.id) === i && u.owner === e.owner && Number.isSafeInteger(u.id) && !w.entities.has(u.id) && u.hp > 0) || ladenWith(e) > (UNITS[e.type].hold! * BOUNTY.hold) / 100) return null; }
     for (const e of w.actors.values()) if (e.kind === 'unit' && ((e.marines !== undefined || UNITS[e.type].marines) && !(Number.isSafeInteger(e.marines) && e.marines! >= 0 && e.marines! <= (UNITS[e.type].marines ?? -1)) || (e.tactic !== undefined && e.tactic !== 'ram' && e.tactic !== 'board') || (e.held !== undefined && !(Number.isSafeInteger(e.held?.by) && Number.isSafeInteger(e.held.until))))) return null;
     for (const b of w.sites.values()) if (b.town?.quay !== undefined && !(Array.isArray(b.town.quay) && b.town.quay.every(c => Number.isSafeInteger(c?.to) && Number.isSafeInteger(c.wait) && c.wait >= 0 && typeof c.found === 'boolean' && RESOURCES.every(r => Number.isSafeInteger(c.goods?.[r]) && c.goods[r] >= 0)))) return null;
     return { config: s.config, log: s.log, world: w };

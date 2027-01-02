@@ -21,7 +21,7 @@ import { Minimap } from './render/minimap';
 import { Renderer } from './render/renderer';
 import type { Look } from './render/season';
 import { download } from './client/dom';
-import { AI_LEVELS, ERAS, TECHS, UNITS } from './sim/data';
+import { AI_LEVELS, BUILDINGS, ERAS, TECHS, UNITS } from './sim/data';
 import { PEOPLES, sideName } from './sim/europe';
 import { scenarioProblems, type Scenario } from './sim/scenario';
 import { Sim, type Replay, type SimConfig } from './sim/sim';
@@ -60,6 +60,7 @@ function boot(saved: Saved): void {
   const rerouted = new Map<string, number>();
   function announce(e: SimEvent, now: number): void {
     if (e.type === 'researched') { const era = eraOf(e.tech) > 0, name = TECHS[e.tech].name; if (e.owner === client.me) say(client, era ? `Your people enter the ${name} era` : `${name} ready`); else if (era && !loop.sim.world.europe) say(client, `The enemy enters the ${name} era`); }
+    if (e.type === 'great' && e.owner === client.me) { const b = BUILDINGS[e.building], at = [...buildings(loop.sim.world, e.owner)].find(o => o.type === e.building); tell(e.lost ? `The ${b.name} is lost, and what it did for you. You can build it again` : `The ${b.name} stands. ${b.blurb}`, at ? [at.tx + 2, at.ty + 2] : null, e.lost); }
     if (e.type === 'truceOver') say(client, 'Prep time is over. Fighting is now allowed');
     if (e.type === 'raid' && e.on === client.me) { if (loop.sim.world.europe) tell(`The ${sideName(loop.sim.world, e.owner)} are marching against you`, null, true); else say(client, 'An enemy raid is on its way'); }
     if (e.type === 'gathering' && e.on === client.me) tell('Gauls are gathering beyond the Alps. Strengthen the north', null, true);

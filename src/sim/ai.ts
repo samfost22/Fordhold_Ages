@@ -1,12 +1,16 @@
 import type { Command } from './commands';
+import { greatChoices } from './great';
+import { earned, eraNeeds, nextEra, unearned } from './eras';
 import { bargain, deal, goldFor, priceOf } from './market';
 import { AI_LEVELS, BUILDINGS, FARM, MARKET, PEOPLE, SIDES, TECHS, UNITS, FLEET, HEALING } from './data';
 import { randInt } from './math';
+import { workersAt } from './near';
 import { findPath } from './pathfind';
+import { fullArmy, handsOf } from './rivals';
 import { close, inLegs, landOf, route } from './routes';
 import { farmFor, nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
 import { canAfford, storeOf } from './towns';
-import { canTrain, knows, queueCost, techCost, techsAt, trainsAt } from './upgrades';
+import { canTrain, queueCost, spreadOf, techCost, techsAt, trainsAt } from './upgrades';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 import { abroad, bears, buildings, canAttack, canPlace, centerX, centerY, distanceTo, foeBuildings, foes, inForest, isBlocked, pathGrid, population, prey, tileOf, units } from './world';
 
@@ -22,7 +26,9 @@ export function think(w: World, me: PlayerId): Command[] {
   const home = [...buildings(w, me)].find(b => b.type === 'townCenter'), land = home && w.europe?.punic?.side === me ? landOf(w, (home.ty + 2) * w.size + home.tx + 2) : null, here = (x: number, y: number): boolean => land === null || landOf(w, y * w.size + x) === land;
   const mine = [...units(w, me)].filter(u => land === null || (here(tileOf(u.x), tileOf(u.y)) && u.order?.kind !== 'cross')), vills = mine.filter(u => u.type === 'villager'), army = mine.filter(bears);
   // In the living world towns keep growing, and their armies with them.
-  const hands = AI.villagers + (w.europe ? Math.min(PEOPLE.growth, Math.floor(w.tick / (AI.thinkEvery * PEOPLE.every))) : 0), more = Math.max(0, vills.length - AI.villagers);
+  // Whoever lacks nothing but people for the next era raises more of them, but not while the land has no work for those who are there.
+  const needs = eraNeeds(w, me, p.level + 1), grow = needs.some(n => !n.met) && needs.every(n => n.met || n.kind === 'growth') && vills.filter(u => !u.order).length < 4;
+  const hands = w.europe ? handsOf(w, ai.difficulty) : AI.villagers, more = Math.max(0, vills.length - AI.villagers);
   const bs = [...buildings(w, me)].filter(b => here(b.tx, b.ty)), tc = home; if (!tc) return out;
   const hx = tileOf(centerX(tc)), hy = tileOf(centerY(tc)), pop = population(w, me);
   const count = (t: BuildingType): number => bs.filter(b => b.type === t).length;
@@ -30,7 +36,7 @@ export function think(w: World, me: PlayerId): Command[] {
   const stock = storeOf(w, tc), spent = { ...stock }, claimed = new Set<number>();
   // Carthage has no neighbors who wear its army down, so it hires more soldiers with what is left over.
   const hired = land === null ? 0 : Math.min(FLEET.hired.most, Math.floor(Math.max(0, Math.min(stock.food, stock.gold) - 1000) / FLEET.hired.per));
-  const size = AI.army + (w.europe ? Math.floor((AI.army * more) / AI.villagers) : Math.floor((Math.max(0, ai.waves - 8) * AI.waveGrowth) / 2)) + hired;
+  const size = (w.europe ? fullArmy(w, ai.difficulty, vills.length) : AI.army + Math.floor((Math.max(0, ai.waves - 8) * AI.waveGrowth) / 2)) + hired;
   const afford = (c: Cost): boolean => RESOURCES.every(r => spent[r] >= (c[r] ?? 0));
   const spend = (c: Cost): void => { for (const r of RESOURCES) spent[r] -= c[r] ?? 0; };
   const builders = (x: number, y: number, n: number): Unit[] => vills.filter(u => u.order?.kind !== 'build' && !claimed.has(u.id)).sort((a, b) => dist2(a, x, y) - dist2(b, x, y) || a.id - b.id).slice(0, n);
@@ -46,72 +52,82 @@ export function think(w: World, me: PlayerId): Command[] {
       spend(BUILDINGS[t].cost); out.push({ player: me, type: 'build', units: team.map(u => u.id), building: t, tx, ty }); return;
     }
   };
-  /** For buildings that a town cannot do without: every tile in turn, from the Forum outward, because narrow land has room at a handful of spots only. */
-  const settle = (t: BuildingType): void => {
+  /** For buildings that a town cannot do without: every tile in turn, from the Forum outward, because narrow land has room at a handful of spots only. Where nothing keeps a gap on all sides it may stand wall to wall, as long as that closes no way. */
+  const settle = (t: BuildingType, tight = false): void => {
     if (!afford(BUILDINGS[t].cost) || bs.some(b => !b.complete && b.type === t) || out.some(c => c.type === 'build')) return; let ways = 0;
     for (let r = 6; r <= PEOPLE.reach && ways < 6; r++) for (let ty = hy - r; ty <= hy + r; ty++) for (let tx = hx - r; tx <= hx + r; tx += Math.abs(ty - hy) === r ? 1 : 2 * r) {
-      if (ways >= 6 || !canPlace(w, t, tx, ty, me, t === 'farm' ? 0 : 1) || outside(tx, ty)) continue; ways++; if (!close(w, (tc.ty + 4) * w.size + tc.tx + 1, ty * w.size + tx)) continue;
+      if (ways >= 6 || !canPlace(w, t, tx, ty, me, tight || t === 'farm' ? 0 : 1) || outside(tx, ty) || (tight && !harmless(w, me, tx, ty, BUILDINGS[t].size))) continue; ways++; if (!close(w, (tc.ty + 4) * w.size + tc.tx + 1, ty * w.size + tx)) continue;
       const team = builders(tx, ty, 2); for (const u of team) claimed.add(u.id); if (team.length) { spend(BUILDINGS[t].cost); out.push({ player: me, type: 'build', units: team.map(u => u.id), building: t, tx, ty }); } return;
     }
+    if (!ways && !tight && t !== 'farm') settle(t, true);
   };
   // Whoever lays a road carries on to the next piece alone, so a whole road counts as one site.
   const sites = bs.filter(b => !b.complete), roadwork = sites.filter(b => b.type === 'road'), busy = (b: { id: number }): boolean => vills.some(u => u.order?.kind === 'build' && u.order.target === b.id);
   for (const b of [...sites.filter(b => b.type !== 'road' && !busy(b)), ...(roadwork.some(busy) ? [] : roadwork.slice(0, 1))]) { const u = builders(b.tx, b.ty, 1)[0]; if (u) { claimed.add(u.id); out.push({ player: me, type: 'assist', units: [u.id], target: b.id }); } }
 
-  if (vills.length < hands && !tc.queue.length && pop.used < pop.cap && canAfford(stock, queueCost(w, me, 'villager'))) { spend(queueCost(w, me, 'villager')); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
+  if ((grow || vills.length < hands) && !tc.queue.length && pop.used < pop.cap && canAfford(stock, queueCost(w, me, 'villager'))) { spend(queueCost(w, me, 'villager')); out.push({ player: me, type: 'train', building: tc.id, unit: 'villager' }); }
   if (pop.used + pop.queued + 3 > pop.cap) place('house', hx, hy, 4, 1);
 
-  const next = p.level < w.maxEra ? (`era${p.level + 1}` as TechId) : null, nextCost: Cost = next ? techCost(w, me, next) : {};
-  // In the living world there is a Market, and riders, rams and healers have a building of their own. The first that is still missing comes next.
-  const wanted = w.europe && count('barracks') ? (['market', 'stable', 'temple', 'workshop'] as const).find(t => !count(t) && BUILDINGS[t].level <= p.level && (t === 'market' || trainsAt(w, t).some(u => knows(w, me, u) && UNITS[u].level <= p.level))) : w.europe && !count('market') && vills.filter(u => !u.order).length > 3 ? 'market' : undefined; // Whoever lost everything and has no wood left can still afford a Market.
+  const era = nextEra(w, me), next = era ? (`era${era}` as TechId) : null, nextCost: Cost = next ? techCost(w, me, next) : {};
+  // Rome chooses a great building in each era, in every other world the other one of the two. Whatever the next era asks for comes before it.
+  const grand = w.europe && p.side === 'rome' && (needs.some(n => n.kind === 'great' && !n.met) || ['stable', 'temple'].every(t => count(t as BuildingType))) ? greatChoices(w, me).find((t, i, all) => all.filter(o => BUILDINGS[o].level === BUILDINGS[t].level).length < 2 || (i + w.seed) % 2 === 0) : undefined;
+  // In the living world there is a Market, and riders, rams and healers have a building of their own. The first that is still missing comes next: the Market, because without wood nothing else can be had, then what the next era asks for.
+  const wanted = w.europe && count('barracks') ? (['market', ...needs.flatMap(n => (n.kind === 'building' ? [n.type] : []))] as BuildingType[]).find(t => !count(t)) ?? (['market', 'stable', 'temple', 'workshop'] as const).find(t => !count(t) && BUILDINGS[t].level <= p.level) ?? grand : w.europe && !count('market') && vills.filter(u => !u.order).length > 3 ? 'market' : undefined; // Whoever lost everything and has no wood left can still afford a Market.
   // Economy: send idle hands to whichever resource is furthest below its share.
   const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && stock.stone < 60) || (p.level > 1 && count('tower') < 3 && stock.stone < 100) || (habit.roads && p.level > 1 && stock.stone < 40) || (land !== null && p.level > 1 && stock.stone < FLEET.stone) || (wanted !== undefined && stock.stone < (BUILDINGS[wanted].cost.stone ?? 0)) || stock.stone < (nextCost.stone ?? 0);
   const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 2 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
   const load: Record<ResourceKind, number> = { food: 0, wood: 0, gold: 0, stone: 0 };
   for (const u of vills) if (u.order && (u.order.kind === 'gather' || u.order.kind === 'return')) load[u.order.resource]++;
   const need = (): ResourceKind[] => [...RESOURCES].sort((a, b) => (load[a] + stock[a] / 110) / share[a] - (load[b] + stock[b] / 110) / share[b]);
-  const assign = (u: Unit, choices: ResourceKind[]): boolean => { for (const r of choices) { const n = r === 'food' ? nearestSource(w, u, r, 16) ?? nearestNode(w, u, r, 45) : nearestNode(w, u, r, 45); if (n) { load[r]++; claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: n.id }); return true; } } return false; };
+  // Places given away in this round. Orders count only once they are carried out, and without this 40 people went for the same field.
+  const seats = new Map<number, number>(), seat = (u: Unit, f: { id: number }): boolean => { const k = seats.get(f.id) ?? 0; if (!w.europe) return true; if (workersAt(w, u, f.id) + k >= FARM.workers) return false; seats.set(f.id, k + 1); return true; };
+  const assign = (u: Unit, choices: ResourceKind[]): boolean => { for (const r of choices) { const n = r === 'food' ? nearestSource(w, u, r, 16) ?? nearestNode(w, u, r, 45) : nearestNode(w, u, r, 45); if (n && (n.kind === 'node' || seat(u, n))) { load[r]++; claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: n.id }); return true; } } return false; };
   // Where four found nothing in Europe the rest take turns: 30 people who all search far around in vain take 30 ms.
   let vain = 0; for (const u of vills) if (!u.order && !claimed.has(u.id) && (!w.europe || vain < 4 || (u.id + Math.floor(w.tick / 20)) % 8 === 0) && !assign(u, need())) vain++;
   // Land that is used up feeds a town all the same: whoever finds nothing goes to the fields, and the Market turns bread into what is missing.
   const stall = w.europe ? bs.find(b => b.type === 'market' && b.complete) : undefined, waiting = (): Unit[] => vills.filter(u => !u.order && !claimed.has(u.id));
-  if (stall && vain) for (const f of bs) if (f.type === 'farm' && f.complete) { const u = builders(f.tx, f.ty, vills.length).find(u => !u.order); if (!u) break; if (farmFor(w, u, f.id)) { claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: f.id }); } }
+  if (stall && vain) for (const f of bs) if (f.type === 'farm' && f.complete) { const u = builders(f.tx, f.ty, vills.length).find(u => !u.order); if (!u) break; if (farmFor(w, u, f.id) && seat(u, f)) { claimed.add(u.id); out.push({ player: me, type: 'gather', units: [u.id], target: f.id }); } }
   const spare = stall ? waiting().length : 0;
+  // A town in the living world that lost its last Castra keeps its wood for a new one, or fields and towers would use it up for good and nobody could ever defend it.
+  const bare = w.europe !== null && vills.length >= 10 && !count('barracks') && p.stats.lost > 0 && stock.food > 300;
   // A town that lost nearly everyone sees to food first, or it could never pay for another villager.
   if (vills.length < 4 && !afford(queueCost(w, me, 'villager'))) for (const u of vills) if (u.order?.kind === 'gather' && u.order.resource !== 'food' && !claimed.has(u.id)) assign(u, ['food']);
   if (w.tick % 180 < 20) { const order = need(), worst = order[3]!, u = vills.find(v => v.order?.kind === 'gather' && v.order.resource === worst && !v.carry && !claimed.has(v.id)); if (u) { load[worst]--; assign(u, order.slice(0, 1)); } }
 
   const berries = vills[0] ? nearestNode(w, { ...vills[0], x: centerX(tc), y: centerY(tc) }, 'food', 15) : null;
-  if (vills.length && (!berries || berries.amount < 80 || vills.length > 13) && count('farm') < (stock.wood > 300 && stock.food < 300 ? 8 : 5) + (more >> 2)) place('farm', hx, hy, 4, 1);
+  if (bare && stock.wood < BUILDINGS.barracks.cost.wood! + BUILDINGS.farm.cost.wood!) { /* Fields can wait. */ }
+  else if (vills.length && (!berries || berries.amount < 80 || vills.length > 13) && count('farm') < (stock.wood > 300 && stock.food < 300 ? 8 : 5) + (more >> 2)) place('farm', hx, hy, 4, 1);
   else if (spare > 1) { place('farm', hx, hy, 4, 3); if (w.tick % 120 < AI.thinkEvery) settle('farm'); }
   // Mines and woods often run out together. Fields are laid out while there is wood to spare, for two thirds of the villagers.
   else if (stall && stock.wood > 500 && 3 * FARM.workers * count('farm') < 2 * vills.length) place('farm', hx, hy, 4, 1);
   // What it cannot pay for yet has to wait for nothing else. If it only finds no room, the rest goes on.
   const lacks = wanted !== undefined && vills.length >= 10, hold = lacks && !afford(BUILDINGS[wanted].cost);
-  if (count('barracks') === 0 && vills.length >= 7 && (wanted === undefined || afford(BUILDINGS.barracks.cost))) place('barracks', hx, hy, 6, 2);
+  if (count('barracks') === 0 && vills.length >= 7 && (wanted === undefined || afford(BUILDINGS.barracks.cost))) { place('barracks', hx, hy, 6, 2); if (w.europe && w.tick % 120 < AI.thinkEvery) settle('barracks'); }
   else if (lacks) { place(wanted!, hx, hy, 6, 2); if (w.tick % 120 < AI.thinkEvery) settle(wanted!); }
   if (hold || count('barracks') === 0) { /* Saves for it. */ }
   else if (count('barracks') === 1 && army.length > 5) place('barracks', hx, hy, 6, 2);
   else if (count('barracks') === 2 && stock.food > 500 && stock.gold > 500) place('barracks', hx, hy, 6, 2);
-  for (const [t, r] of [['lumberCamp', 'wood'], ['miningCamp', 'gold'], ['mill', 'food'], ['miningCamp', 'stone']] as const) {
+  if (!bare) for (const [t, r] of [['lumberCamp', 'wood'], ['miningCamp', 'gold'], ['mill', 'food'], ['miningCamp', 'stone']] as const) {
     const u = vills.find(v => v.state === 'gathering' && v.order?.kind === 'gather' && v.order.resource === r); if (!u || count(t) >= 3 + (more >> 3)) continue;
     const d = nearestDropOff(w, u, r); if (d && distanceTo(u.x, u.y, d) > 5 * ONE) place(t, tileOf(u.x), tileOf(u.y), 2, 1);
   }
+  // While people wait and there is no wood for a field, or while the last Castra is gone and cannot be paid for, nothing is put aside for anything else. Otherwise soldiers would use up the gold before it is enough, for good.
+  const castra = BUILDINGS.barracks.cost, stuck = bare ? !canAfford(stock, castra) : spare > 1 && stock.wood < BUILDINGS.farm.cost.wood!;
   if (stall && w.tick % 100 < AI.thinkEvery) {
-    const soon = barracks.length > 0 && vills.length >= 14, goal: Cost = {}; for (const r of RESOURCES) goal[r] = Math.max({ food: 250, wood: spare > 1 ? 300 : 150, gold: 120, stone: p.level > 1 ? 60 : 0 }[r], wanted ? BUILDINGS[wanted].cost[r] ?? 0 : 0, soon ? nextCost[r] ?? 0 : 0);
+    const soon = barracks.length > 0 && vills.length >= 14, goal: Cost = {}; for (const r of RESOURCES) goal[r] = Math.max({ food: 250, wood: spare > 1 ? 300 : 150, gold: 120, stone: p.level > 1 ? 60 : 0 }[r], wanted ? BUILDINGS[wanted].cost[r] ?? 0 : 0, bare ? BUILDINGS.barracks.cost[r] ?? 0 : 0, soon ? nextCost[r] ?? 0 : 0); if (stuck) { goal.food = 100; goal.gold = 0; goal.stone = bare ? castra.stone! : 0; if (bare) goal.wood = castra.wood!; }
     // What it just sold may pay for what it buys.
-    let last = ''; for (let i = 0; i < 2; i++) { const b = bargain(w, me, spent, goal, spare > 1); if (!b || b.ware === last) break; last = b.ware; const g = deal(w, me, spent, b.ware, b.lots, b.buy); spent[b.ware] += (b.buy ? 1 : -1) * g.lots * MARKET.lot; spent.gold += (b.buy ? -1 : 1) * g.gold; out.push({ player: me, type: 'swap', market: stall.id, ...b }); }
+    let last = ''; for (let i = 0; i < 2; i++) { const b = bargain(w, me, spent, goal, spare > 1 || bare); if (!b || b.ware === last) break; last = b.ware; const g = deal(w, me, spent, b.ware, b.lots, b.buy); spent[b.ware] += (b.buy ? 1 : -1) * g.lots * MARKET.lot; spent.gold += (b.buy ? -1 : 1) * g.gold; out.push({ player: me, type: 'swap', market: stall.id, ...b }); }
   }
-  if (spare > 1) spent.gold = Math.max(0, spent.gold - goldFor(priceOf(w, me, 'wood'), true)); // The next field comes before the next soldier.
+  if (spare > 1) spent.gold = Math.max(0, spent.gold - goldFor(priceOf(w, me, 'wood'), true, spreadOf(w, me))); // The next field comes before the next soldier.
   // Town levels first, then towers and whatever research is cheap enough not to stall the army.
   const research = (t: TechId): boolean => {
     const b = bs.find(b => b.type === TECHS[t].at && b.complete && b.queue.length < 2);
-    if (!b || TECHS[t].level > p.level || !afford(techCost(w, me, t)) || bs.some(o => o.queue.some(q => q.type === t))) return false;
+    if (!b || TECHS[t].level > p.level || unearned(w, me, t) || !afford(techCost(w, me, t)) || bs.some(o => o.queue.some(q => q.type === t))) return false;
     spend(techCost(w, me, t)); out.push({ player: me, type: 'research', building: b.id, tech: t }); return true;
   };
-  const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(size - 4, 2 + 2 * p.level);
+  const rising = tc.queue.some(q => q.type === next), ready = next !== null && !rising && earned(w, me, p.level + 1) && barracks.length > 0 && vills.length >= Math.min(AI.villagers, 14) && army.length >= Math.min(size - 4, 2 + 2 * p.level);
   const saving = ready && !research(next);
-  if (p.level > 1 && count('tower') < 3 && !saving && !hold) place('tower', ...front(0.22, 6), 2, 2);
+  if (p.level > 1 && count('tower') < 3 && !saving && !hold && !bare && spare < 2) place('tower', ...front(0.22, 6), 2, 2);
   if (!saving && w.tick % 240 < 20 && vills.length >= 12) for (const at of ['lumberCamp', 'miningCamp', 'mill', 'barracks', 'tower', 'townCenter'] as const) if (count(at) && techsAt(w, me, at).some(t => research(t))) break;
   // Each pick goes to a building that is free and trains such people. In the living world that need not be the Castra.
   const halls = w.europe ? bs.filter(b => ['barracks', 'stable', 'workshop', 'temple'].includes(b.type)) : barracks, taken = new Set<Building>();
@@ -169,7 +185,7 @@ export function think(w: World, me: PlayerId): Command[] {
   if (!vills.length && !tc.queue.length && !canAfford(stock, queueCost(w, me, 'villager'))) { ai.staging = null; strike(ids); return out; }
   if (w.tick >= ai.nextWave && free.length >= raidSize && stores) {
     // In the living world, with neighbors on all sides, half of them stay as guards.
-    const go = w.europe ? ids.slice(0, Math.max(raidSize, Math.ceil(ids.length / 2))) : ids, t = target, trees = t && habit.woods ? wood(t.tx, t.ty, 12, 20) : null;
+    const half = Math.ceil(ids.length / 2), go = w.europe ? ids.slice(0, Math.max(raidSize, rival === 0 ? Math.min(half, raidSize + PEOPLE.extra + ai.waves) : half)) : ids, t = target, trees = t && habit.woods ? wood(t.tx, t.ty, 12, 20) : null;
     if (t && trees) { ai.staging = { x: trees[0], y: trees[1], until: w.tick + 60 * 20 }; out.push({ player: me, type: 'move', units: go, x: trees[0], y: trees[1], aggressive: true }); w.events.push({ type: 'raid', owner: me, on: t.owner }); ai.waves++; ai.nextWave = w.tick + gap; if (border) ai.recall = w.tick + Math.floor(20 * Math.sqrt(near(t))) + PEOPLE.stay; }
     else if (t) { out.push({ player: me, type: 'move', units: go, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me, on: t.owner }); ai.waves++; ai.nextWave = w.tick + gap; if (border) ai.recall = w.tick + Math.floor(20 * Math.sqrt(near(t))) + PEOPLE.stay; }
     return out;
@@ -189,6 +205,12 @@ export function think(w: World, me: PlayerId): Command[] {
   }
   function near(b: { tx: number; ty: number }): number { return (b.tx - hx) * (b.tx - hx) + (b.ty - hy) * (b.ty - hy); }
   function value(b: { type: BuildingType; tx: number; ty: number }): number { return near(b) - (b.type === 'townCenter' ? 300 : 0); }
+}
+/** Can something stand here without closing a way? The open tiles all around it must hang together in one piece, and be a third of the ring or more, so that people get in and out. */
+export function harmless(w: World, p: PlayerId, tx: number, ty: number, size: number): boolean {
+  const ring: boolean[] = [], look = (x: number, y: number): void => { ring.push(!isBlocked(w, y * w.size + x, p)); };
+  for (let i = -1; i < size; i++) look(tx + i, ty - 1); for (let i = -1; i < size; i++) look(tx + size, ty + i); for (let i = size; i >= 0; i--) look(tx + i, ty + size); for (let i = size; i >= 0; i--) look(tx - 1, ty + i);
+  return 3 * ring.filter(Boolean).length >= ring.length && ring.filter((open, i) => open && !ring[(i + 1) % ring.length]).length <= 1;
 }
 /** A spot in front of the town: some of the way to the middle of a small map, or some steps along the way to the nearest enemy on a big one. */
 function toward(w: World, me: PlayerId, tc: Building, hx: number, hy: number): (share: number, steps: number) => [number, number] {

@@ -112,9 +112,9 @@ describe('computer sides and the Market', () => {
     Object.assign(store(f), { food: 430, wood: 20, gold: 130, stone: 190 }); const farms = (): number => [...buildings(w, p)].filter(b => b.type === 'farm' && b.complete).length; run(s, 4800); expect(farms()).toBeGreaterThanOrEqual(12);
   }, 60000);
   it('sell their last reserves for a new Castra, and lay out fields beside it', () => {
-    const start = (goods: object): { s: Sim; w: World; p: number; has: (t: string) => number } => { const { s, w, p, f } = barren(); stall(w, f); w.players[p]!.stats.lost = 3; for (let i = 0; i < 40; i++) addUnit(w, 'villager', p, (f.tx + 1 + (i % 6)) * ONE, (f.ty + 5) * ONE); Object.assign(store(f), goods); return { s, w, p, has: t => [...buildings(w, p)].filter(b => b.type === t).length }; };
-    const a = start({ food: 440, wood: 145, gold: 110, stone: 22 }); for (let i = 0; i < 400 && !a.has('barracks'); i++) a.s.tick(); expect(a.has('barracks'), 'buys the stone that is missing').toBe(1);
-    const b = start({ food: 440, wood: 241, gold: 0, stone: 0 }); b.w.europe!.prices[b.p]![0] = MARKET.least; const before = b.has('farm'); run(b.s, 100); expect(b.has('farm')).toBeGreaterThan(before);
+    const start = (goods: object, market: boolean): { s: Sim; w: World; p: number; has: (t: string) => number } => { const { s, w, p, f } = barren(); if (market) stall(w, f); w.players[p]!.stats.lost = 3; for (let i = 0; i < 40; i++) addUnit(w, 'villager', p, (f.tx + 1 + (i % 6)) * ONE, (f.ty + 5) * ONE); Object.assign(store(f), goods); return { s, w, p, has: t => [...buildings(w, p)].filter(b => b.type === t).length }; };
+    const a = start({ food: 440, wood: 145, gold: 110, stone: 22 }, true); for (let i = 0; i < 400 && !a.has('barracks'); i++) a.s.tick(); expect(a.has('barracks'), 'buys the stone that is missing').toBe(1);
+    for (const [wood, fields] of [[190, 0], [320, 1]] as const) { const b = start({ food: 900, wood, gold: 0, stone: 0 }, false); run(b.s, 160); expect(b.has('farm'), `${wood} wood`).toBe(fields); }
   }, 60000);
   it('lay out fields while there is still wood to spare and nobody waits', () => {
     const { s, w, p, f } = barren(); stall(w, f); for (let i = 0; i < 36; i++) addUnit(w, 'villager', p, (f.tx + 1 + (i % 6)) * ONE, (f.ty + 5 + (i >> 3)) * ONE); let trees = 0;

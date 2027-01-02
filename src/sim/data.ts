@@ -241,9 +241,10 @@ export const AI_LEVELS: readonly [AiLevel, AiLevel, AiLevel] = [
 /**
  * How the computer leads the peoples of the living Europe. `foes`: how many may go for the same side at a time. `share`: each of them raids Rome this many times more rarely than a lone enemy would. `growth`: villagers a town adds over time,
  * and `every` how many of its thoughts it takes for one. `pause`: raids between two peoples are this many times rarer than raids on Rome. `stay`: ticks before such a raid turns back.
+ * `later`: ticks by which the first raids come later than in other matches, because the Kingdom has to be earned. `extra`: a raid on Rome brings at most this many more than its usual size, and one more for each raid before it. So they begin small, however large the army is.
  * `worn`: a people with fewer buildings than this is left in peace until it has half an army again. `reach`: tiles from the Forum within which it looks for room for a building that it cannot do without.
  */
-export const PEOPLE = { foes: 2, share: 2, growth: 25, every: 60, pause: 3, stay: 75 * 20, worn: 14, reach: 28 };
+export const PEOPLE = { foes: 2, share: 2, later: 60 * 20, extra: 2, growth: 25, every: 60, pause: 3, stay: 75 * 20, worn: 14, reach: 28 };
 /** Woods of the living Europe grow back: `regrow` ticks after a tree was felled (32 minutes, two of its years), at least `room` tiles away from people and whatever they built, and no more than `atOnce` in a tick. */
 export const WOODS = { regrow: 32 * 60 * 20, room: 3, atOnce: 4 };
 /** Gauls from beyond the Alps: `first` and `gap` in raids of the computer, the time they take to gather, how long they stay away from home, and their numbers. */

@@ -183,7 +183,7 @@ export function think(w: World, me: PlayerId): Command[] {
   if (!vills.length && !tc.queue.length && !canAfford(stock, queueCost(w, me, 'villager'))) { ai.staging = null; strike(ids); return out; }
   if (w.tick >= ai.nextWave && free.length >= raidSize && stores) {
     // In the living world, with neighbors on all sides, half of them stay as guards.
-    const go = w.europe ? ids.slice(0, Math.max(raidSize, Math.ceil(ids.length / 2))) : ids, t = target, trees = t && habit.woods ? wood(t.tx, t.ty, 12, 20) : null;
+    const half = Math.ceil(ids.length / 2), go = w.europe ? ids.slice(0, Math.max(raidSize, rival === 0 ? Math.min(half, raidSize + PEOPLE.extra + ai.waves) : half)) : ids, t = target, trees = t && habit.woods ? wood(t.tx, t.ty, 12, 20) : null;
     if (t && trees) { ai.staging = { x: trees[0], y: trees[1], until: w.tick + 60 * 20 }; out.push({ player: me, type: 'move', units: go, x: trees[0], y: trees[1], aggressive: true }); w.events.push({ type: 'raid', owner: me, on: t.owner }); ai.waves++; ai.nextWave = w.tick + gap; if (border) ai.recall = w.tick + Math.floor(20 * Math.sqrt(near(t))) + PEOPLE.stay; }
     else if (t) { out.push({ player: me, type: 'move', units: go, x: t.tx, y: t.ty, aggressive: true }); w.events.push({ type: 'raid', owner: me, on: t.owner }); ai.waves++; ai.nextWave = w.tick + gap; if (border) ai.recall = w.tick + Math.floor(20 * Math.sqrt(near(t))) + PEOPLE.stay; }
     return out;

@@ -54,9 +54,8 @@ Codes from the seven-age version still load. Footmen become Spear Militia, bowme
 
 ## Roadmap
 1. Better soldiers: formations, hold or chase, patrols, experience, and panic in the famous battles
-2. Richer towns: more kinds of buildings, a market, eras that are earned
-3. World setup: kinds and sizes of maps, starting goods, choice of side
-4. More famous battles, such as Trebia, Trasimene, Carrhae, Alesia and Pharsalus, or a sea battle like Mylae. A battle on land is an entry in `src/sim/battles.ts`. Blocks at sea would be new
-5. Claude as the enemy leader: names its civilization, sets the plan, adapts and sends messages, with the scripted AI carrying out orders
-6. Heroes, and upgrade points per unit type
-7. Custom win conditions for scenarios
+2. World setup: kinds and sizes of maps, starting goods, choice of side
+3. More famous battles, such as Trebia, Trasimene, Carrhae, Alesia and Pharsalus, or a sea battle like Mylae. A battle on land is an entry in `src/sim/battles.ts`. Blocks at sea would be new
+4. Claude as the enemy leader: names its civilization, sets the plan, adapts and sends messages, with the scripted AI carrying out orders
+5. Heroes, and upgrade points per unit type
+6. Custom win conditions for scenarios

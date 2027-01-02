@@ -256,7 +256,20 @@ Only Rome has them, and a computer never plays Rome in your game. So they are me
 
 - They pay for themselves within half an hour and decide nothing by then. The advantage of Rome is small.
 - The two sets are about equally good for a computer in peace. It does not trade, sail or fight there, so this says little about the Temple of Saturn, the Porticus and Honor and Virtue.
+- **Honor and Virtue decides fights between equals, but counts for less than 2 more soldiers in 24.** 48 fights each on open ground: 12 Principes with it won all against 12 without, and 24 Hastati won all against 24. Against 26 they won 2, against 28 none.
 - A computer builds on its own land only. With the neighbors of Rome alive that land is full after a few minutes, and no great building finds room. A person may build anywhere: near Rome there were 73 and 83 free spots for one in the two worlds that were counted.
+
+## Healers
+Armies of the same price on open ground, without research.
+
+| Army | One fight against the same price without Healers, 48 each | Waves of a third of its size, 60 s or 3 min apart, beaten on average (6 games each) |
+|---|---|---|
+| 10 Principes and 2 Healers, instead of 12 Principes | lost all | 6.1 instead of 4.4 |
+| 21 Hastati and 3 Healers, instead of 24 Hastati | lost all | 4.5 instead of 4.8 |
+
+- **Healers never win a battle.** They pay when well-armored soldiers fight several times in a row. Hastati fall too quickly to be healed.
+- So they make no army unbeatable, and nobody has to take them along. They are not made stronger: the Temple at home heals everyone for nothing.
+- Two equal armies won 48 of 96 such fights each, whichever was put on the field first.
 
 ## What these worlds changed
 - **Neighbors stay on their own land.** Latins and Romans live only 23 tiles apart. They cut the same woods, and Rome lost its villagers from minute 2 on. Now nobody attacks Rome in the first 5 minutes, and a test checks it for three worlds at Even.

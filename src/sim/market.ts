@@ -39,11 +39,11 @@ export function settlePrices(w: World): void {
   if (w.tick % MARKET.settle) return;
   for (const row of w.europe!.prices) for (let i = 0; i < row.length; i++) row[i] = row[i]! + Math.sign(MARKET.normal - row[i]!);
 }
-/** What a computer side swaps next, or null. It wants to have `goal` in store, sells what it has far too much of, and buys what it lacks. With `idle` hands nothing is too dear. */
+/** What a computer side swaps next, or null. It wants to have `goal` in store, sells what it has far too much of, and buys what it lacks. With `idle` hands nothing is too dear to buy and nothing too cheap to sell. */
 export function bargain(w: World, p: PlayerId, store: Stock, goal: Cost, idle = false): { ware: Ware; lots: number; buy: boolean } | null {
   const over = (r: Ware): number => store[r] - (goal[r] ?? 0), gold = store.gold - (goal.gold ?? 0);
   const short = WARES.filter(r => over(r) < 0).sort((a, b) => over(a) - over(b) || WARES.indexOf(a) - WARES.indexOf(b))[0];
   if (short && gold >= goldFor(priceOf(w, p, short), true, spreadOf(w, p)) && (idle || priceOf(w, p, short) <= MARKET.dear)) return { ware: short, lots: Math.min(3, Math.ceil(-over(short) / MARKET.lot)), buy: true };
-  const rich = WARES.filter(r => over(r) >= MARKET.plenty && priceOf(w, p, r) >= MARKET.cheap).sort((a, b) => over(b) - over(a) || WARES.indexOf(a) - WARES.indexOf(b))[0];
+  const rich = WARES.filter(r => over(r) >= MARKET.plenty && (idle || priceOf(w, p, r) >= MARKET.cheap)).sort((a, b) => over(b) - over(a) || WARES.indexOf(a) - WARES.indexOf(b))[0];
   return rich && (gold < 0 || short || over(rich) >= MARKET.heap) ? { ware: rich, lots: Math.min(5, Math.floor((over(rich) - MARKET.plenty) / MARKET.lot) + 1), buy: false } : null;
 }

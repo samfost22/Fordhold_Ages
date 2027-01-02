@@ -299,7 +299,7 @@ So Traders and Healers cost nothing that can be measured. The order to march is 
 
 ### What these worlds changed
 - **Fields come before soldiers.** With 41 of 51 people idle, a town needed 240 gold to buy wood for a field, but everything above 120 went into soldiers. It never got there. Now that town has work for all but one within 3 minutes.
-- **A town that lost its last Castra builds a new one first.** Before, fields and towers used up the wood, and it stayed without soldiers for up to 12 minutes.
+- **A town that lost its last Castra builds a new one first.** Before, fields and towers used up the wood, and it stayed without soldiers for up to 12 minutes. It also sells its last reserves for what is missing: in a world of two hours the Greeks lacked 38 stone, and 56 people did nothing for ten minutes.
 - **A people that is worn down has peace until it has half an army again, counted by its people of today.** Before, 16 soldiers were enough, however large the people.
 - **Heaps are sold at any price when gold is short.** One town sat on 9,000 food and could pay for nothing.
 - **The first raids on Rome come later and start small.** Eras that have to be earned left the neighbors with goods for soldiers: about 14 to 18 after 8 minutes instead of 9 to 11, and half of them came to Rome.

@@ -95,7 +95,7 @@ export function think(w: World, me: PlayerId): Command[] {
   if (w.tick % 180 < 20) { const order = need(), worst = order[3]!, u = vills.find(v => v.order?.kind === 'gather' && v.order.resource === worst && !v.carry && !claimed.has(v.id)); if (u) { load[worst]--; assign(u, order.slice(0, 1)); } }
 
   const berries = vills[0] ? nearestNode(w, { ...vills[0], x: centerX(tc), y: centerY(tc) }, 'food', 15) : null;
-  if (bare) { /* Fields can wait. */ }
+  if (bare && stock.wood < BUILDINGS.barracks.cost.wood! + BUILDINGS.farm.cost.wood!) { /* Fields can wait. */ }
   else if (vills.length && (!berries || berries.amount < 80 || vills.length > 13) && count('farm') < (stock.wood > 300 && stock.food < 300 ? 8 : 5) + (more >> 2)) place('farm', hx, hy, 4, 1);
   else if (spare > 1) { place('farm', hx, hy, 4, 3); if (w.tick % 120 < AI.thinkEvery) settle('farm'); }
   // Mines and woods often run out together. Fields are laid out while there is wood to spare, for two thirds of the villagers.
@@ -111,10 +111,10 @@ export function think(w: World, me: PlayerId): Command[] {
     const u = vills.find(v => v.state === 'gathering' && v.order?.kind === 'gather' && v.order.resource === r); if (!u || count(t) >= 3 + (more >> 3)) continue;
     const d = nearestDropOff(w, u, r); if (d && distanceTo(u.x, u.y, d) > 5 * ONE) place(t, tileOf(u.x), tileOf(u.y), 2, 1);
   }
-  // While people wait and there is no wood for a field, nothing is put aside for anything else. Otherwise soldiers would use up the gold before it is enough, for good.
-  const stuck = spare > 1 && !bare && stock.wood < BUILDINGS.farm.cost.wood!;
+  // While people wait and there is no wood for a field, or while the last Castra is gone and cannot be paid for, nothing is put aside for anything else. Otherwise soldiers would use up the gold before it is enough, for good.
+  const castra = BUILDINGS.barracks.cost, stuck = bare ? !canAfford(stock, castra) : spare > 1 && stock.wood < BUILDINGS.farm.cost.wood!;
   if (stall && w.tick % 100 < AI.thinkEvery) {
-    const soon = barracks.length > 0 && vills.length >= 14, goal: Cost = {}; for (const r of RESOURCES) goal[r] = Math.max({ food: 250, wood: spare > 1 ? 300 : 150, gold: 120, stone: p.level > 1 ? 60 : 0 }[r], wanted ? BUILDINGS[wanted].cost[r] ?? 0 : 0, bare ? BUILDINGS.barracks.cost[r] ?? 0 : 0, soon ? nextCost[r] ?? 0 : 0); if (stuck) { goal.food = 100; goal.gold = 0; goal.stone = 0; }
+    const soon = barracks.length > 0 && vills.length >= 14, goal: Cost = {}; for (const r of RESOURCES) goal[r] = Math.max({ food: 250, wood: spare > 1 ? 300 : 150, gold: 120, stone: p.level > 1 ? 60 : 0 }[r], wanted ? BUILDINGS[wanted].cost[r] ?? 0 : 0, bare ? BUILDINGS.barracks.cost[r] ?? 0 : 0, soon ? nextCost[r] ?? 0 : 0); if (stuck) { goal.food = 100; goal.gold = 0; goal.stone = bare ? castra.stone! : 0; if (bare) goal.wood = castra.wood!; }
     // What it just sold may pay for what it buys.
     let last = ''; for (let i = 0; i < 2; i++) { const b = bargain(w, me, spent, goal, spare > 1 || bare); if (!b || b.ware === last) break; last = b.ware; const g = deal(w, me, spent, b.ware, b.lots, b.buy); spent[b.ware] += (b.buy ? 1 : -1) * g.lots * MARKET.lot; spent.gold += (b.buy ? -1 : 1) * g.gold; out.push({ player: me, type: 'swap', market: stall.id, ...b }); }
   }

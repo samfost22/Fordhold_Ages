@@ -4,7 +4,7 @@ import { muster } from '../ranks';
 import { ashore, beach } from '../routes';
 import { add, canAfford, empty, missing, pay, storeOf, sum, townOf } from '../towns';
 import { ONE, type Building, type Order, type Stock, type Unit, type World } from '../types';
-import { maxUnitHp } from '../upgrades';
+import { holdOf, maxUnitHp } from '../upgrades';
 import { afloat, bears, buildings, distanceTo, getUnit, isBlocked, removeEntity, tileOf, units } from '../world';
 import { travel } from './movement';
 import { setOrder } from './orders';
@@ -17,10 +17,12 @@ type Of<K extends Order['kind']> = Extract<Order, { kind: K }>;
 
 /** Places that someone takes on board. */
 export const placesOf = (u: { type: Unit['type'] }): number => UNITS[u.type].places ?? 1;
-/** Room left on a ship, counted in goods. */
-export const roomOn = (s: Unit): number => (UNITS[s.type].hold ?? 0) - sum(s.load ?? {}) - ABOARD.each * (s.aboard ?? []).reduce((n, u) => n + placesOf(u), 0);
+/** How full a ship is, counted in goods. */
+export const ladenWith = (s: Unit): number => sum(s.load ?? {}) + ABOARD.each * (s.aboard ?? []).reduce((n, u) => n + placesOf(u), 0);
+/** Room left on a ship, counted in goods. None if it holds more than it should, because the Porticus Aemilia is lost. */
+export const roomOn = (w: World, s: Unit): number => Math.max(0, holdOf(w, s) - ladenWith(s));
 /** Whether `u` finds a place on board. */
-export const fitsOn = (s: Unit, u: Unit): boolean => roomOn(s) >= ABOARD.each * placesOf(u);
+export const fitsOn = (w: World, s: Unit, u: Unit): boolean => roomOn(w, s) >= ABOARD.each * placesOf(u);
 const at = (w: World, u: Unit): number => tileOf(u.y) * w.size + tileOf(u.x);
 const middle = (v: number): number => v * ONE + ONE / 2;
 
@@ -32,13 +34,13 @@ export function berth(w: World, s: Unit, x: number, y: number): boolean {
 export function meet(w: World, us: readonly Unit[], ship: Unit): Unit[] {
   // The way of the one in the middle counts for all.
   const mx = us.reduce((n, u) => n + u.x, 0) / us.length, my = us.reduce((n, u) => n + u.y, 0) / us.length, u = us.reduce((a, b) => (Math.abs(b.x - mx) + Math.abs(b.y - my) < Math.abs(a.x - mx) + Math.abs(a.y - my) ? b : a)), spot = beach(w, u.owner, at(w, u), at(w, ship)); if (!spot) return [];
-  let room = roomOn(ship); for (const v of units(w, ship.owner)) if (v.order?.kind === 'board' && v.order.ship === ship.id && !us.includes(v)) room -= ABOARD.each * placesOf(v);
+  let room = roomOn(w, ship); for (const v of units(w, ship.owner)) if (v.order?.kind === 'board' && v.order.ship === ship.id && !us.includes(v)) room -= ABOARD.each * placesOf(v);
   const N = w.size, go: Unit[] = []; for (const v of us) { const need = ABOARD.each * placesOf(v); if (need > room) continue; room -= need; go.push(v); setOrder(v, { kind: 'board', ship: ship.id, x: spot.land % N, y: Math.floor(spot.land / N), wait: 0 }); }
   if (go.length) setOrder(ship, { kind: 'fetch', x: spot.sea % N, y: Math.floor(spot.sea / N) }); return go;
 }
 /** One tick of someone on the way to a ship. Nobody waits for good: whoever finds no ship at the beach gives up. */
 export function board(w: World, u: Unit, o: Of<'board'>): void {
-  const s = getUnit(w, o.ship); if (!s || s.owner !== u.owner || s.order?.kind !== 'fetch' || !fitsOn(s, u)) return setOrder(u, null);
+  const s = getUnit(w, o.ship); if (!s || s.owner !== u.owner || s.order?.kind !== 'fetch' || !fitsOn(w, s, u)) return setOrder(u, null);
   if (!s.path.length && s.goal && distanceTo(u.x, u.y, s) <= ABOARD.reach) { u.state = 'idle'; if (s.cooldown <= 0) embark(w, u, s); return; }
   u.state = 'moving'; if (!travel(w, u, { x: o.x, y: o.y, size: 0 }) || --u.think > 0) return;
   u.think = 20; if (!s.path.length && ++o.wait > ABOARD.wait) setOrder(u, null);
@@ -81,7 +83,7 @@ export function dockOf(w: World, s: Unit): Building | null {
 /** Takes goods on board from the town that the harbor belongs to. Says what stands in the way, or null. */
 export function stow(w: World, s: Unit, goods: Stock): string | null {
   const b = dockOf(w, s); if (!b) return 'The ship has to lie at one of your harbors'; const store = storeOf(w, b);
-  if (!canAfford(store, goods)) return `Not enough ${missing(store, goods)}`; if (sum(goods) > roomOn(s)) return 'No room left on board';
+  if (!canAfford(store, goods)) return `Not enough ${missing(store, goods)}`; if (sum(goods) > roomOn(w, s)) return 'No room left on board';
   pay(store, goods); add((s.load ??= empty()), goods); return null;
 }
 /** Brings everything on board into the store of the town that the harbor belongs to. */

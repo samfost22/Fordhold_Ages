@@ -108,7 +108,7 @@ export function peoplesOf(w: World, difficulty: Difficulty): void {
   const own = peopling(w.players.length), at = own.findIndex(p => p.id === 'carthaginians') + 1;
   own.forEach((d, i) => { const p = w.players[i + 1]!; p.side = d.side; if (p.ai) { p.ai.difficulty = clamp(difficulty + d.skill, 0, 2) as Difficulty; p.ai.recall = null; p.ai.nextWave = Math.max(p.ai.nextWave, AI_LEVELS[p.ai.difficulty].firstWave + (i % 3) * AI_LEVELS[p.ai.difficulty].waveGap); } });
   const side = w.players.length, level = AI_LEVELS[difficulty]; w.players.push(newPlayer('gallic', w.size, false)); w.paved.push(0);
-  w.europe = { peoples: own.map(p => p.id), rivals: [], prices: freshPrices(w.players.length), warband: { side, gap: level.waveGap * WARBAND.gap, next: Math.max(level.firstWave * WARBAND.first, w.tick + level.waveGap), band: null }, ...(at && { punic: { side: at, war: null, gap: level.waveGap * FLEET.gap, next: 0, gone: 0, most: 0, venture: null } }) }; chartTowns(w); chooseRivals(w);
+  w.europe = { peoples: own.map(p => p.id), rivals: [], prices: freshPrices(w.players.length), great: [], warband: { side, gap: level.waveGap * WARBAND.gap, next: Math.max(level.firstWave * WARBAND.first, w.tick + level.waveGap), band: null }, ...(at && { punic: { side: at, war: null, gap: level.waveGap * FLEET.gap, next: 0, gone: 0, most: 0, venture: null } }) }; chartTowns(w); chooseRivals(w);
 }
 /** Opens every clearing that trees shut off from the rest of the land, so that nobody sets out for gold they can never reach. */
 export function clearings(w: World, start: number): void {

@@ -6,7 +6,7 @@ import { fleetOf } from '../sim/systems/crossings';
 import { fare } from '../sim/systems/trade';
 import { add, census, empty, forums, isForum, threats, townAt, townOf, walkSeconds, type Folk } from '../sim/towns';
 import { ONE, RESOURCES, TICK_RATE, type Building, type Keep, type PlayerId, type ResourceKind, type SimEvent, type Stock, type UnitType, type World } from '../sim/types';
-import { buildCost } from '../sim/upgrades';
+import { buildCost, holdOf } from '../sim/upgrades';
 import { bears, buildings, fights, getBuilding, stormy, tileOf, units, warship } from '../sim/world';
 
 /** What a person can tell about their towns, worked out from the world and never written to it. No page code in here, so that tests can ask the same questions. */
@@ -75,17 +75,17 @@ export function waters(w: World, me: PlayerId, way: readonly number[], sees: Par
   const { vis } = w.players[me]!; return vis.length && way.some(t => !vis[t]) ? { bad: true, text: 'Leads over waters nobody has seen' } : way.length && stormy(w) ? { bad: true, text: 'Winter at sea: slower, and ships wear down' } : { bad: false, text: 'No danger in sight' };
 }
 /** A way from one tile to another, over the sea if there is no other. The numbers are thousandths of a tile on foot, at sea, on foot again, and for the closest free ship to get to the beach, or null while none is free. */
-export interface Passage { way: number[]; parts: readonly [land: number[], sea: number[], land: number[]]; sea: boolean; walk: number; sail: number; onward: number; fetch: number | null; ships: number; /** Speed of ships in percent. */ pace: number }
+export interface Passage { way: number[]; parts: readonly [land: number[], sea: number[], land: number[]]; sea: boolean; walk: number; sail: number; onward: number; fetch: number | null; ships: number; /** Goods that fit on each of them. */ hold: number; /** Speed of ships in percent. */ pace: number }
 export function passage(w: World, me: PlayerId, from: number, to: number): Passage | null {
-  const walk = footway(w, from, to); if (walk !== null) { const way = wayOf(w, from, to)!; return { way, parts: [way, [], []], sea: false, walk, sail: 0, onward: 0, fetch: 0, ships: 0, pace: 100 }; }
+  const walk = footway(w, from, to); if (walk !== null) { const way = wayOf(w, from, to)!; return { way, parts: [way, [], []], sea: false, walk, sail: 0, onward: 0, fetch: 0, ships: 0, hold: 0, pace: 100 }; }
   const v = voyage(w, me, from, to); if (!v) return null; const N = w.size, { all, free } = fleetOf(w, me), parts = [wayOf(w, from, v.from.land) ?? [], wayOf(w, v.from.sea, v.to.sea, true) ?? [], wayOf(w, v.to.land, to) ?? []] as const, near = free.map(s => footway(w, tileOf(s.y) * N + tileOf(s.x), v.from.sea, true)).filter(d => d !== null);
-  return { way: parts.flat(), parts, sea: true, walk: v.walk, sail: v.sail, onward: v.onward, fetch: near.length ? Math.min(...near) : null, ships: all, pace: stormy(w) ? WINTER.pace : 100 };
+  return { way: parts.flat(), parts, sea: true, walk: v.walk, sail: v.sail, onward: v.onward, fetch: near.length ? Math.min(...near) : null, ships: all, hold: holdOf(w, { type: 'transport', owner: me }), pace: stormy(w) ? WINTER.pace : 100 };
 }
 /** Seconds until the last of so many people, or of so many goods, has arrived by ship, and how many trips each ship makes. */
 export function crossingTime(p: Passage, people: Partial<Record<UnitType, number>> | null, goods = 0): { seconds: number; trips: number } {
   const SHIP = UNITS.transport, types = Object.keys(people ?? {}) as UnitType[], slow = Math.min(...(types.length ? types : (['villager'] as const)).map(t => UNITS[t].speed)), fleet = Math.max(1, p.ships), speed = (SHIP.speed * p.pace) / 100, sail = walkSeconds(p.sail, speed), start = walkSeconds(p.fetch ?? 0, speed);
-  if (goods) { const trips = Math.ceil(goods / SHIP.hold! / fleet); return { seconds: start + sail * (2 * trips - 1), trips }; }
-  const heads = types.reduce((n, t) => n + people![t]!, 0), places = types.reduce((n, t) => n + people![t]! * (UNITS[t].places ?? 1), 0), trips = Math.max(1, Math.ceil((places * ABOARD.each) / SHIP.hold! / fleet)), steps = Math.ceil((2 * heads * ABOARD.pace) / fleet / TICK_RATE);
+  if (goods) { const trips = Math.ceil(goods / p.hold / fleet); return { seconds: start + sail * (2 * trips - 1), trips }; }
+  const heads = types.reduce((n, t) => n + people![t]!, 0), places = types.reduce((n, t) => n + people![t]! * (UNITS[t].places ?? 1), 0), trips = Math.max(1, Math.ceil((places * ABOARD.each) / p.hold / fleet)), steps = Math.ceil((2 * heads * ABOARD.pace) / fleet / TICK_RATE);
   return { seconds: Math.max(start, walkSeconds(p.walk, slow)) + steps + sail * (2 * trips - 1) + walkSeconds(p.onward, slow), trips };
 }
 /** How safe the whole way is, on land and at sea. */

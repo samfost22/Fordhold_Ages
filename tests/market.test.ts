@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, MARKET } from '../src/sim/data';
-import { bargain, deal, goldFor, priceOf, WARES, type Ware } from '../src/sim/market';
+import { bargain, deal, goldFor as gold, priceOf, WARES, type Ware } from '../src/sim/market';
 import { hashWorld } from '../src/sim/math';
 import { Sim } from '../src/sim/sim';
 import { readSnapshot, takeSnapshot } from '../src/sim/snapshot';
@@ -15,6 +15,7 @@ function stall(w: World, near: Building, done = true): Building {
   throw new Error('no room');
 }
 function town(p = 0): { s: Sim; w: World; f: Building; m: Building } { const s = europe(), w = s.world, f = forum(w, p); w.players[p]!.ai = null; Object.assign(store(f), { food: 2000, wood: 2000, gold: 2000, stone: 2000 }); const m = stall(w, f); w.tick = 1; return { s, w, f, m }; }
+const goldFor = (price: number, buy: boolean): number => gold(price, buy, MARKET.spread);
 const swap = (m: Building, ware: Ware, lots: number, buy: boolean) => ({ player: m.owner, type: 'swap' as const, market: m.id, ware, lots, buy });
 
 describe('the Market', () => {

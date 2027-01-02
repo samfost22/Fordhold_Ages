@@ -4,7 +4,7 @@ import { muster } from '../ranks';
 import { ashore, beach, footway, landOf, overWater, alongShore, voyage } from '../routes';
 import { add, empty, forums, sum, townOf } from '../towns';
 import { ONE, RESOURCES, type Building, type Order, type PlayerId, type Stock, type Unit, type UnitType, type World } from '../types';
-import { maxUnitHp } from '../upgrades';
+import { holdOf, maxUnitHp } from '../upgrades';
 import { afloat, bears, buildings, distanceTo, getBuilding, getUnit, seafaring, tileOf, units } from '../world';
 import { acquire } from './combat';
 import { sight, travel } from './movement';
@@ -54,7 +54,7 @@ const later = (w: World, u: Unit): boolean => !u.goal && (w.tick + u.id) % 5 !==
 /** One tick of someone who crosses: to the beach, then aboard the ship that has come for them. */
 export function waitAshore(w: World, u: Unit, o: Of<'cross'>): void {
   const s = o.ship ? getUnit(w, o.ship) : null, at = s?.order?.kind === 'ferry' ? s.order : null;
-  if (o.ship && (!s || s.owner !== u.owner || !at || at.gx !== o.gx || at.gy !== o.gy || !fitsOn(s, u))) { o.ship = 0; o.wait = 0; }
+  if (o.ship && (!s || s.owner !== u.owner || !at || at.gx !== o.gx || at.gy !== o.gy || !fitsOn(w, s, u))) { o.ship = 0; o.wait = 0; }
   else if (s && at) {
     if (!s.path.length && s.goal && distanceTo(u.x, u.y, s) <= ABOARD.reach) { u.state = 'moving'; u.path = []; u.goal = null; if (s.cooldown <= 0) { at.wait = 0; embark(w, u, s, o.then); } return; }
     if (later(w, u)) return;
@@ -110,7 +110,7 @@ export function freight(w: World, s: Unit, o: Of<'freight'>): void {
   if (!full) {
     const q = mine(from) ? from.town!.quay?.find(c => c.to === o.to && c.found === o.found) : undefined, h = q && harborOf(w, from!); if (!q || !h) return setOrder(s, null);
     if (o.at < 0 || distanceTo(s.x, s.y, h) > ABOARD.dock) return head(w, s, o, mooring(w, s, h));
-    let room = roomOn(s); const load = empty(); for (const r of RESOURCES) { load[r] = Math.min(q.goods[r], room); room -= load[r]; q.goods[r] -= load[r]; } if (!sum(q.goods)) { const t = from!.town!; t.quay = t.quay!.filter(c => c !== q); if (!t.quay.length) delete t.quay; }
+    let room = roomOn(w, s); const load = empty(); for (const r of RESOURCES) { load[r] = Math.min(q.goods[r], room); room -= load[r]; q.goods[r] -= load[r]; } if (!sum(q.goods)) { const t = from!.town!; t.quay = t.quay!.filter(c => c !== q); if (!t.quay.length) delete t.quay; }
     s.load = load; o.at = -1; o.wait = 0; return;
   }
   if (!mine(to)) return homeward(w, s); const h = harborOf(w, to), unload = (): void => { add(to.town!.store, s.load!); w.events.push({ type: 'delivered', owner: s.owner, place: to.town!.place, goods: sum(s.load!) }); delete s.load; setOrder(s, null); };
@@ -141,7 +141,7 @@ export function conduct(w: World): void {
     for (const g of groups.values()) {
       const first = g[0]!.order as Of<'cross'>, bx = middle(first.land % N), by = middle(Math.floor(first.land / N)), far = new Map(g.map(u => [u, len(u.x - bx, u.y - by)])); let left = g.sort((a, b) => far.get(a)! - far.get(b)! || a.id - b.id);
       for (const spot of free.length ? alongShore(w, p, first.land, first.sea, CROSSING.berths) : []) {
-        if (!left.length) break; if (taken.has(spot.sea)) continue; const s = call(spot.sea); if (!s) break; working = true; taken.add(spot.sea); let room = roomOn(s); const rest: Unit[] = [];
+        if (!left.length) break; if (taken.has(spot.sea)) continue; const s = call(spot.sea); if (!s) break; working = true; taken.add(spot.sea); let room = roomOn(w, s); const rest: Unit[] = [];
         for (const u of left) { const need = ABOARD.each * placesOf(u); if (need > room) { rest.push(u); continue; } room -= need; const o = u.order as Of<'cross'>; o.ship = s.id; o.wait = 0; u.goal = null; }
         setOrder(s, { kind: 'ferry', land: spot.land, sea: spot.sea, gx: first.gx, gy: first.gy, wait: 0 }); s.think = 0; if (rest.length === left.length) break; left = rest;
       }
@@ -153,7 +153,7 @@ export function conduct(w: World): void {
     const punic = w.europe?.punic, army = punic?.side === p && punic.venture?.kind === 'landing' && !punic.venture.sent;
     for (const b of forums(w, p)) for (const c of [...(b.town!.quay ?? [])]) {
       const to = getBuilding(w, c.to), h = harborOf(w, b), lost = !to?.town || to.owner !== p || !ships || !h || (!c.found && !harborOf(w, to));
-      if (!lost) { const k = `${b.id}>${c.to}`, trips = Math.ceil(sum(c.goods) / UNITS.transport.hold!); for (let i = army ? trips : fetching.get(k) ?? 0; i < trips; i++) { const m = mooring(w, free[0] ?? { x: middle(h.tx), y: middle(h.ty) } as Unit, h), s = m < 0 ? null : call(m); if (!s) break; setOrder(s, { kind: 'freight', from: b.id, to: c.to, at: -1, found: c.found, wait: 0 }); working = true; } c.wait = working || army ? 0 : c.wait + 1; }
+      if (!lost) { const k = `${b.id}>${c.to}`, trips = Math.ceil(sum(c.goods) / holdOf(w, { type: 'transport', owner: p })); for (let i = army ? trips : fetching.get(k) ?? 0; i < trips; i++) { const m = mooring(w, free[0] ?? { x: middle(h.tx), y: middle(h.ty) } as Unit, h), s = m < 0 ? null : call(m); if (!s) break; setOrder(s, { kind: 'freight', from: b.id, to: c.to, at: -1, found: c.found, wait: 0 }); working = true; } c.wait = working || army ? 0 : c.wait + 1; }
       if (!lost && c.wait <= CROSSING.patience) continue;
       const t = b.town!; add(t.store, c.goods); t.quay = t.quay!.filter(q => q !== c); if (!t.quay.length) delete t.quay; w.events.push({ type: 'rejected', owner: p, reason: `${sum(c.goods)} goods are back in the store, no ship could take them` });
     }

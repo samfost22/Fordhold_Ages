@@ -1,4 +1,5 @@
 import { BUILDINGS, NODES, WORKSHOP } from '../data';
+import { raise } from '../great';
 import { isForum, townOf } from '../towns';
 import { ONE, type Building, type Unit, type World } from '../types';
 import { buildings, centerX, centerY, distanceTo, getBuilding, layRoad } from '../world';
@@ -20,7 +21,7 @@ export function construct(w: World, u: Unit, o: { target: number }): void {
   // Health grows with progress; the first tenth was granted when the site was placed.
   const step = w.europe && w.tick % WORKSHOP === 0 && workshopOf(w, b) ? 2 : 1, gain = Math.floor((full * 9 * (b.built + step)) / (10 * work)) - Math.floor((full * 9 * b.built) / (10 * work));
   b.built += step; b.hp = Math.min(full, b.hp + gain);
-  if (b.built >= work) { b.complete = true; if (b.type === 'road') layRoad(w, b); w.events.push({ type: 'built', owner: b.owner, building: b.type }); nextJob(w, u, b); }
+  if (b.built >= work) { b.complete = true; if (b.type === 'road') layRoad(w, b); w.events.push({ type: 'built', owner: b.owner, building: b.type }); raise(w, b); nextJob(w, u, b); }
 }
 /** The finished Workshop of the town that a new building belongs to. A new Forum is a town of its own and has none. */
 export function workshopOf(w: World, b: Building): Building | null {

@@ -1,5 +1,6 @@
 import { winterAt } from './calendar';
 import { ABOARD, BUILDINGS, FOREST, FOUNDING, NODES, UNITS, WINTER } from './data';
+import { barredGreat, raise, topple } from './great';
 import { len } from './math';
 import type { PathGrid } from './pathfind';
 import { newTown } from './towns';
@@ -142,7 +143,7 @@ export function addBuilding(w: World, type: BuildingType, owner: PlayerId, tx: n
   w.entities.set(b.id, b); w.actors.set(b.id, b); w.sites.set(b.id, b); occupy(w, b, b.id);
   // Walls and gates stand across a road. Anything else is built over it.
   if (type !== 'wall' && type !== 'gate' && type !== 'road') for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) setRoad(w, (ty + j) * w.size + tx + i, null);
-  return b;
+  if (complete) raise(w, b); return b;
 }
 /**
  * Moves units standing where `b` was just placed to the closest free tile beside it, since
@@ -168,7 +169,7 @@ export function addNode(w: World, type: NodeType, tx: number, ty: number): Resou
   const r: ResourceNode = { kind: 'node', id: w.nextId++, type, tx, ty, size: 1, amount: NODES[type].amount };
   w.entities.set(r.id, r); occupy(w, r, r.id); return r;
 }
-export function removeEntity(w: World, e: Entity): void { w.entities.delete(e.id); w.actors.delete(e.id); w.sites.delete(e.id); if (e.kind !== 'unit') occupy(w, e, 0); }
+export function removeEntity(w: World, e: Entity): void { w.entities.delete(e.id); w.actors.delete(e.id); w.sites.delete(e.id); if (e.kind !== 'unit') occupy(w, e, 0); if (e.kind === 'building') topple(w, e); }
 
 /** Worked out from the trees, so felling a wood takes the cover away. */
 export function inForest(w: World, tx: number, ty: number): boolean {
@@ -198,7 +199,7 @@ export function onShore(w: World, tx: number, ty: number): boolean {
 }
 /** Water, fords and banks stay clear so nobody can wall off a crossing. Roads may use fords and run under your own gates. */
 export function canPlace(w: World, type: BuildingType, tx: number, ty: number, p: PlayerId, margin = 0): boolean {
-  const s = BUILDINGS[type].size; if ((BUILDINGS[type].europe && !w.europe) || (type === 'harbor' && !onShore(w, tx, ty))) return false; if (type === 'townCenter' && w.europe && crowded(w, tx, ty)) return false;
+  const s = BUILDINGS[type].size; if ((BUILDINGS[type].europe && (!w.europe || barredGreat(w, p, type))) || (type === 'harbor' && !onShore(w, tx, ty))) return false; if (type === 'townCenter' && w.europe && crowded(w, tx, ty)) return false;
   if (type === 'gate' && inMap(w, tx, ty)) { const on = w.entities.get(w.occupancy[ty * w.size + tx]!); if (on?.kind === 'building' && on.type === 'wall' && on.owner === p) return true; }
   if (type === 'road') {
     const t = ty * w.size + tx; if (tx < 1 || ty < 1 || tx >= w.size - 1 || ty >= w.size - 1) return false;

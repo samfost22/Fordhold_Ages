@@ -1,4 +1,5 @@
 import type { Command } from './commands';
+import { greatChoices } from './great';
 import { earned, eraNeeds, nextEra, unearned } from './eras';
 import { bargain, deal, goldFor, priceOf } from './market';
 import { AI_LEVELS, BUILDINGS, FARM, MARKET, PEOPLE, SIDES, TECHS, UNITS, FLEET, HEALING } from './data';
@@ -7,7 +8,7 @@ import { findPath } from './pathfind';
 import { close, inLegs, landOf, route } from './routes';
 import { farmFor, nearestDropOff, nearestNode, nearestSource } from './systems/gathering';
 import { canAfford, storeOf } from './towns';
-import { canTrain, queueCost, techCost, techsAt, trainsAt } from './upgrades';
+import { canTrain, queueCost, spreadOf, techCost, techsAt, trainsAt } from './upgrades';
 import { ONE, RESOURCES, type Building, type BuildingType, type Cost, type PlayerId, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
 import { abroad, bears, buildings, canAttack, canPlace, centerX, centerY, distanceTo, foeBuildings, foes, inForest, isBlocked, pathGrid, population, prey, tileOf, units } from './world';
 
@@ -66,8 +67,10 @@ export function think(w: World, me: PlayerId): Command[] {
   if (pop.used + pop.queued + 3 > pop.cap) place('house', hx, hy, 4, 1);
 
   const era = nextEra(w, me), next = era ? (`era${era}` as TechId) : null, nextCost: Cost = next ? techCost(w, me, next) : {};
+  // Rome chooses a great building in each era, in every other world the other one of the two. Whatever the next era asks for comes before it.
+  const grand = w.europe && p.side === 'rome' && (needs.some(n => n.kind === 'great' && !n.met) || ['stable', 'temple'].every(t => count(t as BuildingType))) ? greatChoices(w, me).find((t, i, all) => all.filter(o => BUILDINGS[o].level === BUILDINGS[t].level).length < 2 || (i + w.seed) % 2 === 0) : undefined;
   // In the living world there is a Market, and riders, rams and healers have a building of their own. The first that is still missing comes next: the Market, because without wood nothing else can be had, then what the next era asks for.
-  const wanted = w.europe && count('barracks') ? (['market', ...needs.flatMap(n => (n.kind === 'building' ? [n.type] : []))] as BuildingType[]).find(t => !count(t)) ?? (['market', 'stable', 'temple', 'workshop'] as const).find(t => !count(t) && BUILDINGS[t].level <= p.level) : w.europe && !count('market') && vills.filter(u => !u.order).length > 3 ? 'market' : undefined; // Whoever lost everything and has no wood left can still afford a Market.
+  const wanted = w.europe && count('barracks') ? (['market', ...needs.flatMap(n => (n.kind === 'building' ? [n.type] : []))] as BuildingType[]).find(t => !count(t)) ?? (['market', 'stable', 'temple', 'workshop'] as const).find(t => !count(t) && BUILDINGS[t].level <= p.level) ?? grand : w.europe && !count('market') && vills.filter(u => !u.order).length > 3 ? 'market' : undefined; // Whoever lost everything and has no wood left can still afford a Market.
   // Economy: send idle hands to whichever resource is furthest below its share.
   const barracks = bs.filter(b => b.type === 'barracks'), needStone = (count('barracks') < 2 && stock.stone < 60) || (p.level > 1 && count('tower') < 3 && stock.stone < 100) || (habit.roads && p.level > 1 && stock.stone < 40) || (land !== null && p.level > 1 && stock.stone < FLEET.stone) || (wanted !== undefined && stock.stone < (BUILDINGS[wanted].cost.stone ?? 0)) || stock.stone < (nextCost.stone ?? 0);
   const share: Record<ResourceKind, number> = { food: 0.42, wood: 0.34, gold: barracks.length ? (p.level > 2 ? 0.36 : 0.28) : 0.04, stone: needStone && vills.length > 5 ? 0.18 : 0.001 };
@@ -106,7 +109,7 @@ export function think(w: World, me: PlayerId): Command[] {
     // What it just sold may pay for what it buys.
     let last = ''; for (let i = 0; i < 2; i++) { const b = bargain(w, me, spent, goal, spare > 1); if (!b || b.ware === last) break; last = b.ware; const g = deal(w, me, spent, b.ware, b.lots, b.buy); spent[b.ware] += (b.buy ? 1 : -1) * g.lots * MARKET.lot; spent.gold += (b.buy ? -1 : 1) * g.gold; out.push({ player: me, type: 'swap', market: stall.id, ...b }); }
   }
-  if (spare > 1) spent.gold = Math.max(0, spent.gold - goldFor(priceOf(w, me, 'wood'), true)); // The next field comes before the next soldier.
+  if (spare > 1) spent.gold = Math.max(0, spent.gold - goldFor(priceOf(w, me, 'wood'), true, spreadOf(w, me))); // The next field comes before the next soldier.
   // Town levels first, then towers and whatever research is cheap enough not to stall the army.
   const research = (t: TechId): boolean => {
     const b = bs.find(b => b.type === TECHS[t].at && b.complete && b.queue.length < 2);

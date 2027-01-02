@@ -244,6 +244,20 @@ A grown world after two hours, all peoples and Carthage alive.
 
 With 2,000 people about 1 step in 500 took longer than 50 ms, and none longer than 100 ms. The goal was 50 ms for every step, so it is missed by a little. The order itself is a single short hitch.
 
+## Great buildings
+Only Rome has them, and a computer never plays Rome in your game. So they are measured with a computer that leads Rome in peace, in 6 worlds of 30 minutes on Ruthless. "Without effect" means that they are built and paid for but do nothing.
+
+| Rome builds | Enters the Punic Wars, on average | Goods in store after 30 minutes | People |
+|---|---|---|---|
+| Senate House, Campus Martius, Honor and Virtue | 14.8 min | 37,600 | 137 |
+| Circus Maximus, Temple of Saturn, Porticus Aemilia | 14.9 min | 36,700 | 139 |
+| The same buildings without effect | 15.1 min | 35,500 | 138 |
+| None, and no need for one | 14.7 min | 37,800 | 139 |
+
+- They pay for themselves within half an hour and decide nothing by then. The advantage of Rome is small.
+- The two sets are about equally good for a computer in peace. It does not trade, sail or fight there, so this says little about the Temple of Saturn, the Porticus and Honor and Virtue.
+- A computer builds on its own land only. With the neighbors of Rome alive that land is full after a few minutes, and no great building finds room. A person may build anywhere: near Rome there were 73 and 83 free spots for one in the two worlds that were counted.
+
 ## What these worlds changed
 - **Neighbors stay on their own land.** Latins and Romans live only 23 tiles apart. They cut the same woods, and Rome lost its villagers from minute 2 on. Now nobody attacks Rome in the first 5 minutes, and a test checks it for three worlds at Even.
 - **Raids between peoples end after a while, and Forums and villagers are spared.** Before that, 3 to 6 peoples were gone after 20 minutes.

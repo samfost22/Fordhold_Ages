@@ -84,6 +84,13 @@ export const BUILDINGS: Record<BuildingType, BuildingDef> = {
   stable: { name: 'Stable', size: 3, hp: 500, cost: { wood: 150 }, buildTicks: 440, pop: 0, sight: 6, accepts: [], trains: ['rider', 'chariot', 'numidian', 'elephant'], attack: 0, range: 0, level: 1, europe: true, blurb: 'Trains everyone who rides. Light Riders wait for the Kingdom.' },
   workshop: { name: 'Workshop', size: 3, hp: 500, cost: { wood: 180, stone: 60 }, buildTicks: 520, pop: 0, sight: 5, accepts: [], trains: ['ram'], attack: 0, range: 0, level: 3, europe: true, blurb: 'Builds Rams. New buildings of its town go up 25% faster.' },
   market: { name: 'Market', size: 3, hp: 480, cost: { food: 120 }, buildTicks: 440, pop: 0, sight: 6, accepts: [], trains: ['trader'], attack: 0, range: 0, level: 1, europe: true, blurb: 'Swaps food, wood and stone for gold, or gold for those. Selling lowers the price, buying raises it, and within a few minutes it recovers. Trains Traders, who go to the Market of another town of yours.' },
+  // Great buildings: one of two in each era, see `GREAT`.
+  curia: { name: 'Senate House', size: 4, hp: 900, cost: { wood: 200, stone: 250 }, buildTicks: 1200, pop: 0, sight: 7, accepts: [], trains: [], attack: 0, range: 0, level: 2, europe: true, blurb: 'Research costs a quarter less in all your towns, new eras too.' },
+  circus: { name: 'Circus Maximus', size: 4, hp: 900, cost: { wood: 300, stone: 150 }, buildTicks: 1200, pop: 0, sight: 7, accepts: [], trains: [], attack: 0, range: 0, level: 2, europe: true, blurb: 'Villagers are trained a quarter faster in all your towns.' },
+  campus: { name: 'Campus Martius', size: 4, hp: 900, cost: { wood: 400, stone: 200 }, buildTicks: 1400, pop: 0, sight: 7, accepts: [], trains: [], attack: 0, range: 0, level: 3, europe: true, blurb: 'Soldiers are trained a quarter faster in all your towns.' },
+  saturn: { name: 'Temple of Saturn', size: 4, hp: 1000, cost: { wood: 200, stone: 400 }, buildTicks: 1400, pop: 0, sight: 7, accepts: [], trains: [], attack: 0, range: 0, level: 3, europe: true, blurb: 'The treasury. Your Markets keep 12% of each swap instead of 20%, and Traders bring home a quarter more gold.' },
+  honos: { name: 'Temple of Honor and Virtue', size: 4, hp: 1100, cost: { wood: 200, stone: 500, gold: 200 }, buildTicks: 1600, pop: 0, sight: 7, accepts: [], trains: [], attack: 0, range: 0, level: 4, europe: true, blurb: 'All your soldiers on land have a tenth more health.' },
+  porticus: { name: 'Porticus Aemilia', size: 4, hp: 1100, cost: { wood: 500, stone: 300, gold: 100 }, buildTicks: 1600, pop: 0, sight: 7, accepts: [], trains: [], attack: 0, range: 0, level: 4, europe: true, blurb: 'The port store. Ships cost a fifth less, and Transports hold half as much again.' },
   temple: { name: 'Temple', size: 3, hp: 550, cost: { wood: 120, stone: 120 }, buildTicks: 600, pop: 0, sight: 6, accepts: [], trains: ['healer'], attack: 0, range: 0, level: 2, europe: true, blurb: 'Slowly heals your people within 9 tiles. Trains Healers from the Early Republic on.' },
 };
 /** All of Roman history the game is planned for. Only eras up to LAST_ERA have units, research and art. */
@@ -95,12 +102,16 @@ export const EUROPE_ERA: Era = 4;
  * Living Europe: eras are earned. These buildings have to stand, and from the third era on a people needs that many people or that many towns, whichever it reaches first.
  * It counts at the moment the research begins. An era once reached is kept. In return it costs only `ERA_PRICE` percent.
  */
-export const EARN: Readonly<Record<number, { buildings: readonly BuildingType[]; growth?: { people: number; towns: number } }>> = {
+export const EARN: Readonly<Record<number, { buildings: readonly BuildingType[]; /** Rome alone has great buildings, so it alone has to show one. */ great?: true; growth?: { people: number; towns: number } }>> = {
   2: { buildings: ['barracks', 'market', 'mill'] },
   3: { buildings: ['stable', 'temple'], growth: { people: 40, towns: 2 } },
-  4: { buildings: ['workshop'], growth: { people: 60, towns: 3 } },
+  4: { buildings: ['workshop'], great: true, growth: { people: 60, towns: 3 } },
 };
 export const ERA_PRICE = 80;
+/** Great buildings by era. Rome chooses one of the two, see `sim/great.ts`. */
+export const GREAT: Readonly<Record<number, readonly [BuildingType, BuildingType]>> = { 2: ['curia', 'circus'], 3: ['campus', 'saturn'], 4: ['honos', 'porticus'] };
+/** What they do, in percent of the usual. `spread` takes the place of `MARKET.spread`. */
+export const BOUNTY = { research: 75, villagers: 80, soldiers: 80, spread: 12, trade: 125, health: 110, ships: 80, hold: 150 };
 export interface TechDef { name: string; at: BuildingType; level: number; needs: TechId | null; cost: Cost; ticks: number;
   /** When Rome had it, for the timeline. Sources are in docs/history.md. */ date: string;
   /** Learned from a defeated people. Offered only to players who beat them. */ lesson?: true;

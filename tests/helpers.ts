@@ -46,4 +46,4 @@ export function put(w: World, t: BuildingType, p: PlayerId = 0, done = true): Bu
 /** Fills a town with villagers up to a number of people. */
 export const crowd = (w: World, n: number, p: PlayerId = 0): void => { const f = forum(w, p); while (population(w, p).used < n) addUnit(w, 'villager', p, mid(f.tx + (population(w, p).used % 4)), mid(f.ty + 5)); };
 /** Everything a side has to show for an era. */
-export function earn(w: World, era: number, p: PlayerId = 0): void { for (const t of EARN[era]!.buildings) put(w, t, p); crowd(w, EARN[era]!.growth?.people ?? 0, p); }
+export function earn(w: World, era: number, p: PlayerId = 0): void { for (const t of EARN[era]!.buildings) put(w, t, p); if (EARN[era]!.great && p === 0) put(w, 'circus'); crowd(w, EARN[era]!.growth?.people ?? 0, p); }

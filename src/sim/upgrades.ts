@@ -1,4 +1,4 @@
-import { BATTLE, BUILDINGS, CORVUS, DOMUS_ROOM, ERA_PRICE, FOUNDING, HUNGRY_PERCENT, SHIELD_WALL, TECHS, UNITS, WINTER } from './data';
+import { BATTLE, BOUNTY, BUILDINGS, CORVUS, DOMUS_ROOM, ERA_PRICE, FOUNDING, GREAT, HUNGRY_PERCENT, MARKET, SHIELD_WALL, TECHS, UNITS, WINTER } from './data';
 import { HEADINGS } from './math';
 import { afloat, fights, inCover, stormy, warship } from './world';
 import { ONE, type BoonId, type Building, type BuildingType, type Cost, type PlayerId, type Projectile, type ResourceKind, type TechId, type Unit, type UnitType, type World } from './types';
@@ -11,17 +11,35 @@ export const isTech = (t: UnitType | TechId): t is TechId => t in TECHS;
 /** Era a tech leads to, or 0 for ordinary research. */
 export const eraOf = (t: TechId): number => (/^era\d$/.test(t) ? Number(t[3]) : 0);
 const hasBoon = (w: World, p: PlayerId, b: BoonId): boolean => w.players[p].boons.includes(b);
+/** The era a great building belongs to, or 0 for every other building. */
+export const greatEra = (t: BuildingType): number => (GREAT[BUILDINGS[t].level]?.includes(t) ? BUILDINGS[t].level : 0);
+/** Has this side ever finished this great building? Then the choice is made, even if it is lost. Only Rome has them. */
+export const chosen = (w: World, p: PlayerId, t: BuildingType): boolean => w.europe !== null && w.players[p].side === 'rome' && w.europe.great.some(g => g.type === t);
+/** Does this great building stand right now, so that it counts? */
+export const stands = (w: World, p: PlayerId, t: BuildingType): boolean => w.europe !== null && w.players[p].side === 'rome' && w.europe.great.some(g => g.type === t && g.id !== 0);
+/** Soldiers on land, but neither rams nor healers: those whom great buildings train faster and make tougher. */
+const warrior = (t: UnitType): boolean => fights({ type: t } as Unit) && t !== 'ram';
 /** What research costs a side. Nobody reads `TECHS[t].cost` directly. */
-export function techCost(w: World, _p: PlayerId, t: TechId): Cost { const c = TECHS[t].cost; return w.europe && eraOf(t) ? (Object.fromEntries(Object.entries(c).map(([r, n]) => [r, Math.floor((n * ERA_PRICE) / 100)])) as Cost) : c; }
-export function queueCost(w: World, p: PlayerId, t: UnitType | TechId): Cost {
-  if (isTech(t)) return techCost(w, p, t);
-  const percent = [t !== 'villager' && hasBoon(w, p, 'levy') ? 85 : 100, t === 'rider' && hasTech(w, p, 'latinAllies') ? 75 : 100], silver = t !== 'ram' && !UNITS[t].sea && hasTech(w, p, 'denarius') ? 80 : 100, cost = UNITS[t].cost;
+export function techCost(w: World, p: PlayerId, t: TechId, counts = stands): Cost {
+  const percent = (w.europe && eraOf(t) ? ERA_PRICE : 100) * (counts(w, p, 'curia') ? BOUNTY.research : 100), c = TECHS[t].cost;
+  return percent === 10000 ? c : (Object.fromEntries(Object.entries(c).map(([r, n]) => [r, Math.floor((n * percent) / 10000)])) as Cost);
+}
+/** What comes back when something in a queue is cancelled. Whoever chose a great building always gets the lower price back, or one could order, pull it down and gain. */
+export const refund = (w: World, p: PlayerId, t: UnitType | TechId): Cost => queueCost(w, p, t, chosen);
+export function queueCost(w: World, p: PlayerId, t: UnitType | TechId, counts = stands): Cost {
+  if (isTech(t)) return techCost(w, p, t, counts);
+  const percent = [UNITS[t].sea && counts(w, p, 'porticus') ? BOUNTY.ships : t !== 'villager' && hasBoon(w, p, 'levy') ? 85 : 100, t === 'rider' && hasTech(w, p, 'latinAllies') ? 75 : 100], silver = t !== 'ram' && !UNITS[t].sea && hasTech(w, p, 'denarius') ? 80 : 100, cost = UNITS[t].cost;
   return silver === 100 && percent.every(n => n === 100) ? cost : Object.fromEntries(Object.entries(cost).map(([r, n]) => [r, Math.floor((n * percent[0]! * percent[1]! * (r === 'gold' ? silver : 100)) / 1000000)]));
 }
 export function queueTicks(w: World, p: PlayerId, t: UnitType | TechId): number {
   if (isTech(t)) return TECHS[t].ticks;
-  return Math.floor((UNITS[t].trainTicks * (t !== 'villager' && hasTech(w, p, 'pay') ? 75 : 100) * (t === 'rider' && hasTech(w, p, 'latinAllies') ? 75 : 100)) / 10000);
+  const haste = t === 'villager' ? (stands(w, p, 'circus') ? BOUNTY.villagers : 100) : warrior(t) && stands(w, p, 'campus') ? BOUNTY.soldiers : 100;
+  return Math.floor((UNITS[t].trainTicks * haste * (t !== 'villager' && hasTech(w, p, 'pay') ? 75 : 100) * (t === 'rider' && hasTech(w, p, 'latinAllies') ? 75 : 100)) / 1000000);
 }
+/** Percent that a Market keeps of each swap. */
+export const spreadOf = (w: World, p: PlayerId): number => (stands(w, p, 'saturn') ? BOUNTY.spread : MARKET.spread);
+/** Goods that fit on a ship. */
+export const holdOf = (w: World, s: { type: UnitType; owner: PlayerId }): number => Math.floor(((UNITS[s.type].hold ?? 0) * (stands(w, s.owner, 'porticus') ? BOUNTY.hold : 100)) / 100);
 /** Work it takes to finish a building. */
 export const buildTicks = (w: World, p: PlayerId, t: BuildingType): number => (hasBoon(w, p, 'builders') ? Math.floor((BUILDINGS[t].buildTicks * 100) / 125) : BUILDINGS[t].buildTicks);
 /** In the living Europe riders and rams have a building of their own. */
@@ -66,7 +84,7 @@ export function gatherTicks(w: World, p: PlayerId, r: ResourceKind, base: number
 }
 /** People who carry gear. Rams and healers do not benefit from it. */
 export const isSoldier = (u: Unit): boolean => fights(u) && u.type !== 'ram';
-export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): number => Math.floor((UNITS[u.type].hp * (100 + 8 * eraStep(w, u.owner)) * (w.battle ? BATTLE.toughness : 100)) / 10000);
+export const maxUnitHp = (w: World, u: { type: UnitType; owner: PlayerId }): number => Math.floor((UNITS[u.type].hp * (100 + 8 * eraStep(w, u.owner)) * (w.battle ? BATTLE.toughness : 100) * (warrior(u.type) && stands(w, u.owner, 'honos') ? BOUNTY.health : 100)) / 1000000);
 const fed = (u: Unit, n: number): number => (u.hungry ? Math.max(1, Math.floor((n * HUNGRY_PERCENT) / 100)) : n);
 export function unitDamage(w: World, u: Unit, vsBuilding: boolean): number {
   const d = UNITS[u.type], base = vsBuilding ? d.vsBuilding : d.attack; if (base === 0) return 0;

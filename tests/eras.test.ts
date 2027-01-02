@@ -27,13 +27,13 @@ describe('Eras in the living Europe', () => {
   for (const era of [2, 3, 4]) it(`ask for every single building before era ${era}`, () => {
     const { buildings: list, growth } = EARN[era]!;
     for (const missing of [...list, null]) {
-      const { s, w } = rome(era - 1); if (growth) crowd(w, growth.people); for (const t of list) if (t !== missing) put(w, t); if (missing) put(w, missing, 0, false);
+      const { s, w } = rome(era - 1); if (growth) crowd(w, growth.people); if (EARN[era]!.great) put(w, 'circus'); for (const t of list) if (t !== missing) put(w, t); if (missing) put(w, missing, 0, false);
       expect(nextEra(w, 0)).toBe(era); expect(earned(w, 0, era)).toBe(missing === null); s.tick([order(w, era)]); expect(begun(w)).toBe(missing === null);
       if (missing) { expect(reasons(w)[0]).toContain(BUILDINGS[missing].name); expect(store(forum(w, 0)).food).toBe(rich.food); }
     }
   });
   for (const era of [3, 4]) it(`ask for people or for towns before era ${era}, and one of the two is enough`, () => {
-    const { buildings: list, growth } = EARN[era]!, base = (): ReturnType<typeof rome> => { const r = rome(era - 1); for (const t of list) put(r.w, t); return r; };
+    const { buildings: list, growth } = EARN[era]!, base = (): ReturnType<typeof rome> => { const r = rome(era - 1); for (const t of list) put(r.w, t); if (EARN[era]!.great) put(r.w, 'saturn'); return r; };
     const a = base(); crowd(a.w, growth!.people - 1); a.s.tick([order(a.w, era)]); expect(begun(a.w)).toBe(false); expect(reasons(a.w)[0]).toContain(`${growth!.people} people or a`); crowd(a.w, growth!.people); a.s.tick([order(a.w, era)]); expect(begun(a.w)).toBe(true);
     const b = base(); for (let i = 2; i < growth!.towns; i++) second(b.w); expect(earned(b.w, 0, era)).toBe(false); const last = second(b.w); last.complete = false; expect(earned(b.w, 0, era)).toBe(false); last.complete = true; b.s.tick([order(b.w, era)]); expect(begun(b.w)).toBe(true);
   });

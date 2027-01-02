@@ -266,7 +266,7 @@ Eight on each difficulty, led by the computer on all sides, Rome included. "Befo
 | Average step | 3.1 to 3.4 ms | 5.0 to 5.9 ms | 5.7 to 6.6 ms |
 
 - Three worlds were loaded from their save at 20 minutes and played on: the same end.
-- 101 of 1.15 million steps took longer than 50 ms, the slowest 134 ms. Four worlds ran at the same time.
+- 101 of 1.15 million steps took longer than 50 ms, the slowest 134 ms. Four worlds ran at the same time. Played almost alone, the world with that step took 54 ms at most.
 
 ### Is it harder for Rome now?
 The computer's Rome falls sooner, so this was looked at more closely.
